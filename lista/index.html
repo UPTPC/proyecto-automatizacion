@@ -148,32 +148,33 @@
             }
         }
 
-        .kpi-card {
-            background-color: rgba(255, 255, 255, 0.1);
+        .hero-section .kpi-card {
+            background: rgba(255, 255, 255, 0.14);
             backdrop-filter: blur(6px);
-            border: 1px solid rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.24);
             border-radius: 10px;
             padding: 0.75rem 1rem;
             color: #ffffff;
-            transition: transform 0.15s ease;
+            transition: transform 0.15s ease, background 0.15s ease;
         }
 
-        .kpi-card:hover {
+        .hero-section .kpi-card:hover {
             transform: translateY(-2px);
-            background-color: rgba(255, 255, 255, 0.15);
+            background: rgba(255, 255, 255, 0.22);
         }
 
-        .kpi-value {
+        .hero-section .kpi-value {
             font-size: 1.35rem;
             font-weight: 800;
-            line-height: 1;
-            margin-bottom: 0.2rem;
+            color: #ffffff;
+            line-height: 1.1;
+            margin-bottom: 0.25rem;
         }
 
-        .kpi-label {
+        .hero-section .kpi-label {
             font-size: 0.725rem;
-            color: rgba(255, 255, 255, 0.8);
-            font-weight: 500;
+            color: rgba(255, 255, 255, 0.92);
+            font-weight: 600;
             margin: 0;
             text-transform: uppercase;
             letter-spacing: 0.03em;
@@ -805,28 +806,33 @@
                 </div>
             </div>
             
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-sm-0">
+            <div class="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-2 mt-lg-0">
                 <div class="live-status-pill d-none d-xl-inline-flex" id="sync-status-indicator">
                     <span class="status-dot-pulse"></span>
                     <span id="sync-status-text">Sincronizado con GitHub</span>
                 </div>
 
-                <a href="/" class="btn btn-outline-secondary btn-sm btn-shimmer d-flex align-items-center gap-1">
-                    <i class="bi bi-house"></i>
-                    <span class="d-none d-md-inline">Inicio</span>
-                </a>
-
-                <a href="/olimpiadas/" class="btn btn-sm btn-olimpiadas-cta btn-shimmer d-flex align-items-center gap-1">
-                    <i class="bi bi-trophy-fill"></i>
-                    <span>Olimpiadas</span>
-                </a>
+                <nav class="d-flex flex-wrap justify-content-center align-items-center gap-2" aria-label="Navegación principal">
+                    <a href="/olimpiadas/" class="btn btn-sm btn-outline-uptpc btn-shimmer">
+                        <i class="bi bi-trophy me-1"></i>Portal Olimpiadas
+                    </a>
+                    <a href="/olimpiadas/admin/" class="btn btn-sm btn-outline-uptpc btn-shimmer">
+                        <i class="bi bi-shield-lock me-1"></i>Panel Admin / Evaluador
+                    </a>
+                    <a href="/lista" class="btn btn-sm btn-uptpc btn-shimmer">
+                        <i class="bi bi-grid-3x3-gap me-1"></i>Catálogo
+                    </a>
+                    <a href="/" class="btn btn-sm btn-outline-secondary btn-shimmer">
+                        <i class="bi bi-house me-1"></i>Inicio
+                    </a>
+                </nav>
                 
                 <button type="button" class="btn btn-outline-secondary btn-sm btn-shimmer d-flex align-items-center gap-1" onclick="fetchRepositories(true)" title="Actualizar repositorios ahora">
                     <i class="bi bi-arrow-clockwise" id="refresh-icon"></i>
                     <span class="d-none d-sm-inline">Actualizar</span>
                 </button>
 
-                <button type="button" class="btn btn-uptpc btn-sm btn-shimmer fw-bold d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalCrearProyecto">
+                <button type="button" class="btn btn-success btn-sm btn-shimmer fw-bold d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalCrearProyecto">
                     <i class="bi bi-plus-lg"></i>
                     <span>Crear Proyecto</span>
                 </button>
@@ -854,15 +860,15 @@
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-value" id="kpi-active-repos">--</div>
-                    <div class="kpi-label">Actualizados Recientemente</div>
+                    <div class="kpi-label">Activos (Últimos 7 días)</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-value" id="kpi-top-lang">--</div>
-                    <div class="kpi-label">Tecnología Principal</div>
+                    <div class="kpi-label">Lenguaje Principal</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-value" id="kpi-auto-sync">60s</div>
-                    <div class="kpi-label">Auto-Actualización</div>
+                    <div class="kpi-label">Próxima Sincronización</div>
                 </div>
             </div>
         </div>
@@ -931,6 +937,12 @@
         <div id="repos-container" class="repos-grid">
             <!-- Tarjetas inyectadas dinámicamente -->
         </div>
+
+        <!-- PAGINADOR (> 30 PROYECTOS) -->
+        <nav id="repos-pagination-wrap" class="d-none justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top" aria-label="Paginación de repositorios">
+            <div class="small text-muted fw-medium" id="pagination-info"></div>
+            <ul class="pagination pagination-sm mb-0" id="repos-pagination"></ul>
+        </nav>
 
         <!-- ESTADO VACÍO (SIN RESULTADOS) -->
         <div id="empty-state" class="text-center py-5 d-none">
@@ -1202,6 +1214,8 @@
         // GESTIÓN DE REPOSITORIOS DESDE LA API DE GITHUB (AUTO-UPDATE)
         // ========================================================
         const GITHUB_ORG = 'UPTPC';
+        const REPOS_PER_PAGE = 30;
+        let currentPage = 1;
         let allRepositories = [];
         let filteredRepositories = [];
         let autoSyncTimer = null;
@@ -1279,28 +1293,42 @@
             if (syncStatusText) syncStatusText.textContent = 'Consultando GitHub API...';
 
             try {
-                // Consultar repositorios públicos de la organización UPTPC
-                const response = await fetch(`https://api.github.com/orgs/${GITHUB_ORG}/repos?per_page=100&sort=updated`, {
-                    headers: { 'Accept': 'application/vnd.github.v3+json' }
-                });
+                // Consultar todos los repositorios públicos de la organización UPTPC (paginando de 100 en 100)
+                const collected = [];
+                let page = 1;
+                let okResponse = false;
+                let lastStatus = 200;
 
-                if (response.ok) {
-                    const data = await response.json();
-                    if (Array.isArray(data) && data.length > 0) {
-                        allRepositories = data;
+                while (page <= 10) {
+                    const response = await fetch(`https://api.github.com/orgs/${GITHUB_ORG}/repos?per_page=100&page=${page}&sort=updated`, {
+                        headers: { 'Accept': 'application/vnd.github.v3+json' }
+                    });
+                    lastStatus = response.status;
+                    if (!response.ok) break;
+                    okResponse = true;
+                    const batch = await response.json();
+                    if (!Array.isArray(batch) || batch.length === 0) break;
+                    collected.push(...batch);
+                    if (batch.length < 100) break;
+                    page++;
+                }
+
+                if (okResponse) {
+                    if (collected.length > 0) {
+                        allRepositories = collected;
                         localStorage.setItem('uptpc_repos_cache', JSON.stringify({
                             timestamp: Date.now(),
-                            data: data
+                            data: collected
                         }));
-                        if (syncStatusText) syncStatusText.textContent = `En vivo • ${data.length} repos`;
+                        if (syncStatusText) syncStatusText.textContent = `En vivo • ${collected.length} repos`;
                     } else {
                         useFallbackRepos('Organización sin repositorios públicos visibles.');
                     }
-                } else if (response.status === 403) {
+                } else if (lastStatus === 403) {
                     // Límite de tasa de GitHub API excedido
                     useCachedOrFallback('Límite de API de GitHub alcanzado temporalmente.');
                 } else {
-                    useCachedOrFallback(`Respuesta GitHub: ${response.status}`);
+                    useCachedOrFallback(`Respuesta GitHub: ${lastStatus}`);
                 }
             } catch (err) {
                 console.warn('Error al conectar con la API de GitHub:', err);
@@ -1333,24 +1361,33 @@
             if (syncStatusText) syncStatusText.textContent = `Modo Demostración (${reasonMsg})`;
         }
 
-        // Renderizar tarjetas de repositorios
+        // Renderizar tarjetas de repositorios con paginación (> 30 proyectos)
         function renderRepoCards(repos) {
             const container = document.getElementById('repos-container');
             const emptyState = document.getElementById('empty-state');
             const resultsCount = document.getElementById('results-count');
+            const paginationWrap = document.getElementById('repos-pagination-wrap');
 
             container.innerHTML = '';
 
             if (!repos || repos.length === 0) {
                 emptyState.classList.remove('d-none');
+                if (paginationWrap) paginationWrap.classList.add('d-none');
                 resultsCount.textContent = '0 repositorios encontrados';
                 return;
             }
 
             emptyState.classList.add('d-none');
-            resultsCount.textContent = `${repos.length} de ${allRepositories.length} repositorios`;
 
-            repos.forEach(repo => {
+            const totalPages = Math.max(1, Math.ceil(repos.length / REPOS_PER_PAGE));
+            if (currentPage > totalPages) currentPage = totalPages;
+            const startIdx = (currentPage - 1) * REPOS_PER_PAGE;
+            const pageItems = repos.slice(startIdx, startIdx + REPOS_PER_PAGE);
+
+            resultsCount.textContent = `${repos.length} de ${allRepositories.length} repositorios` +
+                (repos.length > REPOS_PER_PAGE ? ` (Página ${currentPage} de ${totalPages})` : '');
+
+            pageItems.forEach(repo => {
                 const card = document.createElement('div');
                 card.className = 'repo-card';
 
@@ -1401,6 +1438,55 @@
                 `;
                 container.appendChild(card);
             });
+
+            renderPagination(repos.length, totalPages, startIdx, pageItems.length);
+        }
+
+        function renderPagination(totalItems, totalPages, startIdx, pageCount) {
+            const wrap = document.getElementById('repos-pagination-wrap');
+            const list = document.getElementById('repos-pagination');
+            const info = document.getElementById('pagination-info');
+            if (!wrap || !list || !info) return;
+
+            if (totalItems <= REPOS_PER_PAGE) {
+                wrap.classList.add('d-none');
+                wrap.classList.remove('d-flex');
+                return;
+            }
+
+            wrap.classList.remove('d-none');
+            wrap.classList.add('d-flex');
+            info.textContent = `Mostrando ${startIdx + 1}–${startIdx + pageCount} de ${totalItems} proyectos`;
+
+            const buttons = [];
+            buttons.push(`
+                <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                    <button type="button" class="page-link" onclick="goToRepoPage(${currentPage - 1})">Anterior</button>
+                </li>
+            `);
+
+            for (let p = 1; p <= totalPages; p++) {
+                buttons.push(`
+                    <li class="page-item ${p === currentPage ? 'active' : ''}">
+                        <button type="button" class="page-link" onclick="goToRepoPage(${p})">${p}</button>
+                    </li>
+                `);
+            }
+
+            buttons.push(`
+                <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+                    <button type="button" class="page-link" onclick="goToRepoPage(${currentPage + 1})">Siguiente</button>
+                </li>
+            `);
+
+            list.innerHTML = buttons.join('');
+        }
+
+        function goToRepoPage(page) {
+            const totalPages = Math.max(1, Math.ceil(filteredRepositories.length / REPOS_PER_PAGE));
+            currentPage = Math.min(Math.max(1, page), totalPages);
+            renderRepoCards(filteredRepositories);
+            document.querySelector('.controls-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
         // Copiar comando git clone
@@ -1468,6 +1554,7 @@
             }
 
             filteredRepositories = result;
+            currentPage = 1;
             renderRepoCards(result);
         }
 
