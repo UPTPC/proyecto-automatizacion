@@ -69,3 +69,28 @@ export function freezeBadge(frozen: boolean): string {
     ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>`
     : `<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>`;
 }
+
+/**
+ * Binds show/hide password eye toggle buttons (`data-toggle-password="inputId"`).
+ */
+export function initPasswordToggles(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-toggle-password]').forEach((btn) => {
+    if (btn.dataset.pwBound === '1') return;
+    btn.dataset.pwBound = '1';
+
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.togglePassword;
+      if (!targetId) return;
+      const input = document.getElementById(targetId) as HTMLInputElement | null;
+      if (!input) return;
+
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      const icon = btn.querySelector('i');
+      if (icon) {
+        icon.className = showing ? 'bi bi-eye' : 'bi bi-eye-slash';
+      }
+      btn.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+    });
+  });
+}

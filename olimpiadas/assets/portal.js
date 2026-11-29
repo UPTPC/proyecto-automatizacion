@@ -1,9 +1,9 @@
-var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[a]=e;var E=(t,a,e)=>N(t,typeof a!="symbol"?a+"":a,e);var k=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],z=k[0];function y(t){if(!t)return"Sin registro";let a=t.includes("T")?t:`${t.replace(" ","T")}Z`,e=new Date(a);return Number.isNaN(e.getTime())?t:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(e)}var D="/olimpiadas/api",f=class extends Error{constructor(e,i){super(i);E(this,"status");this.status=e}};async function g(t,a={}){let e=await fetch(`${D}${t}`,{method:a.method??"GET",credentials:"same-origin",headers:a.body!==void 0?{"Content-Type":"application/json"}:void 0,body:a.body!==void 0?JSON.stringify(a.body):void 0}),i;try{i=await e.json()}catch{throw new f(e.status,`Respuesta inv\xE1lida del servidor (HTTP ${e.status}).`)}if(!e.ok||!i.ok){let c=i.ok?`Error HTTP ${e.status}`:i.error;throw new f(e.status,c)}return i.data}function s(t){return String(t??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function n(t){let a=document.getElementById(t);if(!a)throw new Error(`Elemento #${t} no encontrado en el DOM.`);return a}function b(t,a,e="info"){let i=document.getElementById(t);i&&(i.innerHTML=`
+var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[a]=e;var E=(t,a,e)=>N(t,typeof a!="symbol"?a+"":a,e);var k=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],q=k[0];function y(t){if(!t)return"Sin registro";let a=t.includes("T")?t:`${t.replace(" ","T")}Z`,e=new Date(a);return Number.isNaN(e.getTime())?t:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(e)}var D="/olimpiadas/api",f=class extends Error{constructor(e,i){super(i);E(this,"status");this.status=e}};async function g(t,a={}){let e=await fetch(`${D}${t}`,{method:a.method??"GET",credentials:"same-origin",headers:a.body!==void 0?{"Content-Type":"application/json"}:void 0,body:a.body!==void 0?JSON.stringify(a.body):void 0}),i;try{i=await e.json()}catch{throw new f(e.status,`Respuesta inv\xE1lida del servidor (HTTP ${e.status}).`)}if(!e.ok||!i.ok){let c=i.ok?`Error HTTP ${e.status}`:i.error;throw new f(e.status,c)}return i.data}function s(t){return String(t??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function n(t){let a=document.getElementById(t);if(!a)throw new Error(`Elemento #${t} no encontrado en el DOM.`);return a}function b(t,a,e="info"){let i=document.getElementById(t);i&&(i.innerHTML=`
     <div class="alert alert-${e} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
       ${s(a)}
       <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
     </div>
-  `)}function M(t){let e={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[t]??{cls:"text-bg-secondary",label:t};return`<span class="badge ${e.cls}">${s(e.label)}</span>`}function L(t){let e={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},BRANCH:{cls:"bg-info-subtle text-info-emphasis border border-info-subtle",icon:"bi-diagram-2",label:"RAMA"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[t]??{cls:"bg-secondary",icon:"bi-circle",label:t};return`<span class="badge ${e.cls}"><i class="bi ${e.icon} me-1"></i>${s(e.label)}</span>`}function w(t){return t?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function T(t,a={}){return t.length===0?`
+  `)}function M(t){let e={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[t]??{cls:"text-bg-secondary",label:t};return`<span class="badge ${e.cls}">${s(e.label)}</span>`}function w(t){let e={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},BRANCH:{cls:"bg-info-subtle text-info-emphasis border border-info-subtle",icon:"bi-diagram-2",label:"RAMA"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[t]??{cls:"bg-secondary",icon:"bi-circle",label:t};return`<span class="badge ${e.cls}"><i class="bi ${e.icon} me-1"></i>${s(e.label)}</span>`}function L(t){return t?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function T(t,a={}){return t.length===0?`
       <tr>
         <td colspan="${a.showNotes?9:8}" class="text-center text-muted py-4">
           ${s(a.emptyMessage||"A\xFAn no hay equipos participantes registrados en esta olimpiada.")}
@@ -23,7 +23,7 @@ var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configura
             </a>
             <div class="small text-muted">Sync: ${s(y(e.lastSyncedAt))}</div>
           </td>
-          <td class="align-middle">${w(e.mainFrozen)}</td>
+          <td class="align-middle">${L(e.mainFrozen)}</td>
           <td class="text-center align-middle small">
             <span class="badge bg-light text-dark border">${e.activity.commits} C</span>
             <span class="badge bg-light text-dark border">${e.activity.branches} R</span>
@@ -61,7 +61,7 @@ var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configura
           <a href="/olimpiadas/admin/" class="btn btn-sm btn-shimmer ${t==="admin"?"btn-uptpc":"btn-outline-uptpc"}">
             <i class="bi bi-shield-lock me-1"></i>Panel Admin / Evaluador
           </a>
-          <a href="/lista.html" class="btn btn-sm btn-outline-secondary btn-shimmer">
+          <a href="/lista" class="btn btn-sm btn-outline-secondary btn-shimmer">
             <i class="bi bi-grid-3x3-gap me-1"></i>Cat\xE1logo
           </a>
           <a href="/" class="btn btn-sm btn-outline-secondary btn-shimmer">
@@ -129,7 +129,7 @@ var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configura
         <td class="small text-muted">${s(y(o.lastActivityAt))}</td>
       </tr>`).join(""),d.logs.length===0?a.innerHTML='<tr><td colspan="6" class="text-center text-muted py-3">Sin eventos registrados.</td></tr>':a.innerHTML=d.logs.map(o=>`
       <tr>
-        <td>${L(o.activityType)}</td>
+        <td>${w(o.activityType)}</td>
         <td class="fw-semibold">@${s(o.githubUsername)}</td>
         <td class="small">${s(o.teamName||"")} <span class="text-muted">(${s(o.githubRepo||"")})</span></td>
         <td><code>${s(o.refName)}</code></td>

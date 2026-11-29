@@ -30,7 +30,7 @@ export function mountInstitutionalChrome(activeSection: 'portal' | 'admin'): voi
           <a href="/olimpiadas/admin/" class="btn btn-sm btn-shimmer ${activeSection === 'admin' ? 'btn-uptpc' : 'btn-outline-uptpc'}">
             <i class="bi bi-shield-lock me-1"></i>Panel Admin / Evaluador
           </a>
-          <a href="/lista.html" class="btn btn-sm btn-outline-secondary btn-shimmer">
+          <a href="/lista" class="btn btn-sm btn-outline-secondary btn-shimmer">
             <i class="bi bi-grid-3x3-gap me-1"></i>Catálogo
           </a>
           <a href="/" class="btn btn-sm btn-outline-secondary btn-shimmer">

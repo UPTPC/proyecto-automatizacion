@@ -20,7 +20,15 @@ import {
 } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import { renderLeaderboardRows } from './shared/components.js';
-import { byId, esc, freezeBadge, olympiadStatusBadge, roleBadge, showAlert } from './shared/dom.js';
+import {
+  byId,
+  esc,
+  freezeBadge,
+  initPasswordToggles,
+  olympiadStatusBadge,
+  roleBadge,
+  showAlert,
+} from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 
 interface AdminState {
@@ -62,6 +70,36 @@ const DUP_CAT_PICKER: CategoryPickerRefs = {
   selectId: 'dup-oly-category-select',
   customInputId: 'dup-oly-category-custom',
 };
+
+function hideBootstrapModal(modalId: string): void {
+  const modalEl = byId(modalId);
+  const bs = (
+    window as unknown as {
+      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { hide: () => void } } };
+    }
+  ).bootstrap;
+  bs?.Modal?.getOrCreateInstance(modalEl).hide();
+}
+
+function showBootstrapModal(modalId: string): void {
+  const modalEl = byId(modalId);
+  const bs = (
+    window as unknown as {
+      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };
+    }
+  ).bootstrap;
+  bs?.Modal?.getOrCreateInstance(modalEl).show();
+}
+
+function jumpToCreateOlympiad(): void {
+  const tabBtn = byId<HTMLButtonElement>('tab-btn-olympiads');
+  tabBtn.click();
+  window.setTimeout(() => {
+    const input = document.getElementById('new-oly-name') as HTMLInputElement | null;
+    input?.focus();
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 150);
+}
 
 function initCategoryPicker(refs: CategoryPickerRefs): void {
   const select = byId<HTMLSelectElement>(refs.selectId);
@@ -136,15 +174,22 @@ function applyRoleVisibility(user: AuthUser): void {
   byId('session-user-label').textContent = `${user.displayName} (${user.username})`;
   byId('session-role-badge').innerHTML = roleBadge(user.role);
 
+  const isSuper = canManageOlympiads(user.role);
   const showOlympiadsTab = canEditTemplateAndRubrics(user.role);
+
   byId('nav-item-olympiads').classList.toggle('d-none', !showOlympiadsTab);
-  byId('create-olympiad-col').classList.toggle('d-none', !canManageOlympiads(user.role));
-  byId('edit-olympiad-col').className = canManageOlympiads(user.role) ? 'col-lg-7' : 'col-12';
-  byId('super-admin-oly-fields').classList.toggle('d-none', !canManageOlympiads(user.role));
+  byId('create-olympiad-col').classList.toggle('d-none', !isSuper);
+  byId('edit-olympiad-col').className = isSuper ? 'col-lg-7' : 'col-12';
+  byId('super-admin-oly-fields').classList.toggle('d-none', !isSuper);
+  byId('btn-delete-olympiad').classList.toggle('d-none', !isSuper);
 
   byId('rubrics-config-col').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
   byId('team-eval-col').className = canEditTemplateAndRubrics(user.role) ? 'col-lg-7' : 'col-12';
   byId('rubric-scores-form').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
+
+  const teamCrud = byId('super-admin-team-crud');
+  teamCrud.classList.toggle('d-none', !isSuper);
+  teamCrud.classList.toggle('d-flex', isSuper);
 
   const freezeBox = byId('freeze-control-box');
   freezeBox.classList.toggle('d-none', !canFreezeMain(user.role));
@@ -153,8 +198,8 @@ function applyRoleVisibility(user: AuthUser): void {
   byId('nav-item-users').classList.toggle('d-none', !canManageUsers(user.role));
 
   const quickActions = byId('quick-oly-actions');
-  quickActions.classList.toggle('d-none', !canManageOlympiads(user.role));
-  quickActions.classList.toggle('d-flex', canManageOlympiads(user.role));
+  quickActions.classList.toggle('d-none', !isSuper);
+  quickActions.classList.toggle('d-flex', isSuper);
 }
 
 function renderOlympiadSelectAndEditor(): void {
@@ -163,6 +208,13 @@ function renderOlympiadSelectAndEditor(): void {
   const categoryEl = byId<HTMLDivElement>('admin-olympiad-category');
   const toggleBtn = byId<HTMLButtonElement>('btn-quick-toggle-status');
   const dupBtn = byId<HTMLButtonElement>('btn-open-duplicate');
+  const delBtn = byId<HTMLButtonElement>('btn-delete-olympiad');
+  const emptyCta = byId<HTMLDivElement>('empty-olympiads-cta');
+
+  const isSuper = Boolean(state.user && canManageOlympiads(state.user.role));
+  const showEmptyCta = isSuper && state.olympiads.length === 0;
+  emptyCta.classList.toggle('d-none', !showEmptyCta);
+  emptyCta.classList.toggle('d-flex', showEmptyCta);
 
   if (state.olympiads.length === 0) {
     select.innerHTML = '<option value="">Sin olimpiadas creadas</option>';
@@ -170,6 +222,7 @@ function renderOlympiadSelectAndEditor(): void {
     categoryEl.textContent = '';
     toggleBtn.disabled = true;
     dupBtn.disabled = true;
+    delBtn.disabled = true;
     byId<HTMLTextAreaElement>('edit-oly-template').value = '';
     return;
   }
@@ -190,6 +243,8 @@ function renderOlympiadSelectAndEditor(): void {
   const current = getSelectedOlympiad();
   toggleBtn.disabled = !current;
   dupBtn.disabled = !current;
+  delBtn.disabled = !current;
+
   if (current) {
     badge.innerHTML = olympiadStatusBadge(current.status);
     categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> Topic: <code>${esc(current.githubTopic)}</code>`;
@@ -268,12 +323,30 @@ function renderRubricsList(): void {
         <div class="fw-bold">${esc(r.title)} <span class="badge bg-primary-subtle text-primary">${r.maxPoints} pts</span></div>
         <div class="text-muted">${esc(r.description || 'Sin descripción')}</div>
       </div>
-      <button type="button" class="btn btn-sm btn-outline-danger btn-del-rubric" data-id="${r.id}" title="Eliminar criterio">
-        <i class="bi bi-trash"></i>
-      </button>
+      <div class="d-flex gap-1">
+        <button type="button" class="btn btn-sm btn-outline-primary btn-edit-rubric" data-id="${r.id}" title="Editar criterio">
+          <i class="bi bi-pencil"></i>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-danger btn-del-rubric" data-id="${r.id}" title="Eliminar criterio">
+          <i class="bi bi-trash"></i>
+        </button>
+      </div>
     </li>`
     )
     .join('');
+
+  list.querySelectorAll('.btn-edit-rubric').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number((btn as HTMLElement).dataset.id);
+      const rubric = state.rubrics.find((item) => item.id === id);
+      if (!rubric) return;
+      byId<HTMLInputElement>('edit-rubric-id').value = String(rubric.id);
+      byId<HTMLInputElement>('edit-rubric-title').value = rubric.title;
+      byId<HTMLInputElement>('edit-rubric-max').value = String(rubric.maxPoints);
+      byId<HTMLInputElement>('edit-rubric-desc').value = rubric.description;
+      showBootstrapModal('edit-rubric-modal');
+    });
+  });
 
   list.querySelectorAll('.btn-del-rubric').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -295,6 +368,11 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
   const teamId = Number(select.value);
   const team = state.teams.find((t) => t.id === teamId);
   const detailsEl = byId('eval-team-details');
+  const editTeamBtn = byId<HTMLButtonElement>('btn-open-edit-team');
+  const delTeamBtn = byId<HTMLButtonElement>('btn-delete-team');
+
+  editTeamBtn.disabled = !team;
+  delTeamBtn.disabled = !team;
 
   if (!team) {
     detailsEl.textContent = 'No hay equipos inscritos en esta olimpiada.';
@@ -370,11 +448,21 @@ async function loadUsers(): Promise<void> {
     .map((u) => {
       const isRoot = u.username === 'CIENCIA_TECNOLOGIA' || u.role === 'SUPER_ADMIN';
       const actionHtml = isRoot
-        ? '<span class="small text-muted">Protegido</span>'
-        : `<button type="button" class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} btn-toggle-user"
-              data-id="${u.id}" data-active="${u.isActive ? '1' : '0'}">
-              ${u.isActive ? 'Desactivar' : 'Activar'}
-           </button>`;
+        ? `<button type="button" class="btn btn-sm btn-outline-uptpc" data-bs-toggle="modal" data-bs-target="#change-password-modal">
+             <i class="bi bi-key me-1"></i>Cambiar mi clave
+           </button>`
+        : `<div class="d-inline-flex gap-1">
+             <button type="button" class="btn btn-sm btn-outline-primary btn-edit-user" data-id="${u.id}" title="Editar / Cambiar clave">
+               <i class="bi bi-pencil"></i>
+             </button>
+             <button type="button" class="btn btn-sm ${u.isActive ? 'btn-outline-warning' : 'btn-outline-success'} btn-toggle-user"
+               data-id="${u.id}" data-active="${u.isActive ? '1' : '0'}" title="${u.isActive ? 'Desactivar' : 'Activar'}">
+               <i class="bi ${u.isActive ? 'bi-pause-circle' : 'bi-play-circle'}"></i>
+             </button>
+             <button type="button" class="btn btn-sm btn-outline-danger btn-delete-user" data-id="${u.id}" title="Eliminar cuenta">
+               <i class="bi bi-trash"></i>
+             </button>
+           </div>`;
 
       return `
         <tr>
@@ -387,6 +475,21 @@ async function loadUsers(): Promise<void> {
       `;
     })
     .join('');
+
+  tbody.querySelectorAll('.btn-edit-user').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number((btn as HTMLElement).dataset.id);
+      const user = state.users.find((item) => item.id === id);
+      if (!user) return;
+      byId<HTMLInputElement>('edit-user-id').value = String(user.id);
+      byId<HTMLInputElement>('edit-user-username').value = user.username;
+      byId<HTMLInputElement>('edit-user-display').value = user.displayName;
+      byId<HTMLSelectElement>('edit-user-role').value = user.role === 'ADMIN' ? 'ADMIN' : 'EVALUADOR';
+      byId<HTMLInputElement>('edit-user-password').value = '';
+      byId<HTMLInputElement>('edit-user-active').checked = user.isActive;
+      showBootstrapModal('edit-user-modal');
+    });
+  });
 
   tbody.querySelectorAll('.btn-toggle-user').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -401,6 +504,21 @@ async function loadUsers(): Promise<void> {
         await loadUsers();
       } catch (err) {
         showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando usuario.', 'danger');
+      }
+    });
+  });
+
+  tbody.querySelectorAll('.btn-delete-user').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number((btn as HTMLElement).dataset.id);
+      const user = state.users.find((item) => item.id === id);
+      if (!user || !window.confirm(`¿Eliminar definitivamente la cuenta "${user.username}"?`)) return;
+      try {
+        await apiRequest(`/users/${id}`, { method: 'DELETE' });
+        await loadUsers();
+        showAlert('admin-alert', `Cuenta "${user.username}" eliminada.`, 'success');
+      } catch (err) {
+        showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando cuenta.', 'danger');
       }
     });
   });
@@ -444,13 +562,21 @@ async function onAuthenticated(user: AuthUser): Promise<void> {
   await loadOlympiads();
   await Promise.all([loadMonitorAndEvalData(true), loadUsers()]);
   startLivePolling();
+
+  if (canManageOlympiads(user.role) && state.olympiads.length === 0) {
+    jumpToCreateOlympiad();
+  }
 }
 
 async function initAdmin(): Promise<void> {
   mountInstitutionalChrome('admin');
+  initPasswordToggles();
   initCategoryPicker(NEW_CAT_PICKER);
   initCategoryPicker(EDIT_CAT_PICKER);
   initCategoryPicker(DUP_CAT_PICKER);
+
+  byId('btn-jump-create-olympiad').addEventListener('click', () => jumpToCreateOlympiad());
+  byId('btn-empty-create-oly').addEventListener('click', () => jumpToCreateOlympiad());
 
   byId('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -475,6 +601,28 @@ async function initAdmin(): Promise<void> {
     byId('admin-workspace').classList.add('d-none');
     byId('session-bar').classList.add('d-none');
     byId('login-view').classList.remove('d-none');
+  });
+
+  byId('change-password-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const currentPassword = byId<HTMLInputElement>('my-current-password').value;
+    const newPassword = byId<HTMLInputElement>('my-new-password').value;
+    const confirmPassword = byId<HTMLInputElement>('my-confirm-password').value;
+    if (newPassword !== confirmPassword) {
+      showAlert('admin-alert', 'La confirmación no coincide con la nueva contraseña.', 'warning');
+      return;
+    }
+    try {
+      await apiRequest('/auth/password', {
+        method: 'PATCH',
+        body: { currentPassword, newPassword },
+      });
+      byId<HTMLFormElement>('change-password-form').reset();
+      hideBootstrapModal('change-password-modal');
+      showAlert('admin-alert', 'Tu contraseña ha sido actualizada correctamente.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando contraseña.', 'danger');
+    }
   });
 
   byId('admin-olympiad-select').addEventListener('change', (e) => {
@@ -587,16 +735,13 @@ async function initAdmin(): Promise<void> {
           },
         }
       );
-      const modalEl = byId('duplicate-olympiad-modal');
-      const bs = (window as unknown as { bootstrap?: { Modal?: { getInstance: (el: HTMLElement) => { hide: () => void } | null } } }).bootstrap;
-      bs?.Modal?.getInstance(modalEl)?.hide();
-
+      hideBootstrapModal('duplicate-olympiad-modal');
       state.selectedOlympiadId = data.olympiad.id;
       await loadOlympiads();
       await loadMonitorAndEvalData(true);
       showAlert(
         'admin-alert',
-        `Edición "${data.olympiad.name}" duplicada correctamente (${data.copiedRubricsCount} criterio(s) de rúbrica copiados).`,
+        `Edición "${data.olympiad.name}" duplicada correctamente (${data.copiedRubricsCount} criterio(s) copiados).`,
         'success'
       );
     } catch (err) {
@@ -623,6 +768,22 @@ async function initAdmin(): Promise<void> {
       showAlert('admin-alert', 'Olimpiada y plantilla README.md actualizadas en Turso.', 'success');
     } catch (err) {
       showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando olimpiada.', 'danger');
+    }
+  });
+
+  byId('btn-delete-olympiad').addEventListener('click', async () => {
+    const current = getSelectedOlympiad();
+    if (!current || !window.confirm(`¿Eliminar la olimpiada "${current.name}" y todos sus equipos/rúbricas en Turso?`)) {
+      return;
+    }
+    try {
+      await apiRequest(`/olympiads/${current.id}`, { method: 'DELETE' });
+      state.selectedOlympiadId = null;
+      await loadOlympiads();
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', `Olimpiada "${current.name}" eliminada.`, 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando olimpiada.', 'danger');
     }
   });
 
@@ -658,7 +819,71 @@ async function initAdmin(): Promise<void> {
     }
   });
 
+  byId('edit-rubric-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Number(byId<HTMLInputElement>('edit-rubric-id').value);
+    if (!id) return;
+    try {
+      await apiRequest(`/rubrics/${id}`, {
+        method: 'PATCH',
+        body: {
+          title: byId<HTMLInputElement>('edit-rubric-title').value.trim(),
+          maxPoints: Number(byId<HTMLInputElement>('edit-rubric-max').value),
+          description: byId<HTMLInputElement>('edit-rubric-desc').value.trim(),
+        },
+      });
+      hideBootstrapModal('edit-rubric-modal');
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', 'Criterio de rúbrica actualizado.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando criterio.', 'danger');
+    }
+  });
+
   byId('eval-team-select').addEventListener('change', () => void renderSelectedTeamEvaluation());
+
+  byId('btn-open-edit-team').addEventListener('click', () => {
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team) return;
+    byId<HTMLInputElement>('edit-team-project').value = team.projectName;
+    byId<HTMLInputElement>('edit-team-name').value = team.teamName;
+    byId<HTMLTextAreaElement>('edit-team-desc').value = team.description;
+  });
+
+  byId('edit-team-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    if (!teamId) return;
+    try {
+      await apiRequest(`/teams/${teamId}`, {
+        method: 'PATCH',
+        body: {
+          projectName: byId<HTMLInputElement>('edit-team-project').value.trim(),
+          teamName: byId<HTMLInputElement>('edit-team-name').value.trim(),
+          description: byId<HTMLTextAreaElement>('edit-team-desc').value.trim(),
+        },
+      });
+      hideBootstrapModal('edit-team-modal');
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', 'Datos del equipo actualizados.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando equipo.', 'danger');
+    }
+  });
+
+  byId('btn-delete-team').addEventListener('click', async () => {
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team || !window.confirm(`¿Eliminar el equipo "${team.teamName}" de Turso?`)) return;
+    try {
+      await apiRequest(`/teams/${team.id}`, { method: 'DELETE' });
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', `Equipo "${team.teamName}" eliminado de Turso.`, 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando equipo.', 'danger');
+    }
+  });
 
   byId('rubric-scores-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -711,7 +936,7 @@ async function initAdmin(): Promise<void> {
       await loadMonitorAndEvalData(true);
       const msg = res.githubBranchProtection.warning
         ? `Estado main actualizado. ${res.githubBranchProtection.warning}`
-        : `Estado de rama main actualizado correctamente.`;
+        : 'Estado de rama main actualizado correctamente.';
       showAlert('admin-alert', msg, 'info');
     } catch (err) {
       showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando congelamiento.', 'danger');
@@ -735,6 +960,28 @@ async function initAdmin(): Promise<void> {
       showAlert('admin-alert', 'Cuenta creada correctamente.', 'success');
     } catch (err) {
       showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando cuenta.', 'danger');
+    }
+  });
+
+  byId('edit-user-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = Number(byId<HTMLInputElement>('edit-user-id').value);
+    if (!id) return;
+    const body: Record<string, unknown> = {
+      displayName: byId<HTMLInputElement>('edit-user-display').value.trim(),
+      role: byId<HTMLSelectElement>('edit-user-role').value,
+      isActive: byId<HTMLInputElement>('edit-user-active').checked,
+    };
+    const newPass = byId<HTMLInputElement>('edit-user-password').value.trim();
+    if (newPass) body.password = newPass;
+
+    try {
+      await apiRequest(`/users/${id}`, { method: 'PATCH', body });
+      hideBootstrapModal('edit-user-modal');
+      await loadUsers();
+      showAlert('admin-alert', 'Cuenta actualizada correctamente.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando cuenta.', 'danger');
     }
   });
 

@@ -22,10 +22,13 @@
           Gestión, Monitoreo en Tiempo Real y Evaluación
         </h1>
       </div>
-      <div id="session-bar" class="d-none align-items-center gap-2 uptpc-card px-3 py-2">
+      <div id="session-bar" class="d-none flex-wrap align-items-center gap-2 uptpc-card px-3 py-2">
         <span id="session-user-label" class="small fw-semibold"></span>
         <span id="session-role-badge"></span>
-        <button type="button" id="btn-logout" class="btn btn-sm btn-outline-danger ms-2">
+        <button type="button" id="btn-open-my-password" class="btn btn-sm btn-outline-uptpc" data-bs-toggle="modal" data-bs-target="#change-password-modal" title="Cambiar mi contraseña">
+          <i class="bi bi-key me-1"></i>Cambiar Clave
+        </button>
+        <button type="button" id="btn-logout" class="btn btn-sm btn-outline-danger">
           <i class="bi bi-box-arrow-right me-1"></i>Salir
         </button>
       </div>
@@ -50,7 +53,12 @@
             </div>
             <div class="mb-3">
               <label for="login-password" class="form-label small fw-semibold">Contraseña</label>
-              <input type="password" id="login-password" class="form-control" required autocomplete="current-password">
+              <div class="input-group">
+                <input type="password" id="login-password" class="form-control" required autocomplete="current-password">
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="login-password" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
             </div>
             <button type="submit" id="btn-login" class="btn btn-uptpc w-100">
               <i class="bi bi-box-arrow-in-right me-1"></i>Ingresar al Panel
@@ -77,6 +85,9 @@
           </div>
           <div class="col-lg-7 d-flex flex-wrap justify-content-lg-end align-items-center gap-2">
             <div id="quick-oly-actions" class="d-none flex-wrap align-items-center gap-1 me-lg-2">
+              <button type="button" id="btn-jump-create-olympiad" class="btn btn-sm btn-uptpc">
+                <i class="bi bi-plus-circle me-1"></i>Crear Olimpiada
+              </button>
               <button type="button" id="btn-quick-toggle-status" class="btn btn-sm btn-outline-success">
                 <i class="bi bi-toggle-on me-1"></i>Abrir Inscripciones
               </button>
@@ -109,7 +120,7 @@
         </li>
         <li class="nav-item d-none" id="nav-item-olympiads" role="presentation">
           <button class="nav-link" id="tab-btn-olympiads" data-bs-toggle="pill" data-bs-target="#panel-olympiads" type="button" role="tab">
-            <i class="bi bi-file-earmark-code me-1"></i>Olimpiadas y README.md
+            <i class="bi bi-plus-square me-1"></i>Olimpiadas y README.md
           </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -127,6 +138,16 @@
       <div class="tab-content">
         <!-- PANEL 1: REAL-TIME MONITOR -->
         <div class="tab-pane fade show active" id="panel-monitor" role="tabpanel">
+          <div id="empty-olympiads-cta" class="alert alert-primary border-primary-subtle d-none justify-content-between align-items-center flex-wrap gap-2 mb-4" style="background-color: var(--uptpc-blue-light);">
+            <div class="small">
+              <strong style="color: var(--uptpc-blue);"><i class="bi bi-rocket-takeoff me-1"></i>Aún no hay olimpiadas registradas.</strong>
+              Crea tu primera olimpiada para habilitar las inscripciones en <code>/olimpiadas</code>.
+            </div>
+            <button type="button" id="btn-empty-create-oly" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-plus-circle me-1"></i>Crear Primera Olimpiada
+            </button>
+          </div>
+
           <div class="row g-3 mb-4" id="monitor-kpis"></div>
 
           <div class="uptpc-card p-4">
@@ -200,7 +221,7 @@
 
             <div class="col-lg-7" id="edit-olympiad-col">
               <div class="uptpc-card p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                   <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
                     Configuración y Plantilla Base <code>README.md</code>
                   </h2>
@@ -244,18 +265,23 @@
                     </div>
                   </div>
 
-                  <div class="mb-2">
+                  <div class="mb-3">
                     <label for="edit-oly-template" class="form-label small fw-semibold">
                       Plantilla <code>README.md</code> (variables: <code>{{NOMBRE_PROYECTO}}</code>, <code>{{NOMBRE_EQUIPO}}</code>,
                       <code>{{INTEGRANTE_1}}..4</code>, <code>{{DESCRIPCION_PROYECTO}}</code>, <code>{{REPO_URL}}</code>,
                       <code>{{REPO_SLUG}}</code>, <code>{{NOMBRE_OLIMPIADA}}</code>)
                     </label>
-                    <textarea id="edit-oly-template" class="form-control font-monospace small" rows="15"></textarea>
+                    <textarea id="edit-oly-template" class="form-control font-monospace small" rows="13"></textarea>
                   </div>
 
-                  <button type="submit" class="btn btn-uptpc btn-sm">
-                    <i class="bi bi-save me-1"></i>Guardar Cambios en Turso
-                  </button>
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <button type="submit" class="btn btn-uptpc btn-sm">
+                      <i class="bi bi-save me-1"></i>Guardar Cambios en Turso
+                    </button>
+                    <button type="button" id="btn-delete-olympiad" class="btn btn-outline-danger btn-sm d-none">
+                      <i class="bi bi-trash me-1"></i>Eliminar Olimpiada
+                    </button>
+                  </div>
                 </form>
               </div>
             </div>
@@ -301,6 +327,16 @@
                 </div>
 
                 <div id="eval-team-details" class="small text-muted mb-3">Selecciona un equipo participante.</div>
+
+                <!-- SUPER_ADMIN team CRUD actions -->
+                <div id="super-admin-team-crud" class="d-none flex-wrap gap-2 mb-3">
+                  <button type="button" id="btn-open-edit-team" class="btn btn-sm btn-outline-uptpc" data-bs-toggle="modal" data-bs-target="#edit-team-modal">
+                    <i class="bi bi-pencil-square me-1"></i>Editar Datos del Equipo
+                  </button>
+                  <button type="button" id="btn-delete-team" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-trash me-1"></i>Eliminar Equipo de Turso
+                  </button>
+                </div>
 
                 <!-- Admin freeze main control -->
                 <div id="freeze-control-box" class="d-none align-items-center justify-content-between p-3 rounded border mb-3" style="background-color: var(--slate-50);">
@@ -368,7 +404,12 @@
                   </div>
                   <div class="mb-3">
                     <label for="new-user-password" class="form-label small fw-semibold">Contraseña (mín. 6) *</label>
-                    <input type="password" id="new-user-password" class="form-control form-control-sm" required minlength="6">
+                    <div class="input-group input-group-sm">
+                      <input type="password" id="new-user-password" class="form-control" required minlength="6">
+                      <button type="button" class="btn btn-outline-secondary" data-toggle-password="new-user-password" aria-label="Mostrar contraseña">
+                        <i class="bi bi-eye"></i>
+                      </button>
+                    </div>
                   </div>
                   <button type="submit" class="btn btn-uptpc btn-sm w-100">Crear Usuario</button>
                 </form>
@@ -377,7 +418,7 @@
 
             <div class="col-lg-8">
               <div class="uptpc-card p-4">
-                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">Cuentas Registradas</h2>
+                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">Cuentas Registradas (CRUD Total)</h2>
                 <div class="table-responsive">
                   <table class="table table-hover align-middle mb-0">
                     <thead>
@@ -386,7 +427,7 @@
                         <th>Nombre</th>
                         <th>Rol</th>
                         <th>Estado</th>
-                        <th class="text-end">Acción</th>
+                        <th class="text-end">Acciones</th>
                       </tr>
                     </thead>
                     <tbody id="users-table-body"></tbody>
@@ -399,6 +440,167 @@
       </div>
     </section>
   </main>
+
+  <!-- MODAL CAMBIAR MI CONTRASEÑA -->
+  <div class="modal fade" id="change-password-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-key me-1"></i>Cambiar Mi Contraseña</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="change-password-form">
+          <div class="modal-body p-4">
+            <div class="mb-3">
+              <label for="my-current-password" class="form-label small fw-semibold">Contraseña actual *</label>
+              <div class="input-group input-group-sm">
+                <input type="password" id="my-current-password" class="form-control" required>
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="my-current-password" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label for="my-new-password" class="form-label small fw-semibold">Nueva contraseña (mín. 6) *</label>
+              <div class="input-group input-group-sm">
+                <input type="password" id="my-new-password" class="form-control" required minlength="6">
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="my-new-password" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="mb-0">
+              <label for="my-confirm-password" class="form-label small fw-semibold">Confirmar nueva contraseña *</label>
+              <div class="input-group input-group-sm">
+                <input type="password" id="my-confirm-password" class="form-control" required minlength="6">
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="my-confirm-password" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Actualizar Contraseña</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR USUARIO (SUPER_ADMIN) -->
+  <div class="modal fade" id="edit-user-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-person-gear me-1"></i>Editar Cuenta</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="edit-user-form">
+          <div class="modal-body p-4">
+            <input type="hidden" id="edit-user-id">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Usuario</label>
+              <input type="text" id="edit-user-username" class="form-control form-control-sm" disabled>
+            </div>
+            <div class="mb-2">
+              <label for="edit-user-display" class="form-label small fw-semibold">Nombre Visible *</label>
+              <input type="text" id="edit-user-display" class="form-control form-control-sm" required>
+            </div>
+            <div class="mb-2">
+              <label for="edit-user-role" class="form-label small fw-semibold">Rol *</label>
+              <select id="edit-user-role" class="form-select form-select-sm">
+                <option value="EVALUADOR">EVALUADOR</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label for="edit-user-password" class="form-label small fw-semibold">Nueva contraseña (opcional, mín. 6)</label>
+              <div class="input-group input-group-sm">
+                <input type="password" id="edit-user-password" class="form-control" minlength="6" placeholder="Dejar vacío para mantener la actual">
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="edit-user-password" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" id="edit-user-active">
+              <label class="form-check-label small fw-semibold" for="edit-user-active">Cuenta Activa</label>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Guardar Usuario</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR RÚBRICA -->
+  <div class="modal fade" id="edit-rubric-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-pencil-square me-1"></i>Editar Criterio de Rúbrica</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="edit-rubric-form">
+          <div class="modal-body p-4">
+            <input type="hidden" id="edit-rubric-id">
+            <div class="mb-2">
+              <label for="edit-rubric-title" class="form-label small fw-semibold">Título *</label>
+              <input type="text" id="edit-rubric-title" class="form-control form-control-sm" required>
+            </div>
+            <div class="mb-2">
+              <label for="edit-rubric-max" class="form-label small fw-semibold">Puntaje Máximo *</label>
+              <input type="number" id="edit-rubric-max" class="form-control form-control-sm" required min="0" max="1000" step="0.5">
+            </div>
+            <div class="mb-0">
+              <label for="edit-rubric-desc" class="form-label small fw-semibold">Descripción</label>
+              <input type="text" id="edit-rubric-desc" class="form-control form-control-sm">
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Guardar Criterio</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR EQUIPO (SUPER_ADMIN) -->
+  <div class="modal fade" id="edit-team-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-people me-1"></i>Editar Equipo Participante</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="edit-team-form">
+          <div class="modal-body p-4">
+            <div class="mb-2">
+              <label for="edit-team-project" class="form-label small fw-semibold">Nombre del Proyecto *</label>
+              <input type="text" id="edit-team-project" class="form-control form-control-sm" required>
+            </div>
+            <div class="mb-2">
+              <label for="edit-team-name" class="form-label small fw-semibold">Nombre del Equipo *</label>
+              <input type="text" id="edit-team-name" class="form-control form-control-sm" required>
+            </div>
+            <div class="mb-0">
+              <label for="edit-team-desc" class="form-label small fw-semibold">Descripción</label>
+              <textarea id="edit-team-desc" class="form-control form-control-sm" rows="3"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Guardar Equipo</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL DUPLICAR OLIMPIADA (2026 -> 2027) -->
   <div class="modal fade" id="duplicate-olympiad-modal" tabindex="-1" aria-labelledby="duplicateModalLabel" aria-hidden="true">
