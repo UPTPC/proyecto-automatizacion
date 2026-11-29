@@ -1,26 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/olimpiadas/api/:path*",
-      "destination": "/api/olimpiadas?route=:path*"
-    },
-    {
-      "source": "/olimpiadas/server/:path*",
-      "destination": "/api/olimpiadas?route=__forbidden"
-    },
-    {
-      "source": "/olimpiadas/client/:path*",
-      "destination": "/api/olimpiadas?route=__forbidden"
-    },
-    {
-      "source": "/olimpiadas/shared/:path*",
-      "destination": "/api/olimpiadas?route=__forbidden"
-    },
-    {
-      "source": "/olimpiadas/tests/:path*",
-      "destination": "/api/olimpiadas?route=__forbidden"
+      "source": "/olimpiadas/api/(.*)",
+      "destination": "/api/olimpiadas?route=$1"
     }
   ]
 }
