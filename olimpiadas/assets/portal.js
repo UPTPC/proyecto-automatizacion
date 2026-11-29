@@ -1,29 +1,29 @@
-var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[a]=e;var E=(t,a,e)=>N(t,typeof a!="symbol"?a+"":a,e);var k=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],q=k[0];function y(t){if(!t)return"Sin registro";let a=t.includes("T")?t:`${t.replace(" ","T")}Z`,e=new Date(a);return Number.isNaN(e.getTime())?t:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(e)}var D="/olimpiadas/api",f=class extends Error{constructor(e,i){super(i);E(this,"status");this.status=e}};async function g(t,a={}){let e=await fetch(`${D}${t}`,{method:a.method??"GET",credentials:"same-origin",headers:a.body!==void 0?{"Content-Type":"application/json"}:void 0,body:a.body!==void 0?JSON.stringify(a.body):void 0}),i;try{i=await e.json()}catch{throw new f(e.status,`Respuesta inv\xE1lida del servidor (HTTP ${e.status}).`)}if(!e.ok||!i.ok){let c=i.ok?`Error HTTP ${e.status}`:i.error;throw new f(e.status,c)}return i.data}function s(t){return String(t??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function n(t){let a=document.getElementById(t);if(!a)throw new Error(`Elemento #${t} no encontrado en el DOM.`);return a}function b(t,a,e="info"){let i=document.getElementById(t);i&&(i.innerHTML=`
+var D=Object.defineProperty;var _=(t,a,e)=>a in t?D(t,a,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[a]=e;var I=(t,a,e)=>_(t,typeof a!="symbol"?a+"":a,e);var q=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],X=q[0];function y(t){if(!t)return"Sin registro";let a=t.includes("T")?t:`${t.replace(" ","T")}Z`,e=new Date(a);return Number.isNaN(e.getTime())?t:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(e)}var j="/olimpiadas/api",f=class extends Error{constructor(e,s){super(s);I(this,"status");this.status=e}};async function u(t,a={}){let e=await fetch(`${j}${t}`,{method:a.method??"GET",credentials:"same-origin",headers:a.body!==void 0?{"Content-Type":"application/json"}:void 0,body:a.body!==void 0?JSON.stringify(a.body):void 0}),s;try{s=await e.json()}catch{throw new f(e.status,`Respuesta inv\xE1lida del servidor (HTTP ${e.status}).`)}if(!e.ok||!s.ok){let c=s.ok?`Error HTTP ${e.status}`:s.error;throw new f(e.status,c)}return s.data}function r(t){return String(t??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function i(t){let a=document.getElementById(t);if(!a)throw new Error(`Elemento #${t} no encontrado en el DOM.`);return a}function p(t,a,e="info"){let s=document.getElementById(t);s&&(s.innerHTML=`
     <div class="alert alert-${e} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-      ${s(a)}
+      ${r(a)}
       <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
     </div>
-  `)}function M(t){let e={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[t]??{cls:"text-bg-secondary",label:t};return`<span class="badge ${e.cls}">${s(e.label)}</span>`}function w(t){let e={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},BRANCH:{cls:"bg-info-subtle text-info-emphasis border border-info-subtle",icon:"bi-diagram-2",label:"RAMA"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[t]??{cls:"bg-secondary",icon:"bi-circle",label:t};return`<span class="badge ${e.cls}"><i class="bi ${e.icon} me-1"></i>${s(e.label)}</span>`}function L(t){return t?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function T(t,a={}){return t.length===0?`
+  `)}function H(t){let e={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[t]??{cls:"text-bg-secondary",label:t};return`<span class="badge ${e.cls}">${r(e.label)}</span>`}function C(t){let e={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},BRANCH:{cls:"bg-info-subtle text-info-emphasis border border-info-subtle",icon:"bi-diagram-2",label:"RAMA"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[t]??{cls:"bg-secondary",icon:"bi-circle",label:t};return`<span class="badge ${e.cls}"><i class="bi ${e.icon} me-1"></i>${r(e.label)}</span>`}function U(t){return t?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function E(t,a={}){return t.length===0?`
       <tr>
         <td colspan="${a.showNotes?9:8}" class="text-center text-muted py-4">
-          ${s(a.emptyMessage||"A\xFAn no hay equipos participantes registrados en esta olimpiada.")}
+          ${r(a.emptyMessage||"A\xFAn no hay equipos participantes registrados en esta olimpiada.")}
         </td>
       </tr>
-    `:t.map(e=>{let i=e.rank===1?'<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1</span>':e.rank===2?'<span class="badge bg-secondary">#2</span>':e.rank===3?'<span class="badge bg-primary-subtle text-primary border border-primary-subtle">#3</span>':`<span class="fw-semibold text-muted">#${e.rank}</span>`,c=e.members.map(o=>`@${o.github}`).join(", "),d=a.showNotes?`<td class="small text-muted">${s(e.evaluatorNotes||"\u2014")}</td>`:"";return`
+    `:t.map(e=>{let s=e.rank===1?'<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1</span>':e.rank===2?'<span class="badge bg-secondary">#2</span>':e.rank===3?'<span class="badge bg-primary-subtle text-primary border border-primary-subtle">#3</span>':`<span class="fw-semibold text-muted">#${e.rank}</span>`,c=e.members.map(o=>`@${o.github}`).join(", "),l=a.showNotes?`<td class="small text-muted">${r(e.evaluatorNotes||"\u2014")}</td>`:"";return`
         <tr>
-          <td class="text-center align-middle">${i}</td>
+          <td class="text-center align-middle">${s}</td>
           <td class="align-middle">
-            <div class="fw-bold">${s(e.projectName)}</div>
-            <div class="small text-muted">Equipo: ${s(e.teamName)}</div>
-            <div class="small text-secondary">${s(c)}</div>
+            <div class="fw-bold">${r(e.projectName)}</div>
+            <div class="small text-muted">Equipo: ${r(e.teamName)}</div>
+            <div class="small text-secondary">${r(c)}</div>
           </td>
           <td class="align-middle">
-            <a href="${s(e.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold" style="color: var(--uptpc-blue);">
-              <i class="bi bi-github me-1"></i>UPTPC/${s(e.githubRepo)}
+            <a href="${r(e.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold" style="color: var(--uptpc-blue);">
+              <i class="bi bi-github me-1"></i>UPTPC/${r(e.githubRepo)}
             </a>
-            <div class="small text-muted">Sync: ${s(y(e.lastSyncedAt))}</div>
+            <div class="small text-muted">Sync: ${r(y(e.lastSyncedAt))}</div>
           </td>
-          <td class="align-middle">${L(e.mainFrozen)}</td>
+          <td class="align-middle">${U(e.mainFrozen)}</td>
           <td class="text-center align-middle small">
             <span class="badge bg-light text-dark border">${e.activity.commits} C</span>
             <span class="badge bg-light text-dark border">${e.activity.branches} R</span>
@@ -34,9 +34,9 @@ var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configura
           <td class="text-end align-middle">
             <span class="fs-6 fw-bold" style="color: var(--uptpc-blue);">${e.totalScore.toFixed(2)}</span>
           </td>
-          ${d}
+          ${l}
         </tr>
-      `}).join("")}function $(t){let a=document.getElementById("uptpc-header");a&&(a.className="uptpc-header",a.innerHTML=`
+      `}).join("")}function R(t){let a=document.getElementById("uptpc-header");a&&(a.className="uptpc-header",a.innerHTML=`
       <div class="container d-flex flex-column flex-lg-row justify-content-between align-items-center gap-3">
         <div class="d-flex align-items-center gap-3">
           <div class="logo-header-pair">
@@ -93,64 +93,87 @@ var O=Object.defineProperty;var N=(t,a,e)=>a in t?O(t,a,{enumerable:!0,configura
         </p>
         <p class="mb-0">RIF: G-20005608-8</p>
       </div>
-    `)}var r={olympiads:[],selectedOlympiadId:null,teams:[],memberCount:0};function C(){return r.olympiads.find(t=>t.id===r.selectedOlympiadId)}function h(t="",a=""){let e=n("members-container"),i=e.querySelectorAll(".member-row").length;if(i>=4)return;let c=i+1,d=document.createElement("div");d.className="row g-2 align-items-center member-row",d.innerHTML=`
+    `)}var n={olympiads:[],selectedOlympiadId:null,teams:[],oauthEnabled:!1,participant:null,myTeams:[]};function $(){return n.olympiads.find(t=>t.id===n.selectedOlympiadId)}function P(){return $()?.maxMembers??4}function z(){let t=P(),a=i("members-container");i("members-heading").textContent=`Integrantes del Equipo (m\xE1ximo ${t})`;let e=Array.from(a.querySelectorAll(".member-row"));for(;e.length>t;)e.pop()?.remove();e.length===0&&v(),M()}function v(t="",a=""){let e=P(),s=i("members-container"),c=s.querySelectorAll(".member-row").length;if(c>=e)return;let l=c+1,o=document.createElement("div");o.className="row g-2 align-items-center member-row",o.innerHTML=`
     <div class="col-md-5">
-      <input type="text" class="form-control form-control-sm member-name" placeholder="Nombre del integrante ${c}" value="${s(t)}" maxlength="80">
+      <input type="text" class="form-control form-control-sm member-name" placeholder="Nombre del integrante ${l}" value="${r(t)}" maxlength="80">
     </div>
     <div class="col-md-5">
       <div class="input-group input-group-sm">
         <span class="input-group-text">@</span>
-        <input type="text" class="form-control member-github" placeholder="usuario-github" value="${s(a)}" maxlength="39">
+        <input type="text" class="form-control member-github" placeholder="usuario-github" value="${r(a)}" maxlength="39">
       </div>
     </div>
     <div class="col-md-2 text-end">
-      ${c>1?'<button type="button" class="btn btn-sm btn-outline-danger btn-remove-member"><i class="bi bi-trash"></i></button>':'<span class="small text-muted">L\xEDder</span>'}
+      ${l>1?'<button type="button" class="btn btn-sm btn-outline-danger btn-remove-member"><i class="bi bi-trash"></i></button>':'<span class="small text-muted">L\xEDder</span>'}
     </div>
-  `,d.querySelector(".btn-remove-member")?.addEventListener("click",()=>{d.remove(),A()}),e.appendChild(d),A()}function A(){let a=n("members-container").querySelectorAll(".member-row").length,e=n("btn-add-member");e.disabled=a>=4}function S(){let t=n("olympiad-select"),a=n("olympiad-status-badge"),e=n("olympiad-meta"),i=n("btn-register-submit"),c=n("no-active-banner"),d=n("tab-btn-register-li"),o=r.olympiads.some(m=>m.status==="ACTIVE");if(c.classList.toggle("d-none",o),c.classList.toggle("d-flex",!o),d.classList.toggle("d-none",!o),r.olympiads.length===0){t.innerHTML='<option value="">No hay olimpiadas registradas a\xFAn</option>',a.innerHTML="",e.textContent="A\xFAn no existen ediciones activas ni resultados de olimpiadas anteriores.",i.disabled=!0,n("tab-btn-leaderboard").click();return}if(t.innerHTML=r.olympiads.map(m=>`<option value="${m.id}">${s(m.name)} \u2022 ${s(m.category)} (${s(m.status)})</option>`).join(""),!r.selectedOlympiadId||!r.olympiads.some(m=>m.id===r.selectedOlympiadId)){let m=r.olympiads.find(p=>p.status==="ACTIVE")??r.olympiads[0];r.selectedOlympiadId=m?.id??null}r.selectedOlympiadId&&(t.value=String(r.selectedOlympiadId));let l=C();l&&(a.innerHTML=M(l.status),e.innerHTML=`
+  `,o.querySelector(".btn-remove-member")?.addEventListener("click",()=>{o.remove(),M()}),s.appendChild(o),M()}function M(){let t=P(),e=i("members-container").querySelectorAll(".member-row").length,s=i("btn-add-member");s.disabled=e>=t}function w(){let t=i("olympiad-select"),a=i("olympiad-status-badge"),e=i("olympiad-meta"),s=i("btn-register-submit"),c=i("no-active-banner"),l=i("tab-btn-register-li"),o=n.olympiads.some(m=>m.status==="ACTIVE");if(c.classList.toggle("d-none",o),c.classList.toggle("d-flex",!o),l.classList.toggle("d-none",!o),n.olympiads.length===0){t.innerHTML='<option value="">No hay olimpiadas registradas a\xFAn</option>',a.innerHTML="",e.textContent="A\xFAn no existen ediciones activas ni resultados de olimpiadas anteriores.",s.disabled=!0,i("tab-btn-leaderboard").click();return}if(t.innerHTML=n.olympiads.map(m=>`<option value="${m.id}">${r(m.name)} \u2022 ${r(m.category)} (${r(m.status)})</option>`).join(""),!n.selectedOlympiadId||!n.olympiads.some(m=>m.id===n.selectedOlympiadId)){let m=n.olympiads.find(b=>b.status==="ACTIVE")??n.olympiads[0];n.selectedOlympiadId=m?.id??null}n.selectedOlympiadId&&(t.value=String(n.selectedOlympiadId));let d=$();d&&(a.innerHTML=H(d.status),e.innerHTML=`
       <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">
-        <i class="bi bi-tag-fill me-1"></i>${s(l.category)}
+        <i class="bi bi-tag-fill me-1"></i>${r(d.category)}
       </span>
-      Topic: <code>${s(l.githubTopic)}</code> \u2022 Slug: <code>${s(l.slug)}</code>
-    `,i.disabled=l.status!=="ACTIVE"),o||n("tab-btn-leaderboard").click()}function P(){let t=n("progress-team-filter"),a=t.value;t.innerHTML='<option value="">Todos los equipos participantes</option>';for(let e of r.teams){let i=document.createElement("option");i.value=String(e.id),i.textContent=`${e.teamName} \u2014 ${e.projectName}`,t.appendChild(i)}a&&r.teams.some(e=>String(e.id)===a)&&(t.value=a)}async function H(){if(!r.selectedOlympiadId){r.teams=[],n("leaderboard-body").innerHTML=T([]),P();return}let t=await g(`/teams?olympiadId=${r.selectedOlympiadId}`);r.teams=t.teams,n("leaderboard-body").innerHTML=T(r.teams),P()}async function x(){let t=n("progress-summary-body"),a=n("progress-logs-body");if(!r.selectedOlympiadId){t.innerHTML='<tr><td colspan="6" class="text-center text-muted py-3">Selecciona una olimpiada.</td></tr>',a.innerHTML="";return}let e=n("progress-team-filter").value,i=n("progress-user-filter").value.trim(),c=new URLSearchParams({olympiadId:String(r.selectedOlympiadId)});e&&c.set("teamId",e),i&&c.set("githubUsername",i);let d=await g(`/progress?${c.toString()}`);d.userSummaries.length===0?t.innerHTML=`
+      <span class="badge bg-light text-dark border me-1">M\xE1x. ${d.maxMembers} integrantes</span>
+      Topic: <code>${r(d.githubTopic)}</code>
+    `,s.disabled=d.status!=="ACTIVE",z()),o||i("tab-btn-leaderboard").click()}function O(){let t=i("progress-team-filter"),a=t.value;t.innerHTML='<option value="">Todos los equipos participantes</option>';for(let e of n.teams){let s=document.createElement("option");s.value=String(e.id),s.textContent=`${e.teamName} \u2014 ${e.projectName}`,t.appendChild(s)}a&&n.teams.some(e=>String(e.id)===a)&&(t.value=a)}async function L(t,a,e=!1){n.selectedOlympiadId!==t&&n.olympiads.some(c=>c.id===t)&&(n.selectedOlympiadId=t,w(),await T()),e&&(await u("/sync",{method:"POST",body:{olympiadId:t,teamId:a}}),await A(),await T());let s=i("progress-team-filter");s.value=String(a),i("progress-user-filter").value="",i("tab-btn-progress").click(),await x()}function S(){let t=i("participant-logged-out"),a=i("participant-logged-in"),e=i("btn-github-oauth-login");if(n.oauthEnabled||(e.title="Configura GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET para habilitar OAuth"),!n.participant){t.classList.remove("d-none"),t.classList.add("d-flex"),a.classList.add("d-none");return}t.classList.add("d-none"),t.classList.remove("d-flex"),a.classList.remove("d-none");let s=i("participant-avatar");n.participant.avatarUrl?(s.src=n.participant.avatarUrl,s.classList.remove("d-none")):s.classList.add("d-none"),i("participant-identity").textContent=`${n.participant.displayName} (@${n.participant.githubUsername})`,i("participant-auth-mode").textContent=n.participant.authMode==="github_oauth"?"Conectado con GitHub OAuth \u2022 Mostrando tus retos y repositorios inscritos":"Sesi\xF3n autom\xE1tica de inscripci\xF3n \u2022 Conecta GitHub OAuth cuando quieras desde otro equipo";let c=i("my-teams-list");if(n.myTeams.length===0){c.innerHTML=`
+      <div class="col-12 small text-muted">
+        Tu usuario <code>@${r(n.participant.githubUsername)}</code> a\xFAn no aparece en ning\xFAn equipo registrado en estas olimpiadas. Registra tu equipo abajo para iniciar tu repositorio.
+      </div>`;return}c.innerHTML=n.myTeams.map(l=>`
+    <div class="col-md-6">
+      <div class="p-2 rounded border d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+        <div class="small">
+          <div class="fw-bold" style="color: var(--uptpc-blue);">${r(l.projectName)} <span class="text-muted fw-normal">(${r(l.teamName)})</span></div>
+          <div class="text-muted">${r(l.olympiadName)} \u2022 ${r(l.olympiadCategory)}</div>
+          <div class="mt-1">
+            <a href="${r(l.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold me-2">
+              <i class="bi bi-github me-1"></i>UPTPC/${r(l.githubRepo)}
+            </a>
+            <span class="badge bg-primary-subtle text-primary">${l.activity.commits} Commits</span>
+            <span class="badge bg-info-subtle text-info-emphasis">${l.activity.branches} Ramas</span>
+            <span class="badge bg-success-subtle text-success">${l.activity.merges} Merges</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-uptpc btn-view-my-progress" data-olympiad-id="${l.olympiadId}" data-team-id="${l.id}">
+          <i class="bi bi-activity me-1"></i>Ver Avances
+        </button>
+      </div>
+    </div>`).join(""),c.querySelectorAll(".btn-view-my-progress").forEach(l=>{l.addEventListener("click",()=>{let o=l,d=Number(o.dataset.olympiadId),m=Number(o.dataset.teamId);d&&m&&L(d,m,!1)})})}async function A(){let t=await u("/my-teams");n.participant=t.participant,n.myTeams=t.teams,S()}async function N(){let t=await u("/auth/github/status");n.oauthEnabled=t.oauthEnabled,n.participant=t.participant,n.participant?await A():S()}async function T(){if(!n.selectedOlympiadId){n.teams=[],i("leaderboard-body").innerHTML=E([]),O();return}let t=await u(`/teams?olympiadId=${n.selectedOlympiadId}`);n.teams=t.teams,i("leaderboard-body").innerHTML=E(n.teams),O()}async function x(){let t=i("progress-summary-body"),a=i("progress-logs-body");if(!n.selectedOlympiadId){t.innerHTML='<tr><td colspan="6" class="text-center text-muted py-3">Selecciona una olimpiada.</td></tr>',a.innerHTML="";return}let e=i("progress-team-filter").value,s=i("progress-user-filter").value.trim(),c=new URLSearchParams({olympiadId:String(n.selectedOlympiadId)});e&&c.set("teamId",e),s&&c.set("githubUsername",s);let l=await u(`/progress?${c.toString()}`);l.userSummaries.length===0?t.innerHTML=`
       <tr>
         <td colspan="6" class="text-center text-muted py-4">
           A\xFAn no hay actividad registrada para este filtro. Haz clic en <strong>Sincronizar desde GitHub</strong> para actualizar desde los repositorios.
         </td>
-      </tr>`:t.innerHTML=d.userSummaries.map(o=>`
+      </tr>`:t.innerHTML=l.userSummaries.map(o=>`
       <tr>
-        <td class="fw-bold"><i class="bi bi-person-badge me-1 text-primary"></i>@${s(o.githubUsername)}</td>
+        <td class="fw-bold"><i class="bi bi-person-badge me-1 text-primary"></i>@${r(o.githubUsername)}</td>
         <td>
-          <div class="fw-semibold">${s(o.teamName)}</div>
-          <div class="small text-muted">${s(o.projectName)}</div>
+          <div class="fw-semibold">${r(o.teamName)}</div>
+          <div class="small text-muted">${r(o.projectName)}</div>
         </td>
         <td class="text-center"><span class="badge bg-primary-subtle text-primary fs-6">${o.commits}</span></td>
         <td class="text-center"><span class="badge bg-info-subtle text-info-emphasis fs-6">${o.branches}</span></td>
         <td class="text-center"><span class="badge bg-success-subtle text-success fs-6">${o.merges}</span></td>
-        <td class="small text-muted">${s(y(o.lastActivityAt))}</td>
-      </tr>`).join(""),d.logs.length===0?a.innerHTML='<tr><td colspan="6" class="text-center text-muted py-3">Sin eventos registrados.</td></tr>':a.innerHTML=d.logs.map(o=>`
+        <td class="small text-muted">${r(y(o.lastActivityAt))}</td>
+      </tr>`).join(""),l.logs.length===0?a.innerHTML='<tr><td colspan="6" class="text-center text-muted py-3">Sin eventos registrados.</td></tr>':a.innerHTML=l.logs.map(o=>`
       <tr>
-        <td>${w(o.activityType)}</td>
-        <td class="fw-semibold">@${s(o.githubUsername)}</td>
-        <td class="small">${s(o.teamName||"")} <span class="text-muted">(${s(o.githubRepo||"")})</span></td>
-        <td><code>${s(o.refName)}</code></td>
-        <td class="small">${s(o.summary)}</td>
-        <td class="small text-muted">${s(y(o.recordedAt))}</td>
-      </tr>`).join("")}async function B(t){if(t.preventDefault(),!r.selectedOlympiadId){b("portal-alert","Debes seleccionar una olimpiada activa.","warning");return}let a=n("reg-project-name").value.trim(),e=n("reg-team-name").value.trim(),i=n("reg-description").value.trim(),c=[];document.querySelectorAll(".member-row").forEach(l=>{let m=l.querySelector(".member-name").value.trim(),p=l.querySelector(".member-github").value.trim().replace(/^@+/,"");m&&p&&c.push({name:m,github:p})});let d=n("btn-register-submit"),o=n("register-loading");d.disabled=!0,o.classList.remove("d-none");try{let l=await g("/teams/register",{method:"POST",body:{olympiadId:r.selectedOlympiadId,projectName:a,teamName:e,description:i,members:c}}),m=l.collaborators.map(u=>{let R=u.status==="invited"||u.status==="already_collaborator"?"bg-success":"bg-warning text-dark",U=u.status==="invited"?"Invitaci\xF3n enviada":u.status==="already_collaborator"?"Colaborador activo":u.detail||u.status;return`<li><code>@${s(u.username)}</code> \u2014 <span class="badge ${R}">${s(U)}</span></li>`}).join(""),p=n("register-result");p.classList.remove("d-none"),p.innerHTML=`
+        <td>${C(o.activityType)}</td>
+        <td class="fw-semibold">@${r(o.githubUsername)}</td>
+        <td class="small">${r(o.teamName||"")} <span class="text-muted">(${r(o.githubRepo||"")})</span></td>
+        <td><code>${r(o.refName)}</code></td>
+        <td class="small">${r(o.summary)}</td>
+        <td class="small text-muted">${r(y(o.recordedAt))}</td>
+      </tr>`).join("")}async function F(t){if(t.preventDefault(),!n.selectedOlympiadId){p("portal-alert","Debes seleccionar una olimpiada activa.","warning");return}let a=i("reg-project-name").value.trim(),e=i("reg-team-name").value.trim(),s=i("reg-description").value.trim(),c=[];document.querySelectorAll(".member-row").forEach(d=>{let m=d.querySelector(".member-name").value.trim(),b=d.querySelector(".member-github").value.trim().replace(/^@+/,"");m&&b&&c.push({name:m,github:b})});let l=i("btn-register-submit"),o=i("register-loading");l.disabled=!0,o.classList.remove("d-none");try{let d=await u("/teams/register",{method:"POST",body:{olympiadId:n.selectedOlympiadId,projectName:a,teamName:e,description:s,members:c}}),m=d.collaborators.map(g=>{let k=g.status==="invited"||g.status==="already_collaborator"?"bg-success":"bg-warning text-dark",B=g.status==="invited"?"Invitaci\xF3n enviada":g.status==="already_collaborator"?"Colaborador activo":g.detail||g.status;return`<li><code>@${r(g.username)}</code> \u2014 <span class="badge ${k}">${r(B)}</span></li>`}).join(""),b=i("register-result");b.classList.remove("d-none"),b.innerHTML=`
       <div class="alert alert-success border-success-subtle">
         <h3 class="h6 fw-bold mb-2"><i class="bi bi-check-circle-fill me-1"></i>\xA1Equipo registrado y repositorio creado en UPTPC!</h3>
         <p class="small mb-2">
           Repositorio oficial:
-          <a href="${s(l.team.githubUrl)}" target="_blank" rel="noopener" class="fw-bold">${s(l.team.githubUrl)}</a>
+          <a href="${r(d.team.githubUrl)}" target="_blank" rel="noopener" class="fw-bold">${r(d.team.githubUrl)}</a>
         </p>
         <p class="small mb-2">
           <strong>Paso obligatorio para cada integrante:</strong> aceptar la invitaci\xF3n en
-          <a href="${s(l.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${s(l.invitationsUrl)}</a>
+          <a href="${r(d.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${r(d.invitationsUrl)}</a>
         </p>
         <ul class="small mb-3">${m}</ul>
-        <div class="code-snippet mb-0">git clone ${s(l.team.githubUrl)}.git
-cd ${s(l.team.githubRepo)}
+        <div class="code-snippet mb-0">git clone ${r(d.team.githubUrl)}.git
+cd ${r(d.team.githubRepo)}
 git checkout -b avance
 git push -u origin avance</div>
       </div>
-    `,n("team-register-form").reset(),await v(),b("portal-alert",`Equipo "${l.team.teamName}" inscrito correctamente.`,"success")}catch(l){b("portal-alert",l instanceof Error?l.message:"Error registrando equipo.","danger")}finally{d.disabled=C()?.status!=="ACTIVE",o.classList.add("d-none")}}async function v(){await H(),await x()}async function _(){$("portal"),h(),h(),n("btn-add-member").addEventListener("click",()=>h()),n("team-register-form").addEventListener("submit",t=>void B(t)),n("olympiad-select").addEventListener("change",t=>{let a=Number(t.target.value);r.selectedOlympiadId=a||null,S(),v()}),n("progress-team-filter").addEventListener("change",()=>void x()),n("progress-user-filter").addEventListener("input",()=>void x()),n("btn-refresh-leaderboard").addEventListener("click",()=>void H()),n("btn-sync-progress").addEventListener("click",async()=>{if(!r.selectedOlympiadId)return;let t=n("btn-sync-progress");t.disabled=!0;try{let a=n("progress-team-filter").value,e=await g("/sync",{method:"POST",body:{olympiadId:r.selectedOlympiadId,...a?{teamId:Number(a)}:{}}});await v(),b("portal-alert",`Sincronizaci\xF3n completada: ${e.syncedTeams} equipo(s), ${e.newLogs} nuevo(s) evento(s) guardados en Turso.`,e.errors.length>0?"warning":"success")}catch(a){b("portal-alert",a instanceof Error?a.message:"Error sincronizando GitHub.","danger")}finally{t.disabled=!1}});try{let t=await g("/olympiads");r.olympiads=t.olympiads,S(),await v()}catch(t){b("portal-alert",t instanceof Error?t.message:"No se pudieron cargar las olimpiadas.","danger")}}_();
+    `,i("team-register-form").reset(),await N(),await h(),p("portal-alert",`Equipo "${d.team.teamName}" inscrito correctamente y sesi\xF3n autom\xE1tica activada para ver tus avances.`,"success")}catch(d){p("portal-alert",d instanceof Error?d.message:"Error registrando equipo.","danger")}finally{l.disabled=$()?.status!=="ACTIVE",o.classList.add("d-none")}}async function h(){await T(),await x()}async function V(){R("portal"),v(),v(),i("btn-add-member").addEventListener("click",()=>v()),i("team-register-form").addEventListener("submit",e=>void F(e)),i("olympiad-select").addEventListener("change",e=>{let s=Number(e.target.value);n.selectedOlympiadId=s||null,w(),h()}),i("progress-team-filter").addEventListener("change",()=>void x()),i("progress-user-filter").addEventListener("input",()=>void x()),i("btn-participant-logout").addEventListener("click",async()=>{await u("/auth/github/logout",{method:"POST"}),n.participant=null,n.myTeams=[],S()}),i("btn-sync-my-teams").addEventListener("click",async()=>{if(n.myTeams.length===0)return;let e=i("btn-sync-my-teams");e.disabled=!0;try{let s=n.myTeams[0];await L(s.olympiadId,s.id,!0),p("portal-alert","Commits y ramas sincronizados desde GitHub hacia Turso.","success")}catch(s){p("portal-alert",s instanceof Error?s.message:"Error sincronizando avances.","danger")}finally{e.disabled=!1}}),i("btn-refresh-leaderboard").addEventListener("click",()=>void T()),i("btn-sync-progress").addEventListener("click",async()=>{if(!n.selectedOlympiadId)return;let e=i("btn-sync-progress");e.disabled=!0;try{let s=i("progress-team-filter").value,c=await u("/sync",{method:"POST",body:{olympiadId:n.selectedOlympiadId,...s?{teamId:Number(s)}:{}}});await h(),n.participant&&await A(),p("portal-alert",`Sincronizaci\xF3n completada: ${c.syncedTeams} equipo(s), ${c.newLogs} nuevo(s) evento(s) guardados en Turso.`,c.errors.length>0?"warning":"success")}catch(s){p("portal-alert",s instanceof Error?s.message:"Error sincronizando GitHub.","danger")}finally{e.disabled=!1}});let a=new URLSearchParams(window.location.search).get("oauth");a==="unconfigured"?p("portal-alert","Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesi\xF3n OAuth con GitHub. Si acabas de registrar tu equipo, tu sesi\xF3n autom\xE1tica sigue activa.","warning"):a==="error"&&p("portal-alert","No se pudo completar el inicio de sesi\xF3n con GitHub. Intenta nuevamente.","danger");try{let[e]=await Promise.all([u("/olympiads"),N()]);if(n.olympiads=e.olympiads,w(),a==="ok"&&n.myTeams.length>0){let s=n.myTeams[0];await L(s.olympiadId,s.id,!0),p("portal-alert",`\xA1Bienvenido @${n.participant?.githubUsername}! Mostrando los avances de tu equipo "${s.teamName}".`,"success")}else await h()}catch(e){p("portal-alert",e instanceof Error?e.message:"No se pudieron cargar las olimpiadas.","danger")}}V();
 //# sourceMappingURL=portal.js.map

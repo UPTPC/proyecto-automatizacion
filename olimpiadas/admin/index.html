@@ -206,13 +206,19 @@
                     <select id="new-oly-category-select" class="form-select form-select-sm mb-1"></select>
                     <input type="text" id="new-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Escribe la categoría personalizada...">
                   </div>
-                  <div class="mb-3">
-                    <label for="new-oly-status" class="form-label small fw-semibold">Estado inicial</label>
-                    <select id="new-oly-status" class="form-select form-select-sm">
-                      <option value="ACTIVE">ACTIVE (Abierta a inscripciones)</option>
-                      <option value="DRAFT">DRAFT (Borrador)</option>
-                      <option value="CLOSED">CLOSED (Cerrada)</option>
-                    </select>
+                  <div class="row g-2 mb-3">
+                    <div class="col-6">
+                      <label for="new-oly-max-members" class="form-label small fw-semibold">Máx. participantes *</label>
+                      <input type="number" id="new-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
+                    </div>
+                    <div class="col-6">
+                      <label for="new-oly-status" class="form-label small fw-semibold">Estado inicial</label>
+                      <select id="new-oly-status" class="form-select form-select-sm">
+                        <option value="ACTIVE">ACTIVE (Abierta)</option>
+                        <option value="DRAFT">DRAFT (Borrador)</option>
+                        <option value="CLOSED">CLOSED (Cerrada)</option>
+                      </select>
+                    </div>
                   </div>
                   <button type="submit" class="btn btn-uptpc btn-sm w-100">Crear Olimpiada con Plantilla Base</button>
                 </form>
@@ -252,7 +258,7 @@
                         <option value="CLOSED">CLOSED</option>
                       </select>
                     </div>
-                    <div class="col-12">
+                    <div class="col-md-8">
                       <label for="edit-oly-category-select" class="form-label small fw-semibold">Categoría de la Olimpiada</label>
                       <div class="row g-2">
                         <div class="col-md-6">
@@ -262,6 +268,10 @@
                           <input type="text" id="edit-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Categoría personalizada...">
                         </div>
                       </div>
+                    </div>
+                    <div class="col-md-4">
+                      <label for="edit-oly-max-members" class="form-label small fw-semibold">Máx. participantes / equipo</label>
+                      <input type="number" id="edit-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
                     </div>
                   </div>
 
@@ -588,9 +598,13 @@
               <label for="edit-team-name" class="form-label small fw-semibold">Nombre del Equipo *</label>
               <input type="text" id="edit-team-name" class="form-control form-control-sm" required>
             </div>
-            <div class="mb-0">
+            <div class="mb-2">
               <label for="edit-team-desc" class="form-label small fw-semibold">Descripción</label>
-              <textarea id="edit-team-desc" class="form-control form-control-sm" rows="3"></textarea>
+              <textarea id="edit-team-desc" class="form-control form-control-sm" rows="2"></textarea>
+            </div>
+            <div class="mb-0">
+              <label for="edit-team-members" class="form-label small fw-semibold">Integrantes (uno por línea: <code>Nombre | @usuario</code>)</label>
+              <textarea id="edit-team-members" class="form-control form-control-sm font-monospace" rows="4" placeholder="Ana Pérez | @anaperez"></textarea>
             </div>
           </div>
           <div class="modal-footer bg-light">
@@ -635,11 +649,15 @@
                 <select id="dup-oly-category-select" class="form-select form-select-sm mb-1"></select>
                 <input type="text" id="dup-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Categoría personalizada...">
               </div>
-              <div class="col-md-6">
+              <div class="col-md-3">
+                <label for="dup-oly-max-members" class="form-label small fw-semibold">Máx. participantes *</label>
+                <input type="number" id="dup-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
+              </div>
+              <div class="col-md-3">
                 <label for="dup-oly-status" class="form-label small fw-semibold">Estado inicial</label>
                 <select id="dup-oly-status" class="form-select form-select-sm">
-                  <option value="DRAFT">DRAFT (Borrador para editar antes de abrir)</option>
-                  <option value="ACTIVE">ACTIVE (Abrir inscripciones de inmediato)</option>
+                  <option value="DRAFT">DRAFT (Borrador)</option>
+                  <option value="ACTIVE">ACTIVE (Abierta)</option>
                 </select>
               </div>
               <div class="col-12">

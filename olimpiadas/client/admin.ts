@@ -247,11 +247,12 @@ function renderOlympiadSelectAndEditor(): void {
 
   if (current) {
     badge.innerHTML = olympiadStatusBadge(current.status);
-    categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> Topic: <code>${esc(current.githubTopic)}</code>`;
+    categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> <span class="badge bg-light text-dark border ms-1">Máx. ${current.maxMembers} integrantes</span> Topic: <code>${esc(current.githubTopic)}</code>`;
     byId<HTMLInputElement>('edit-oly-name').value = current.name;
     byId<HTMLInputElement>('edit-oly-slug').value = current.slug;
     byId<HTMLInputElement>('edit-oly-topic').value = current.githubTopic;
     byId<HTMLSelectElement>('edit-oly-status').value = current.status;
+    byId<HTMLInputElement>('edit-oly-max-members').value = String(current.maxMembers);
     setCategoryPickerValue(EDIT_CAT_PICKER, current.category);
     byId<HTMLTextAreaElement>('edit-oly-template').value = current.readmeTemplate;
 
@@ -666,10 +667,12 @@ async function initAdmin(): Promise<void> {
           slug: byId<HTMLInputElement>('new-oly-slug').value.trim(),
           githubTopic: byId<HTMLInputElement>('new-oly-topic').value.trim(),
           category: getCategoryPickerValue(NEW_CAT_PICKER),
+          maxMembers: Number(byId<HTMLInputElement>('new-oly-max-members').value),
           status: byId<HTMLSelectElement>('new-oly-status').value as OlympiadStatus,
         },
       });
       byId<HTMLFormElement>('create-olympiad-form').reset();
+      byId<HTMLInputElement>('new-oly-max-members').value = '4';
       setCategoryPickerValue(NEW_CAT_PICKER, DEFAULT_OLYMPIAD_CATEGORY);
       state.selectedOlympiadId = data.olympiad.id;
       await loadOlympiads();
@@ -709,6 +712,7 @@ async function initAdmin(): Promise<void> {
     byId<HTMLInputElement>('dup-oly-name').value = suggestion.name;
     byId<HTMLInputElement>('dup-oly-slug').value = suggestion.slug;
     byId<HTMLInputElement>('dup-oly-topic').value = suggestion.githubTopic;
+    byId<HTMLInputElement>('dup-oly-max-members').value = String(current.maxMembers);
     setCategoryPickerValue(DUP_CAT_PICKER, current.category);
     byId<HTMLSelectElement>('dup-oly-status').value = 'DRAFT';
     byId<HTMLInputElement>('dup-copy-rubrics').checked = true;
@@ -729,6 +733,7 @@ async function initAdmin(): Promise<void> {
             slug: byId<HTMLInputElement>('dup-oly-slug').value.trim(),
             githubTopic: byId<HTMLInputElement>('dup-oly-topic').value.trim(),
             category: getCategoryPickerValue(DUP_CAT_PICKER),
+            maxMembers: Number(byId<HTMLInputElement>('dup-oly-max-members').value),
             status: byId<HTMLSelectElement>('dup-oly-status').value as OlympiadStatus,
             copyRubrics: byId<HTMLInputElement>('dup-copy-rubrics').checked,
             readmeTemplate: byId<HTMLTextAreaElement>('dup-oly-template').value,
@@ -760,6 +765,7 @@ async function initAdmin(): Promise<void> {
       body.slug = byId<HTMLInputElement>('edit-oly-slug').value.trim();
       body.githubTopic = byId<HTMLInputElement>('edit-oly-topic').value.trim();
       body.category = getCategoryPickerValue(EDIT_CAT_PICKER);
+      body.maxMembers = Number(byId<HTMLInputElement>('edit-oly-max-members').value);
       body.status = byId<HTMLSelectElement>('edit-oly-status').value;
     }
     try {
@@ -849,12 +855,27 @@ async function initAdmin(): Promise<void> {
     byId<HTMLInputElement>('edit-team-project').value = team.projectName;
     byId<HTMLInputElement>('edit-team-name').value = team.teamName;
     byId<HTMLTextAreaElement>('edit-team-desc').value = team.description;
+    byId<HTMLTextAreaElement>('edit-team-members').value = team.members
+      .map((m) => `${m.name} | @${m.github}`)
+      .join('\n');
   });
 
   byId('edit-team-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
     if (!teamId) return;
+    const rawLines = byId<HTMLTextAreaElement>('edit-team-members')
+      .value.split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const parsedMembers = rawLines.map((line) => {
+      const [namePart, ghPart] = line.split('|');
+      return {
+        name: (namePart || '').trim(),
+        github: (ghPart || '').trim().replace(/^@+/, ''),
+      };
+    });
+
     try {
       await apiRequest(`/teams/${teamId}`, {
         method: 'PATCH',
@@ -862,6 +883,7 @@ async function initAdmin(): Promise<void> {
           projectName: byId<HTMLInputElement>('edit-team-project').value.trim(),
           teamName: byId<HTMLInputElement>('edit-team-name').value.trim(),
           description: byId<HTMLTextAreaElement>('edit-team-desc').value.trim(),
+          ...(parsedMembers.length > 0 ? { members: parsedMembers } : {}),
         },
       });
       hideBootstrapModal('edit-team-modal');

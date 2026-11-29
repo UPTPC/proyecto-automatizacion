@@ -2,6 +2,8 @@ import type {
   ActivityLog,
   LeaderboardEntry,
   Olympiad,
+  ParticipantSession,
+  ParticipantTeamOverview,
   SyncReport,
   TeamRegistrationResponse,
   UserActivitySummary,
@@ -16,24 +18,49 @@ interface PortalState {
   olympiads: Olympiad[];
   selectedOlympiadId: number | null;
   teams: LeaderboardEntry[];
-  memberCount: number;
+  oauthEnabled: boolean;
+  participant: ParticipantSession | null;
+  myTeams: ParticipantTeamOverview[];
 }
 
 const state: PortalState = {
   olympiads: [],
   selectedOlympiadId: null,
   teams: [],
-  memberCount: 0,
+  oauthEnabled: false,
+  participant: null,
+  myTeams: [],
 };
 
 function getSelectedOlympiad(): Olympiad | undefined {
   return state.olympiads.find((o) => o.id === state.selectedOlympiadId);
 }
 
+function getCurrentMaxMembers(): number {
+  return getSelectedOlympiad()?.maxMembers ?? MAX_TEAM_MEMBERS;
+}
+
+function syncMemberRowsToLimit(): void {
+  const maxMembers = getCurrentMaxMembers();
+  const container = byId<HTMLDivElement>('members-container');
+  byId('members-heading').textContent = `Integrantes del Equipo (máximo ${maxMembers})`;
+
+  let rows = Array.from(container.querySelectorAll('.member-row'));
+  while (rows.length > maxMembers) {
+    const last = rows.pop();
+    last?.remove();
+  }
+  if (rows.length === 0) {
+    addMemberRow();
+  }
+  updateAddMemberButton();
+}
+
 function addMemberRow(nameVal = '', githubVal = ''): void {
+  const maxMembers = getCurrentMaxMembers();
   const container = byId<HTMLDivElement>('members-container');
   const currentRows = container.querySelectorAll('.member-row').length;
-  if (currentRows >= MAX_TEAM_MEMBERS) return;
+  if (currentRows >= maxMembers) return;
 
   const idx = currentRows + 1;
   const row = document.createElement('div');
@@ -63,10 +90,11 @@ function addMemberRow(nameVal = '', githubVal = ''): void {
 }
 
 function updateAddMemberButton(): void {
+  const maxMembers = getCurrentMaxMembers();
   const container = byId<HTMLDivElement>('members-container');
   const count = container.querySelectorAll('.member-row').length;
   const btn = byId<HTMLButtonElement>('btn-add-member');
-  btn.disabled = count >= MAX_TEAM_MEMBERS;
+  btn.disabled = count >= maxMembers;
 }
 
 function renderOlympiadSelector(): void {
@@ -111,9 +139,11 @@ function renderOlympiadSelector(): void {
       <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">
         <i class="bi bi-tag-fill me-1"></i>${esc(current.category)}
       </span>
-      Topic: <code>${esc(current.githubTopic)}</code> • Slug: <code>${esc(current.slug)}</code>
+      <span class="badge bg-light text-dark border me-1">Máx. ${current.maxMembers} integrantes</span>
+      Topic: <code>${esc(current.githubTopic)}</code>
     `;
     submitBtn.disabled = current.status !== 'ACTIVE';
+    syncMemberRowsToLimit();
   }
 
   if (!hasActive) {
@@ -133,6 +163,133 @@ function renderTeamFilterOptions(): void {
   }
   if (prev && state.teams.some((t) => String(t.id) === prev)) {
     select.value = prev;
+  }
+}
+
+async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = false): Promise<void> {
+  if (state.selectedOlympiadId !== olympiadId && state.olympiads.some((o) => o.id === olympiadId)) {
+    state.selectedOlympiadId = olympiadId;
+    renderOlympiadSelector();
+    await loadTeamsAndLeaderboard();
+  }
+
+  if (syncFirst) {
+    await apiRequest<SyncReport>('/sync', {
+      method: 'POST',
+      body: { olympiadId, teamId },
+    });
+    await loadMyTeams();
+    await loadTeamsAndLeaderboard();
+  }
+
+  const filterSelect = byId<HTMLSelectElement>('progress-team-filter');
+  filterSelect.value = String(teamId);
+  byId<HTMLInputElement>('progress-user-filter').value = '';
+  byId<HTMLButtonElement>('tab-btn-progress').click();
+  await loadProgress();
+}
+
+function renderParticipantSessionCard(): void {
+  const loggedOutBox = byId('participant-logged-out');
+  const loggedInBox = byId('participant-logged-in');
+  const oauthBtn = byId<HTMLAnchorElement>('btn-github-oauth-login');
+
+  if (!state.oauthEnabled) {
+    oauthBtn.title = 'Configura GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET para habilitar OAuth';
+  }
+
+  if (!state.participant) {
+    loggedOutBox.classList.remove('d-none');
+    loggedOutBox.classList.add('d-flex');
+    loggedInBox.classList.add('d-none');
+    return;
+  }
+
+  loggedOutBox.classList.add('d-none');
+  loggedOutBox.classList.remove('d-flex');
+  loggedInBox.classList.remove('d-none');
+
+  const avatar = byId<HTMLImageElement>('participant-avatar');
+  if (state.participant.avatarUrl) {
+    avatar.src = state.participant.avatarUrl;
+    avatar.classList.remove('d-none');
+  } else {
+    avatar.classList.add('d-none');
+  }
+
+  byId('participant-identity').textContent = `${state.participant.displayName} (@${state.participant.githubUsername})`;
+  byId('participant-auth-mode').textContent =
+    state.participant.authMode === 'github_oauth'
+      ? 'Conectado con GitHub OAuth • Mostrando tus retos y repositorios inscritos'
+      : 'Sesión automática de inscripción • Conecta GitHub OAuth cuando quieras desde otro equipo';
+
+  const listEl = byId('my-teams-list');
+  if (state.myTeams.length === 0) {
+    listEl.innerHTML = `
+      <div class="col-12 small text-muted">
+        Tu usuario <code>@${esc(state.participant.githubUsername)}</code> aún no aparece en ningún equipo registrado en estas olimpiadas. Registra tu equipo abajo para iniciar tu repositorio.
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = state.myTeams
+    .map(
+      (t) => `
+    <div class="col-md-6">
+      <div class="p-2 rounded border d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+        <div class="small">
+          <div class="fw-bold" style="color: var(--uptpc-blue);">${esc(t.projectName)} <span class="text-muted fw-normal">(${esc(t.teamName)})</span></div>
+          <div class="text-muted">${esc(t.olympiadName)} • ${esc(t.olympiadCategory)}</div>
+          <div class="mt-1">
+            <a href="${esc(t.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold me-2">
+              <i class="bi bi-github me-1"></i>UPTPC/${esc(t.githubRepo)}
+            </a>
+            <span class="badge bg-primary-subtle text-primary">${t.activity.commits} Commits</span>
+            <span class="badge bg-info-subtle text-info-emphasis">${t.activity.branches} Ramas</span>
+            <span class="badge bg-success-subtle text-success">${t.activity.merges} Merges</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-uptpc btn-view-my-progress" data-olympiad-id="${t.olympiadId}" data-team-id="${t.id}">
+          <i class="bi bi-activity me-1"></i>Ver Avances
+        </button>
+      </div>
+    </div>`
+    )
+    .join('');
+
+  listEl.querySelectorAll('.btn-view-my-progress').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = btn as HTMLElement;
+      const olympiadId = Number(el.dataset.olympiadId);
+      const teamId = Number(el.dataset.teamId);
+      if (olympiadId && teamId) {
+        void openTeamProgress(olympiadId, teamId, false);
+      }
+    });
+  });
+}
+
+async function loadMyTeams(): Promise<void> {
+  const data = await apiRequest<{
+    participant: ParticipantSession | null;
+    teams: ParticipantTeamOverview[];
+  }>('/my-teams');
+  state.participant = data.participant;
+  state.myTeams = data.teams;
+  renderParticipantSessionCard();
+}
+
+async function loadParticipantSession(): Promise<void> {
+  const status = await apiRequest<{
+    oauthEnabled: boolean;
+    participant: ParticipantSession | null;
+  }>('/auth/github/status');
+  state.oauthEnabled = status.oauthEnabled;
+  state.participant = status.participant;
+  if (state.participant) {
+    await loadMyTeams();
+  } else {
+    renderParticipantSessionCard();
   }
 }
 
@@ -290,8 +447,13 @@ git push -u origin avance</div>
     `;
 
     byId<HTMLFormElement>('team-register-form').reset();
+    await loadParticipantSession();
     await refreshOlympiadData();
-    showAlert('portal-alert', `Equipo "${result.team.teamName}" inscrito correctamente.`, 'success');
+    showAlert(
+      'portal-alert',
+      `Equipo "${result.team.teamName}" inscrito correctamente y sesión automática activada para ver tus avances.`,
+      'success'
+    );
   } catch (err) {
     showAlert('portal-alert', err instanceof Error ? err.message : 'Error registrando equipo.', 'danger');
   } finally {
@@ -323,6 +485,28 @@ async function initPortal(): Promise<void> {
   byId('progress-team-filter').addEventListener('change', () => void loadProgress());
   byId('progress-user-filter').addEventListener('input', () => void loadProgress());
 
+  byId('btn-participant-logout').addEventListener('click', async () => {
+    await apiRequest('/auth/github/logout', { method: 'POST' });
+    state.participant = null;
+    state.myTeams = [];
+    renderParticipantSessionCard();
+  });
+
+  byId('btn-sync-my-teams').addEventListener('click', async () => {
+    if (state.myTeams.length === 0) return;
+    const btn = byId<HTMLButtonElement>('btn-sync-my-teams');
+    btn.disabled = true;
+    try {
+      const first = state.myTeams[0]!;
+      await openTeamProgress(first.olympiadId, first.id, true);
+      showAlert('portal-alert', 'Commits y ramas sincronizados desde GitHub hacia Turso.', 'success');
+    } catch (err) {
+      showAlert('portal-alert', err instanceof Error ? err.message : 'Error sincronizando avances.', 'danger');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   byId('btn-refresh-leaderboard').addEventListener('click', () => void loadTeamsAndLeaderboard());
   byId('btn-sync-progress').addEventListener('click', async () => {
     if (!state.selectedOlympiadId) return;
@@ -338,6 +522,7 @@ async function initPortal(): Promise<void> {
         },
       });
       await refreshOlympiadData();
+      if (state.participant) await loadMyTeams();
       showAlert(
         'portal-alert',
         `Sincronización completada: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s) guardados en Turso.`,
@@ -350,11 +535,37 @@ async function initPortal(): Promise<void> {
     }
   });
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const oauthStatus = urlParams.get('oauth');
+  if (oauthStatus === 'unconfigured') {
+    showAlert(
+      'portal-alert',
+      'Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesión OAuth con GitHub. Si acabas de registrar tu equipo, tu sesión automática sigue activa.',
+      'warning'
+    );
+  } else if (oauthStatus === 'error') {
+    showAlert('portal-alert', 'No se pudo completar el inicio de sesión con GitHub. Intenta nuevamente.', 'danger');
+  }
+
   try {
-    const data = await apiRequest<{ olympiads: Olympiad[] }>('/olympiads');
-    state.olympiads = data.olympiads;
+    const [olyData] = await Promise.all([
+      apiRequest<{ olympiads: Olympiad[] }>('/olympiads'),
+      loadParticipantSession(),
+    ]);
+    state.olympiads = olyData.olympiads;
     renderOlympiadSelector();
-    await refreshOlympiadData();
+
+    if (oauthStatus === 'ok' && state.myTeams.length > 0) {
+      const target = state.myTeams[0]!;
+      await openTeamProgress(target.olympiadId, target.id, true);
+      showAlert(
+        'portal-alert',
+        `¡Bienvenido @${state.participant?.githubUsername}! Mostrando los avances de tu equipo "${target.teamName}".`,
+        'success'
+      );
+    } else {
+      await refreshOlympiadData();
+    }
   } catch (err) {
     showAlert('portal-alert', err instanceof Error ? err.message : 'No se pudieron cargar las olimpiadas.', 'danger');
   }

@@ -45,6 +45,43 @@
 
   <main class="container my-4">
     <div id="portal-alert"></div>
+
+    <!-- SESIÓN DE PARTICIPANTE (GITHUB OAUTH / AUTO-SESIÓN) -->
+    <div id="participant-session-card" class="uptpc-card p-3 mb-4">
+      <div id="participant-logged-out" class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="small">
+          <strong style="color: var(--uptpc-blue);"><i class="bi bi-github me-1"></i>Acceso de Participante con GitHub</strong>
+          <div class="text-muted">Inicia sesión con tu cuenta de GitHub (o registra tu equipo) para ver automáticamente los commits, ramas y avances de tu repositorio en esta olimpiada.</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <a id="btn-github-oauth-login" href="/olimpiadas/api/auth/github/login" class="btn btn-sm btn-dark btn-shimmer">
+            <i class="bi bi-github me-1"></i>Iniciar sesión con GitHub
+          </a>
+        </div>
+      </div>
+
+      <div id="participant-logged-in" class="d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <img id="participant-avatar" src="/img/cyt.png" alt="Avatar GitHub" class="rounded-circle border d-none" width="32" height="32">
+            <div>
+              <div class="fw-bold small" style="color: var(--uptpc-blue);" id="participant-identity"></div>
+              <div class="small text-muted" id="participant-auth-mode"></div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" id="btn-sync-my-teams" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-arrow-repeat me-1"></i>Sincronizar Mis Commits
+            </button>
+            <button type="button" id="btn-participant-logout" class="btn btn-sm btn-outline-secondary">
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+        <div id="my-teams-list" class="row g-2"></div>
+      </div>
+    </div>
+
     <div id="no-active-banner" class="alert alert-info border-primary-subtle d-none align-items-center gap-2 small mb-4" style="background-color: var(--uptpc-blue-light); color: var(--uptpc-blue);">
       <i class="bi bi-info-circle-fill fs-5"></i>
       <div>
@@ -108,7 +145,7 @@
                 <hr class="my-3">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                   <div>
-                    <h3 class="h6 fw-bold mb-0">Integrantes del Equipo (máximo 4)</h3>
+                    <h3 class="h6 fw-bold mb-0" id="members-heading">Integrantes del Equipo (máximo 4)</h3>
                     <div class="small text-muted">Ingresa nombre completo y usuario exacto de GitHub (sin @).</div>
                   </div>
                   <button type="button" id="btn-add-member" class="btn btn-sm btn-outline-uptpc">
