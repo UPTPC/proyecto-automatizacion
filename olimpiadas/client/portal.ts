@@ -158,6 +158,7 @@ function renderOlympiadSelector(): void {
   const submitBtn = byId<HTMLButtonElement>('btn-register-submit');
   const noActiveBanner = byId<HTMLDivElement>('no-active-banner');
   const registerLi = byId<HTMLLIElement>('tab-btn-register-li');
+  const showcaseCard = byId<HTMLDivElement>('olympiad-event-showcase');
 
   const hasActive = state.olympiads.some((o) => o.status === 'ACTIVE');
   noActiveBanner.classList.toggle('d-none', hasActive);
@@ -168,6 +169,7 @@ function renderOlympiadSelector(): void {
     select.innerHTML = '<option value="">No hay olimpiadas registradas aún</option>';
     badgeEl.innerHTML = '';
     metaEl.textContent = 'Aún no existen ediciones activas ni resultados de olimpiadas anteriores.';
+    showcaseCard.classList.add('d-none');
     submitBtn.disabled = true;
     byId<HTMLButtonElement>('tab-btn-leaderboard').click();
     return;
@@ -202,6 +204,38 @@ function renderOlympiadSelector(): void {
       <span class="badge bg-light text-dark border me-1">Máx. ${current.maxMembers} integrantes</span>
       Topic: <code>${esc(current.githubTopic)}</code>
     `;
+
+    const hasDesc = Boolean(current.description && current.description.trim());
+    const hasImg = Boolean(current.imageUrl && current.imageUrl.trim());
+    showcaseCard.classList.toggle('d-none', !hasDesc && !hasImg);
+    if (hasDesc || hasImg) {
+      const imgCol = byId<HTMLDivElement>('olympiad-event-image-col');
+      const infoCol = byId<HTMLDivElement>('olympiad-event-info-col');
+      const imgEl = byId<HTMLImageElement>('olympiad-event-image');
+      const imgLink = byId<HTMLAnchorElement>('olympiad-event-image-link');
+      const titleEl = byId<HTMLHeadingElement>('olympiad-event-title');
+      const catBadge = byId<HTMLSpanElement>('olympiad-event-category-badge');
+      const descEl = byId<HTMLParagraphElement>('olympiad-event-description');
+
+      titleEl.textContent = current.name;
+      catBadge.innerHTML = `<i class="bi bi-tag-fill me-1"></i>${esc(current.category)}`;
+      descEl.textContent = hasDesc ? current.description : 'Sin descripción adicional registrada para este evento.';
+      descEl.classList.toggle('fst-italic', !hasDesc);
+
+      if (hasImg && current.imageUrl) {
+        imgEl.src = current.imageUrl;
+        imgEl.alt = `Imagen oficial de ${current.name}`;
+        imgLink.href = current.imageUrl;
+        imgCol.classList.remove('d-none');
+        infoCol.className = 'col-md-8';
+      } else {
+        imgEl.removeAttribute('src');
+        imgLink.href = '#';
+        imgCol.classList.add('d-none');
+        infoCol.className = 'col-12';
+      }
+    }
+
     submitBtn.disabled = current.status !== 'ACTIVE';
     syncMemberRowsToLimit();
   }

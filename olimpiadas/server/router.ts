@@ -50,6 +50,7 @@ import {
   mapUserRow,
 } from './mappers.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from './readme.js';
+import { uploadImageToR2 } from './r2.js';
 import { handleGitHubWebhookEvent, insertActivityLogIdempotent, syncTeamsForOlympiad } from './sync.js';
 import {
   HttpError,
@@ -117,6 +118,37 @@ async function getOlympiadOrThrow(client: Client, olympiadId: number): Promise<O
   return mapOlympiadRow(row);
 }
 
+function sanitizeOlympiadDescription(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (trimmed.length > 2000) {
+    throw new HttpError(400, 'La descripción de la olimpiada no puede exceder los 2000 caracteres.');
+  }
+  return trimmed;
+}
+
+function sanitizeOlympiadImageUrl(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'string') {
+    throw new HttpError(400, 'La URL de la imagen del evento debe ser texto.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 600) {
+    throw new HttpError(400, 'La URL de la imagen es demasiado larga.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new HttpError(400, 'La URL de la imagen del evento no es válida.');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpError(400, 'La URL de la imagen debe comenzar por https:// o http://.');
+  }
+  return trimmed;
+}
+
 async function createOlympiadRecord(
   client: Client,
   userId: number,
@@ -126,6 +158,8 @@ async function createOlympiadRecord(
     githubTopic: unknown;
     category: unknown;
     maxMembers: unknown;
+    description?: unknown;
+    imageUrl?: unknown;
     status: unknown;
     readmeTemplate: unknown;
   },
@@ -152,6 +186,9 @@ async function createOlympiadRecord(
     throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
   }
 
+  const description = sanitizeOlympiadDescription(input.description);
+  const imageUrl = sanitizeOlympiadImageUrl(input.imageUrl);
+
   const status = (typeof input.status === 'string' ? input.status : 'DRAFT') as OlympiadStatus;
   if (!['DRAFT', 'ACTIVE', 'CLOSED'].includes(status)) {
     throw new HttpError(400, 'Estado inválido. Usa DRAFT, ACTIVE o CLOSED.');
@@ -172,9 +209,9 @@ async function createOlympiadRecord(
   }
 
   const ins = await client.execute({
-    sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, readme_template, status, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [name, slug, githubTopic, category, maxMembersRaw, readmeTemplate, status, userId],
+    sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, description, image_url, readme_template, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [name, slug, githubTopic, category, maxMembersRaw, description, imageUrl, readmeTemplate, status, userId],
   });
 
   return getOlympiadOrThrow(client, Number(ins.lastInsertRowid));
@@ -660,6 +697,38 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     }
 
     // ------------------------------------------------------------------
+    // MEDIA UPLOADS (Cloudflare R2)
+    // ------------------------------------------------------------------
+    if (method === 'POST' && route === '/uploads/olympiad-image') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const cfg = getServerConfig();
+      if (!cfg.r2) {
+        throw new HttpError(
+          503,
+          'Cloudflare R2 no está configurado en el servidor (faltan R2_ENDPOINT, R2_PUBLIC_URL, R2_ACCESS_KEY_ID o R2_SECRET_ACCESS_KEY).'
+        );
+      }
+      const body = parseBody(req.rawBody);
+      const base64Data = requireNonEmptyString(body.base64Data, 'archivo de imagen', 6_000_000);
+      const contentType = optionalString(body.contentType);
+      const slugHint = optionalString(body.slugHint);
+      const uploaded = await uploadImageToR2(cfg.r2, {
+        base64Data,
+        contentType,
+        slugHint,
+      });
+      return ok(
+        {
+          imageUrl: uploaded.url,
+          key: uploaded.key,
+          contentType: uploaded.contentType,
+          sizeBytes: uploaded.sizeBytes,
+        },
+        201
+      );
+    }
+
+    // ------------------------------------------------------------------
     // OLYMPIADS
     // ------------------------------------------------------------------
     if (method === 'GET' && route === '/olympiads/default-template') {
@@ -690,6 +759,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         githubTopic: body.githubTopic,
         category: body.category,
         maxMembers: body.maxMembers,
+        description: body.description,
+        imageUrl: body.imageUrl,
         status: body.status,
         readmeTemplate: body.readmeTemplate,
       });
@@ -712,6 +783,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           githubTopic: body.githubTopic,
           category: body.category ?? source.category,
           maxMembers: body.maxMembers ?? source.maxMembers,
+          description: body.description !== undefined ? body.description : source.description,
+          imageUrl: body.imageUrl !== undefined ? body.imageUrl : source.imageUrl,
           status: body.status ?? 'DRAFT',
           readmeTemplate: body.readmeTemplate ?? source.readmeTemplate,
         },
@@ -789,6 +862,15 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           throw new HttpError(400, 'Estado inválido.');
         }
 
+        const description =
+          body.description !== undefined
+            ? sanitizeOlympiadDescription(body.description)
+            : current.description;
+        const imageUrl =
+          body.imageUrl !== undefined
+            ? sanitizeOlympiadImageUrl(body.imageUrl)
+            : current.imageUrl;
+
         const finalTemplate =
           body.maxMembers !== undefined && maxMembers !== current.maxMembers
             ? syncReadmeTemplateMembers(readmeTemplate, maxMembers)
@@ -796,9 +878,20 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
         await client.execute({
           sql: `UPDATE olympiads
-                SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, readme_template = ?, status = ?
+                SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, description = ?, image_url = ?, readme_template = ?, status = ?
                 WHERE id = ?`,
-          args: [name, slug, githubTopic, category, maxMembers, finalTemplate, status, olympiadId],
+          args: [
+            name,
+            slug,
+            githubTopic,
+            category,
+            maxMembers,
+            description,
+            imageUrl,
+            finalTemplate,
+            status,
+            olympiadId,
+          ],
         });
       }
 

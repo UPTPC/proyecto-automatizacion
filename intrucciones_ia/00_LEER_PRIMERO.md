@@ -26,7 +26,8 @@
 - `olimpiadas/shared/types.ts`: Interfaces TS compartidas (roles, olimpiadas, equipos, rúbricas, logs).
 - `olimpiadas/shared/utils.ts`: `slugify`, `sanitizeMembers`, `syncReadmeTemplateMembers`, `computeTotalScore`, permisos por rol, validadores.
 - `olimpiadas/shared/readme.ts`: Plantilla oficial `DEFAULT_README_TEMPLATE` y `renderReadmeTemplate` (compartido entre servidor y vista previa del admin).
-- `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `SESSION_SECRET`.
+- `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `SESSION_SECRET` y credenciales Cloudflare R2 (`R2_*`).
+- `olimpiadas/server/r2.ts`: Cliente AWS SigV4 sin dependencias externas para subir imágenes de eventos a Cloudflare R2.
 - `olimpiadas/server/db.ts`: Cliente `@libsql/client`, DDL idempotente (6 tablas) y semilla `CIENCIA_TECNOLOGIA`.
 - `olimpiadas/server/crypto.ts`: `scrypt` + `timingSafeEqual` y firma HMAC-SHA256 de cookies/webhooks.
 - `olimpiadas/server/auth.ts`: Cookies `HttpOnly`, `resolveSessionUser`, `requireRole`.

@@ -18,6 +18,7 @@ import {
 } from '../server/crypto.js';
 import { setDbClientForTests } from '../server/db.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
+import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
 import { insertActivityLogIdempotent } from '../server/sync.js';
 
@@ -680,5 +681,160 @@ describe('API router integration (in-memory libSQL)', () => {
     assert.equal(created8.maxMembers, 8);
     assert.ok(created8.readmeTemplate.includes('- {{INTEGRANTE_8}}'));
     assert.ok(!created8.readmeTemplate.includes('{{INTEGRANTE_9}}'));
+
+    // Event description and Cloudflare R2 imageUrl across create, duplicate, update & clear
+    const bannerUrl = 'https://pub-test-r2.example.dev/events/expo-2027.png';
+    const createRichRes = await routeRequest({
+      method: 'POST',
+      route: '/olympiads',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        name: 'Expo Sociotecnológica 2027',
+        slug: 'expo-2027',
+        githubTopic: 'expo-2027',
+        description: 'Competencia anual de prototipos sociotecnológicos UPTPC.',
+        imageUrl: bannerUrl,
+        maxMembers: 4,
+        status: 'ACTIVE',
+      }),
+      isHttps: false,
+    });
+    assert.equal(createRichRes.status, 201);
+    const richOly = (
+      createRichRes.body as {
+        data: { olympiad: { id: number; description: string; imageUrl: string | null } };
+      }
+    ).data.olympiad;
+    assert.equal(richOly.description, 'Competencia anual de prototipos sociotecnológicos UPTPC.');
+    assert.equal(richOly.imageUrl, bannerUrl);
+
+    // Duplicating preserves description & imageUrl by default
+    const dupRichRes = await routeRequest({
+      method: 'POST',
+      route: `/olympiads/${richOly.id}/duplicate`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        name: 'Expo Sociotecnológica 2028',
+        slug: 'expo-2028',
+        githubTopic: 'expo-2028',
+      }),
+      isHttps: false,
+    });
+    assert.equal(dupRichRes.status, 201);
+    const dupRich = (
+      dupRichRes.body as {
+        data: { olympiad: { description: string; imageUrl: string | null } };
+      }
+    ).data.olympiad;
+    assert.equal(dupRich.description, 'Competencia anual de prototipos sociotecnológicos UPTPC.');
+    assert.equal(dupRich.imageUrl, bannerUrl);
+
+    // Reject javascript: image URLs and allow clearing imageUrl to null
+    const badImgPatch = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${richOly.id}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ imageUrl: 'javascript:alert(1)' }),
+      isHttps: false,
+    });
+    assert.equal(badImgPatch.status, 400);
+
+    const clearImgPatch = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${richOly.id}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        description: 'Descripción actualizada del evento',
+        imageUrl: null,
+      }),
+      isHttps: false,
+    });
+    assert.equal(clearImgPatch.status, 200);
+    const clearedOly = (
+      clearImgPatch.body as {
+        data: { olympiad: { description: string; imageUrl: string | null } };
+      }
+    ).data.olympiad;
+    assert.equal(clearedOly.description, 'Descripción actualizada del evento');
+    assert.equal(clearedOly.imageUrl, null);
+
+    // Upload endpoint rejects unauthenticated requests
+    const unauthUploadRes = await routeRequest({
+      method: 'POST',
+      route: '/uploads/olympiad-image',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ base64Data: 'AAAA' }),
+      isHttps: false,
+    });
+    assert.equal(unauthUploadRes.status, 401);
+  });
+});
+
+describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
+  it('validates PNG magic bytes and rejects non-image payloads', () => {
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const validated = validateImageUploadPayload({
+      base64Data: `data:image/png;base64,${validPng.toString('base64')}`,
+    });
+    assert.equal(validated.contentType, 'image/png');
+    assert.equal(validated.extension, 'png');
+    assert.equal(validated.buffer.length, validPng.length);
+
+    assert.throws(
+      () =>
+        validateImageUploadPayload({
+          base64Data: Buffer.from('NOT_A_REAL_PNG_FILE_CONTENT').toString('base64'),
+          contentType: 'image/png',
+        }),
+      /PNG, JPG, WEBP o GIF/
+    );
+
+    assert.throws(
+      () =>
+        validateImageUploadPayload({
+          base64Data: Buffer.from('svg-disallowed-payload').toString('base64'),
+          contentType: 'image/svg+xml',
+        }),
+      /Formato de imagen no soportado/
+    );
+  });
+
+  it('signs R2 S3 PutObject requests with AWS4-HMAC-SHA256', () => {
+    const key = buildOlympiadImageKey('Olimpiada UPTPC 2026!', 'webp');
+    assert.match(key, /^events\/olimpiada-uptpc-2026-\d+-[a-f0-9]{8}\.webp$/);
+
+    const signed = signS3PutRequest({
+      config: {
+        accountId: '0123456789abcdef0123456789abcdef',
+        endpoint: 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com',
+        bucketName: 'olimpiadas',
+        publicUrl: 'https://pub-test-r2.example.dev',
+        accessKeyId: 'test-r2-access-key',
+        secretAccessKey: 'test-secret-key',
+        token: undefined,
+      },
+      objectKey: 'events/banner.webp',
+      body: Buffer.from('RIFF1234WEBP'),
+      contentType: 'image/webp',
+      now: new Date('2026-11-29T12:00:00.000Z'),
+    });
+
+    assert.equal(
+      signed.url,
+      'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/olimpiadas/events/banner.webp'
+    );
+    assert.equal(signed.headers['x-amz-date'], '20261129T120000Z');
+    assert.match(
+      signed.headers.Authorization,
+      /^AWS4-HMAC-SHA256 Credential=test-r2-access-key\/20261129\/auto\/s3\/aws4_request, SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/
+    );
   });
 });

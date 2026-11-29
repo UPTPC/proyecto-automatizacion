@@ -128,6 +128,8 @@ async function runSchemaAndSeed(): Promise<void> {
   // Forward-safe migrations if tables already existed without optional helper columns
   await ensureColumn(client, 'olympiads', 'category', "TEXT NOT NULL DEFAULT 'Desarrollo de Software'");
   await ensureColumn(client, 'olympiads', 'max_members', 'INTEGER NOT NULL DEFAULT 4');
+  await ensureColumn(client, 'olympiads', 'description', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(client, 'olympiads', 'image_url', 'TEXT');
   await ensureColumn(client, 'olympiad_teams', 'description', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(client, 'olympiad_teams', 'last_synced_at', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'external_id', 'TEXT');

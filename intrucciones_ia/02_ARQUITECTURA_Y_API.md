@@ -8,7 +8,7 @@
 ## Tablas en Turso (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`)
 Ver SQL completo en `olimpiadas/sql/schema.sql`.
 1. `olympiad_users`: `id, username, password_hash, role ('SUPER_ADMIN'|'ADMIN'|'EVALUADOR'), display_name, is_active, created_at`
-2. `olympiads`: `id, name, slug, github_topic, category, max_members, readme_template, status ('DRAFT'|'ACTIVE'|'CLOSED'), created_by, created_at`
+2. `olympiads`: `id, name, slug, github_topic, category, max_members, description, image_url, readme_template, status ('DRAFT'|'ACTIVE'|'CLOSED'), created_by, created_at`
 3. `olympiad_rubrics`: `id, olympiad_id, title, description, max_points, sort_order`
 4. `olympiad_teams`: `id, olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description, rubric_score, manual_bonus_score, evaluator_notes, main_frozen, last_synced_at, created_at`
 5. `olympiad_team_scores`: `id, team_id, rubric_id, score, updated_by, updated_at`
@@ -24,6 +24,7 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /olympiads` (`?scope=all` si autenticado): Lista olimpiadas (incluye `category`).
 - `GET /olympiads/default-template`: Devuelve borrador oficial (`SUPER_ADMIN`/`ADMIN`).
 - `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`).
+- `POST /uploads/olympiad-image`: Sube imagen de evento (PNG/JPG/WEBP/GIF <= 3 MB) a Cloudflare R2 vía SigV4 y devuelve `imageUrl` público (`SUPER_ADMIN`).
 - `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Gestión de rúbricas (`SUPER_ADMIN`/`ADMIN`).
 - `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M`.
 - `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).

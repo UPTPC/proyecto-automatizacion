@@ -26,6 +26,8 @@ export interface Olympiad {
   githubTopic: string;
   category: string;
   maxMembers: number;
+  description: string;
+  imageUrl: string | null;
   readmeTemplate: string;
   status: OlympiadStatus;
   createdBy: number | null;

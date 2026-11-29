@@ -11,6 +11,7 @@
 - [x] En `/olimpiadas/admin/`: CRUD total para `SUPER_ADMIN` (olimpiadas, usuarios, equipos, rúbricas y cambio de contraseña propio con ojitos para mostrar/ocultar contraseñas en todos los campos password) y acceso directo destacado para crear olimpiadas.
 - [x] Máximo de participantes por equipo (`max_members`) configurable por olimpiada desde `SUPER_ADMIN` (Crear, Editar, Duplicar) y aplicado dinámicamente en `/olimpiadas/`.
 - [x] Portal `/olimpiadas/` bloqueado hasta iniciar sesión con GitHub (`#participant-login-gate`); al autenticarse desbloquea pestañas y muestra línea de tiempo visual de commits/merges, ramas creadas/actualizadas/eliminadas/más activa y conteo individual por usuario.
+- [x] Cada olimpiada admite `description` e `imageUrl` (imagen del evento subida a Cloudflare R2 desde `/olimpiadas/admin/` y mostrada en `/olimpiadas/`).
 - [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas y migradas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
 - [x] `npm run build`, `npm test` y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
 
@@ -21,3 +22,4 @@
 4. `GITHUB_CLIENT_ID` y `GITHUB_CLIENT_SECRET`: Opcional; habilitan el botón "Iniciar sesión con GitHub" (OAuth) en `/olimpiadas/`. Callback: `https://repositorio.uptpc.edu.ve/olimpiadas/api/auth/github/callback`.
 5. `SESSION_SECRET`: Opcional; recomendado para firmar cookies de sesión.
 6. `GITHUB_WEBHOOK_SECRET`: Opcional; valida `X-Hub-Signature-256` en `/olimpiadas/api/github-webhook`.
+7. Cloudflare R2 (para subir imágenes de eventos desde `/olimpiadas/admin/`): `R2_ACCOUNT_ID`, `R2_ENDPOINT`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_TOKEN`.

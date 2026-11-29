@@ -206,7 +206,7 @@
                     <select id="new-oly-category-select" class="form-select form-select-sm mb-1"></select>
                     <input type="text" id="new-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Escribe la categoría personalizada...">
                   </div>
-                  <div class="row g-2 mb-3">
+                  <div class="row g-2 mb-2">
                     <div class="col-6">
                       <label for="new-oly-max-members" class="form-label small fw-semibold">Máx. participantes *</label>
                       <input type="number" id="new-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
@@ -220,7 +220,27 @@
                       </select>
                     </div>
                   </div>
-                  <button type="submit" class="btn btn-uptpc btn-sm w-100">Crear Olimpiada con Plantilla Base</button>
+                  <div class="mb-2">
+                    <label for="new-oly-description" class="form-label small fw-semibold">Descripción de la Olimpiada</label>
+                    <textarea id="new-oly-description" class="form-control form-control-sm" rows="3" maxlength="2000" placeholder="Explica de qué trata esta olimpiada, objetivo del reto y lineamientos..."></textarea>
+                  </div>
+                  <div class="mb-3">
+                    <label for="new-oly-image-file" class="form-label small fw-semibold">
+                      Imagen del evento <span class="text-muted fw-normal">(Cloudflare R2, máx. 3 MB)</span>
+                    </label>
+                    <input type="hidden" id="new-oly-image-url">
+                    <div class="d-flex align-items-center gap-2">
+                      <input type="file" id="new-oly-image-file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif">
+                      <button type="button" id="new-oly-image-clear" class="btn btn-sm btn-outline-danger text-nowrap d-none" title="Quitar imagen">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </div>
+                    <div id="new-oly-image-status" class="small text-muted mt-1"></div>
+                    <div id="new-oly-image-preview-wrap" class="mt-2 d-none">
+                      <img id="new-oly-image-preview" src="" alt="Vista previa del evento" class="img-fluid rounded border w-100" style="max-height: 150px; object-fit: cover;">
+                    </div>
+                  </div>
+                  <button type="submit" id="btn-create-olympiad-submit" class="btn btn-uptpc btn-sm w-100">Crear Olimpiada con Plantilla Base</button>
                 </form>
               </div>
             </div>
@@ -277,6 +297,26 @@
                     <div class="col-md-4">
                       <label for="edit-oly-max-members" class="form-label small fw-semibold">Máx. participantes / equipo</label>
                       <input type="number" id="edit-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
+                    </div>
+                    <div class="col-md-7">
+                      <label for="edit-oly-description" class="form-label small fw-semibold">Descripción de la Olimpiada</label>
+                      <textarea id="edit-oly-description" class="form-control form-control-sm" rows="3" maxlength="2000" placeholder="Describe de qué trata el evento, objetivos y temática para los participantes..."></textarea>
+                    </div>
+                    <div class="col-md-5">
+                      <label for="edit-oly-image-file" class="form-label small fw-semibold">
+                        Imagen del evento <span class="text-muted fw-normal">(R2, máx. 3 MB)</span>
+                      </label>
+                      <input type="hidden" id="edit-oly-image-url">
+                      <div class="d-flex align-items-center gap-2">
+                        <input type="file" id="edit-oly-image-file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif">
+                        <button type="button" id="edit-oly-image-clear" class="btn btn-sm btn-outline-danger text-nowrap d-none" title="Quitar imagen">
+                          <i class="bi bi-trash"></i>
+                        </button>
+                      </div>
+                      <div id="edit-oly-image-status" class="small text-muted mt-1"></div>
+                      <div id="edit-oly-image-preview-wrap" class="mt-2 d-none">
+                        <img id="edit-oly-image-preview" src="" alt="Imagen del evento" class="img-fluid rounded border w-100" style="max-height: 110px; object-fit: cover;">
+                      </div>
                     </div>
                   </div>
 
@@ -664,6 +704,24 @@
                   <option value="DRAFT">DRAFT (Borrador)</option>
                   <option value="ACTIVE">ACTIVE (Abierta)</option>
                 </select>
+              </div>
+              <div class="col-md-7">
+                <label for="dup-oly-description" class="form-label small fw-semibold">Descripción de la Olimpiada</label>
+                <textarea id="dup-oly-description" class="form-control form-control-sm" rows="3" maxlength="2000" placeholder="Descripción visible para los equipos..."></textarea>
+              </div>
+              <div class="col-md-5">
+                <label for="dup-oly-image-file" class="form-label small fw-semibold">Imagen del evento (R2)</label>
+                <input type="hidden" id="dup-oly-image-url">
+                <div class="d-flex align-items-center gap-2">
+                  <input type="file" id="dup-oly-image-file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif">
+                  <button type="button" id="dup-oly-image-clear" class="btn btn-sm btn-outline-danger text-nowrap d-none" title="Quitar imagen">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+                <div id="dup-oly-image-status" class="small text-muted mt-1"></div>
+                <div id="dup-oly-image-preview-wrap" class="mt-2 d-none">
+                  <img id="dup-oly-image-preview" src="" alt="Vista previa del evento" class="img-fluid rounded border w-100" style="max-height: 110px; object-fit: cover;">
+                </div>
               </div>
               <div class="col-12">
                 <div class="form-check">

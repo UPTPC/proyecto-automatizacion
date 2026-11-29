@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 
 export const DEFAULT_TURSO_URL = 'libsql://repositorio-repouptpc.aws-us-east-2.turso.io';
 
+export interface R2Config {
+  accountId: string | undefined;
+  endpoint: string;
+  bucketName: string;
+  publicUrl: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  token: string | undefined;
+}
+
 export interface ServerConfig {
   tursoUrl: string;
   tursoAuthToken: string | undefined;
@@ -10,6 +20,7 @@ export interface ServerConfig {
   githubClientSecret: string | undefined;
   githubWebhookSecret: string | undefined;
   sessionSecret: string;
+  r2: R2Config | null;
   isProduction: boolean;
 }
 
@@ -24,6 +35,30 @@ export function getServerConfig(): ServerConfig {
   const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || undefined;
   const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || undefined;
   const githubWebhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() || undefined;
+
+  const r2AccountId = process.env.R2_ACCOUNT_ID?.trim() || undefined;
+  const r2EndpointRaw =
+    process.env.R2_ENDPOINT?.trim() ||
+    (r2AccountId ? `https://${r2AccountId}.r2.cloudflarestorage.com` : '');
+  const r2Endpoint = r2EndpointRaw.replace(/\/+$/, '');
+  const r2BucketName = process.env.R2_BUCKET_NAME?.trim() || 'olimpiadas';
+  const r2PublicUrl = (process.env.R2_PUBLIC_URL?.trim() || '').replace(/\/+$/, '');
+  const r2AccessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() || '';
+  const r2SecretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() || '';
+  const r2Token = process.env.R2_TOKEN?.trim() || undefined;
+
+  const r2: R2Config | null =
+    r2Endpoint && r2PublicUrl && r2AccessKeyId && r2SecretAccessKey && r2BucketName
+      ? {
+          accountId: r2AccountId,
+          endpoint: r2Endpoint,
+          bucketName: r2BucketName,
+          publicUrl: r2PublicUrl,
+          accessKeyId: r2AccessKeyId,
+          secretAccessKey: r2SecretAccessKey,
+          token: r2Token,
+        }
+      : null;
 
   // Derive a deterministic fallback HMAC key from KEY_TURSO if SESSION_SECRET is unset
   // so signed cookies remain verifiable across serverless cold starts without exposing KEY_TURSO.
@@ -42,6 +77,7 @@ export function getServerConfig(): ServerConfig {
     githubClientSecret,
     githubWebhookSecret,
     sessionSecret,
+    r2,
     isProduction: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),
   };
 }

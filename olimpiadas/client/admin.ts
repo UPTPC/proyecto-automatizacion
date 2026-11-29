@@ -173,6 +173,107 @@ function stopLivePolling(): void {
   }
 }
 
+const MAX_EVENT_IMAGE_BYTES = 3 * 1024 * 1024;
+const ALLOWED_EVENT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+type OlympiadFormPrefix = 'new-oly' | 'edit-oly' | 'dup-oly';
+
+function setEventImageState(prefix: OlympiadFormPrefix, imageUrl: string | null, customStatus = ''): void {
+  const urlInput = byId<HTMLInputElement>(`${prefix}-image-url`);
+  const fileInput = byId<HTMLInputElement>(`${prefix}-image-file`);
+  const clearBtn = byId<HTMLButtonElement>(`${prefix}-image-clear`);
+  const statusEl = byId<HTMLDivElement>(`${prefix}-image-status`);
+  const previewWrap = byId<HTMLDivElement>(`${prefix}-image-preview-wrap`);
+  const previewImg = byId<HTMLImageElement>(`${prefix}-image-preview`);
+
+  const clean = (imageUrl || '').trim();
+  urlInput.value = clean;
+  if (clean) {
+    previewImg.src = clean;
+    previewWrap.classList.remove('d-none');
+    clearBtn.classList.remove('d-none');
+    statusEl.innerHTML =
+      customStatus ||
+      `<i class="bi bi-cloud-check-fill text-success me-1"></i>Imagen en Cloudflare R2 (<a href="${esc(clean)}" target="_blank" rel="noopener">ver archivo</a>)`;
+  } else {
+    previewImg.removeAttribute('src');
+    previewWrap.classList.add('d-none');
+    clearBtn.classList.add('d-none');
+    fileInput.value = '';
+    statusEl.textContent = customStatus;
+  }
+}
+
+function readImageFileAsDataUrl(file: File): Promise<{ base64Data: string; contentType: string }> {
+  if (!ALLOWED_EVENT_IMAGE_TYPES.has(file.type)) {
+    return Promise.reject(new Error('Formato no soportado. Usa PNG, JPG, WEBP o GIF.'));
+  }
+  if (file.size > MAX_EVENT_IMAGE_BYTES) {
+    return Promise.reject(new Error('La imagen supera el límite máximo permitido de 3 MB.'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error('No se pudo leer la imagen seleccionada.'));
+        return;
+      }
+      resolve({ base64Data: reader.result, contentType: file.type });
+    };
+    reader.onerror = () => reject(new Error('Error leyendo el archivo de imagen.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function bindEventImageControl(prefix: OlympiadFormPrefix, slugInputId: string, submitBtnId?: string): void {
+  const fileInput = byId<HTMLInputElement>(`${prefix}-image-file`);
+  const clearBtn = byId<HTMLButtonElement>(`${prefix}-image-clear`);
+  const statusEl = byId<HTMLDivElement>(`${prefix}-image-status`);
+  const urlInput = byId<HTMLInputElement>(`${prefix}-image-url`);
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    const submitBtn = submitBtnId ? document.getElementById(submitBtnId) as HTMLButtonElement | null : null;
+    if (submitBtn) submitBtn.disabled = true;
+    clearBtn.disabled = true;
+    statusEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Subiendo imagen a Cloudflare R2...';
+
+    try {
+      const payload = await readImageFileAsDataUrl(file);
+      const slugHint = (document.getElementById(slugInputId) as HTMLInputElement | null)?.value.trim() || prefix;
+      const uploaded = await apiRequest<{ imageUrl: string; sizeBytes: number }>('/uploads/olympiad-image', {
+        method: 'POST',
+        body: {
+          base64Data: payload.base64Data,
+          contentType: payload.contentType,
+          slugHint,
+        },
+      });
+      setEventImageState(
+        prefix,
+        uploaded.imageUrl,
+        `<i class="bi bi-cloud-check-fill text-success me-1"></i>Subida a R2 (${Math.round(uploaded.sizeBytes / 1024)} KB). <a href="${esc(uploaded.imageUrl)}" target="_blank" rel="noopener">Ver imagen</a>`
+      );
+    } catch (err) {
+      fileInput.value = '';
+      setEventImageState(prefix, urlInput.value || null);
+      showAdminResult(
+        err instanceof Error ? err.message : 'No se pudo subir la imagen a Cloudflare R2.',
+        'danger',
+        'Error al Subir Imagen (R2)'
+      );
+    } finally {
+      clearBtn.disabled = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  clearBtn.addEventListener('click', () => {
+    setEventImageState(prefix, null, prefix === 'edit-oly' ? 'Imagen quitada (haz clic en Guardar para aplicar).' : '');
+  });
+}
+
 function startLivePolling(): void {
   stopLivePolling();
   const toggle = byId<HTMLInputElement>('toggle-live-poll');
@@ -273,6 +374,8 @@ function renderOlympiadSelectAndEditor(): void {
     byId<HTMLInputElement>('edit-oly-topic').value = current.githubTopic;
     byId<HTMLSelectElement>('edit-oly-status').value = current.status;
     byId<HTMLInputElement>('edit-oly-max-members').value = String(current.maxMembers);
+    byId<HTMLTextAreaElement>('edit-oly-description').value = current.description || '';
+    setEventImageState('edit-oly', current.imageUrl);
     setCategoryPickerValue(EDIT_CAT_PICKER, current.category);
     byId<HTMLTextAreaElement>('edit-oly-template').value = current.readmeTemplate;
     updateTemplateMembersHint(current.maxMembers);
@@ -601,6 +704,9 @@ async function initAdmin(): Promise<void> {
   initCategoryPicker(NEW_CAT_PICKER);
   initCategoryPicker(EDIT_CAT_PICKER);
   initCategoryPicker(DUP_CAT_PICKER);
+  bindEventImageControl('new-oly', 'new-oly-slug', 'btn-create-olympiad-submit');
+  bindEventImageControl('edit-oly', 'edit-oly-slug');
+  bindEventImageControl('dup-oly', 'dup-oly-slug');
 
   byId('btn-jump-create-olympiad').addEventListener('click', () => jumpToCreateOlympiad());
   byId('btn-empty-create-oly').addEventListener('click', () => jumpToCreateOlympiad());
@@ -703,11 +809,14 @@ async function initAdmin(): Promise<void> {
           githubTopic: byId<HTMLInputElement>('new-oly-topic').value.trim(),
           category: getCategoryPickerValue(NEW_CAT_PICKER),
           maxMembers: Number(byId<HTMLInputElement>('new-oly-max-members').value),
+          description: byId<HTMLTextAreaElement>('new-oly-description').value.trim(),
+          imageUrl: byId<HTMLInputElement>('new-oly-image-url').value.trim() || null,
           status: byId<HTMLSelectElement>('new-oly-status').value as OlympiadStatus,
         },
       });
       byId<HTMLFormElement>('create-olympiad-form').reset();
       byId<HTMLInputElement>('new-oly-max-members').value = '4';
+      setEventImageState('new-oly', null);
       setCategoryPickerValue(NEW_CAT_PICKER, DEFAULT_OLYMPIAD_CATEGORY);
       state.selectedOlympiadId = data.olympiad.id;
       await loadOlympiads();
@@ -758,6 +867,8 @@ async function initAdmin(): Promise<void> {
     byId<HTMLInputElement>('dup-oly-slug').value = suggestion.slug;
     byId<HTMLInputElement>('dup-oly-topic').value = suggestion.githubTopic;
     byId<HTMLInputElement>('dup-oly-max-members').value = String(current.maxMembers);
+    byId<HTMLTextAreaElement>('dup-oly-description').value = current.description || '';
+    setEventImageState('dup-oly', current.imageUrl);
     setCategoryPickerValue(DUP_CAT_PICKER, current.category);
     byId<HTMLSelectElement>('dup-oly-status').value = 'DRAFT';
     byId<HTMLInputElement>('dup-copy-rubrics').checked = true;
@@ -779,6 +890,8 @@ async function initAdmin(): Promise<void> {
             githubTopic: byId<HTMLInputElement>('dup-oly-topic').value.trim(),
             category: getCategoryPickerValue(DUP_CAT_PICKER),
             maxMembers: Number(byId<HTMLInputElement>('dup-oly-max-members').value),
+            description: byId<HTMLTextAreaElement>('dup-oly-description').value.trim(),
+            imageUrl: byId<HTMLInputElement>('dup-oly-image-url').value.trim() || null,
             status: byId<HTMLSelectElement>('dup-oly-status').value as OlympiadStatus,
             copyRubrics: byId<HTMLInputElement>('dup-copy-rubrics').checked,
             readmeTemplate: byId<HTMLTextAreaElement>('dup-oly-template').value,
@@ -817,6 +930,8 @@ async function initAdmin(): Promise<void> {
       body.githubTopic = byId<HTMLInputElement>('edit-oly-topic').value.trim();
       body.category = getCategoryPickerValue(EDIT_CAT_PICKER);
       body.maxMembers = Number(byId<HTMLInputElement>('edit-oly-max-members').value);
+      body.description = byId<HTMLTextAreaElement>('edit-oly-description').value.trim();
+      body.imageUrl = byId<HTMLInputElement>('edit-oly-image-url').value.trim() || null;
       body.status = byId<HTMLSelectElement>('edit-oly-status').value;
     }
     try {
