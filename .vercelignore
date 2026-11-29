@@ -1,0 +1,38 @@
+# ==========================================
+# Archivos de Git, GitHub y configuración
+# que no deben desplegarse en Vercel
+# ==========================================
+.git/
+.github/
+.gitignore
+.vercelignore
+.vscode/
+.idea/
+
+# Documentación y metadatos del repositorio
+*.md
+README.md
+LICENSE
+CNAME
+
+# Entorno, dependencias y cachés locales
+.vercel/
+.env
+.env.*
+node_modules/
+.cache/
+.turbo/
+
+# Logs, respaldos y archivos temporales
+logs/
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
