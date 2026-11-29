@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { getServerConfig } from '../server/config.js';
+import { ensureDatabaseReady, SEED_SUPER_ADMIN_PASS, SEED_SUPER_ADMIN_USER } from '../server/db.js';
+import { routeRequest } from '../server/router.js';
+
+async function main(): Promise<void> {
+  console.log('=== 1. Verificando esquema y semilla en Turso ===');
+  const client = await ensureDatabaseReady();
+  const tablesRes = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'olympiad%' ORDER BY name"
+  );
+  const tables = tablesRes.rows.map((r) => String(r.name));
+  console.log('Tablas en Turso:', tables);
+  for (const expected of [
+    'olympiad_activity_logs',
+    'olympiad_rubrics',
+    'olympiad_team_scores',
+    'olympiad_teams',
+    'olympiad_users',
+    'olympiads',
+  ]) {
+    assert.ok(tables.includes(expected), `Falta tabla ${expected} en Turso`);
+  }
+
+  console.log('=== 2. Verificando login SUPER_ADMIN contra Turso real ===');
+  const loginRes = await routeRequest({
+    method: 'POST',
+    route: '/auth/login',
+    query: {},
+    headers: {},
+    rawBody: JSON.stringify({ username: SEED_SUPER_ADMIN_USER, password: SEED_SUPER_ADMIN_PASS }),
+    isHttps: false,
+  });
+  assert.equal(loginRes.status, 200, 'Login SUPER_ADMIN falló contra Turso');
+  const cookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+  assert.ok(cookie.includes('uptpc_olimpiadas_session='), 'No se emitió cookie HttpOnly');
+
+  const meRes = await routeRequest({
+    method: 'GET',
+    route: '/auth/me',
+    query: {},
+    headers: { cookie },
+    rawBody: '',
+    isHttps: false,
+  });
+  assert.equal(meRes.status, 200);
+  console.log('Sesión verificada en Turso:', (meRes.body as { data: { user: { username: string; role: string } } }).data.user);
+
+  const olyRes = await routeRequest({
+    method: 'GET',
+    route: '/olympiads',
+    query: { scope: 'all' },
+    headers: { cookie },
+    rawBody: '',
+    isHttps: false,
+  });
+  assert.equal(olyRes.status, 200);
+  const olys = (olyRes.body as { data: { olympiads: unknown[] } }).data.olympiads;
+  console.log('Olimpiadas existentes en Turso:', olys.length);
+
+  console.log('=== 3. Verificando GITHUB_TOKEN y acceso a organización UPTPC ===');
+  const cfg = getServerConfig();
+  assert.ok(cfg.githubToken, 'Falta GITHUB_TOKEN en .env');
+  const [userRes, orgRes] = await Promise.all([
+    fetch('https://api.github.com/user', {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${cfg.githubToken}`,
+        'User-Agent': 'UPTPC-Verify/1.0',
+      },
+    }),
+    fetch('https://api.github.com/orgs/UPTPC', {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${cfg.githubToken}`,
+        'User-Agent': 'UPTPC-Verify/1.0',
+      },
+    }),
+  ]);
+  assert.equal(userRes.status, 200, `GITHUB_TOKEN inválido o rechazado (HTTP ${userRes.status})`);
+  assert.equal(orgRes.status, 200, `No se pudo leer la organización UPTPC (HTTP ${orgRes.status})`);
+  const ghUser = (await userRes.json()) as { login: string };
+  const ghOrg = (await orgRes.json()) as { login: string; public_repos: number };
+  console.log(`GitHub autenticado como @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos)`);
+
+  console.log('=== 4. Verificando archivos HTML, logos y assets compilados ===');
+  for (const file of [
+    'index.html',
+    'lista.html',
+    'lista/index.html',
+    'olimpiadas/index.html',
+    'olimpiadas/admin/index.html',
+    'olimpiadas/assets/portal.js',
+    'olimpiadas/assets/admin.js',
+    'img/LOGO_UPTPC.png',
+    'img/cyt.png',
+    'img/educacion.png',
+    'img/mincyt.png',
+  ]) {
+    assert.ok(existsSync(file), `Falta archivo requerido: ${file}`);
+  }
+  const indexHtml = readFileSync('index.html', 'utf8');
+  assert.ok(indexHtml.includes('/olimpiadas/'), 'index.html debe incluir botón hacia /olimpiadas/');
+  assert.ok(indexHtml.includes('/img/LOGO_UPTPC.png'), 'index.html debe usar /img/LOGO_UPTPC.png');
+  assert.ok(indexHtml.includes('/img/cyt.png'), 'index.html debe usar /img/cyt.png');
+  assert.ok(indexHtml.includes('/img/educacion.png'), 'index.html debe usar /img/educacion.png');
+  assert.ok(indexHtml.includes('/img/mincyt.png'), 'index.html debe usar /img/mincyt.png');
+
+  console.log('VERIFICACIÓN EN VIVO COMPLETADA CON ÉXITO.');
+}
+
+main().catch((err) => {
+  console.error('Error en verificación en vivo:', err);
+  process.exit(1);
+});

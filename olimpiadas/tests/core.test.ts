@@ -1,0 +1,431 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { createClient } from '@libsql/client';
+import {
+  computeTotalScore,
+  isValidGitHubUsername,
+  sanitizeMembers,
+  slugify,
+  suggestNextEdition,
+} from '../shared/utils.js';
+import {
+  hashPassword,
+  signSessionToken,
+  verifyGitHubWebhookSignature,
+  verifyPassword,
+  verifySessionToken,
+} from '../server/crypto.js';
+import { setDbClientForTests } from '../server/db.js';
+import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
+import { routeRequest } from '../server/router.js';
+import { insertActivityLogIdempotent } from '../server/sync.js';
+
+describe('Shared utilities & README generator', () => {
+  it('slugifies accents and punctuation cleanly', () => {
+    assert.equal(slugify('Olimpiada de Programación UPTPC 2026!'), 'olimpiada-de-programacion-uptpc-2026');
+  });
+
+  it('validates GitHub usernames and deduplicates members', () => {
+    assert.equal(isValidGitHubUsername('octocat'), true);
+    assert.equal(isValidGitHubUsername('user-name-1'), true);
+    assert.equal(isValidGitHubUsername('-bad'), false);
+    assert.equal(isValidGitHubUsername('bad--name'), false);
+
+    const cleaned = sanitizeMembers([
+      { name: 'Ana Pérez', github: '@AnaDev' },
+      { name: 'Ana Repetida', github: 'anadev' },
+      { name: 'Luis Gómez', github: 'luisg' },
+      { name: 'Sin GitHub', github: '' },
+    ]);
+    assert.equal(cleaned.length, 2);
+    assert.equal(cleaned[0]?.github, 'AnaDev');
+  });
+
+  it('renders official README template and omits empty member lines', () => {
+    const rendered = renderReadmeTemplate(DEFAULT_README_TEMPLATE, {
+      projectName: 'EcoRiego',
+      teamName: 'AgroTech',
+      description: 'Control automatizado de riego.',
+      members: [
+        { name: 'María', github: 'maria1' },
+        { name: 'José', github: 'jose2' },
+      ],
+      repoUrl: 'https://github.com/UPTPC/olimpiada-2026-agrotech',
+      repoSlug: 'olimpiada-2026-agrotech',
+      olympiadName: 'Olimpiada 2026',
+    });
+
+    assert.ok(rendered.includes('# Nombre del Proyecto\nEcoRiego'));
+    assert.ok(rendered.includes('# Nombre del Equipo\nAgroTech'));
+    assert.ok(rendered.includes('- María (@maria1)'));
+    assert.ok(rendered.includes('- José (@jose2)'));
+    assert.ok(!rendered.includes('{{INTEGRANTE_3}}'));
+    assert.ok(!rendered.includes('{{INTEGRANTE_4}}'));
+    assert.ok(!rendered.includes('\n- \n'));
+    assert.ok(rendered.includes('GNU GPL v3.0'));
+  });
+
+  it('computes total score accurately', () => {
+    assert.equal(computeTotalScore(75.5, 12.25), 87.75);
+  });
+
+  it('suggests next year edition cleanly when duplicating (2026 -> 2027)', () => {
+    const next = suggestNextEdition({
+      name: 'Olimpiada de Software 2026',
+      slug: 'olimpiada-software-2026',
+      githubTopic: 'olimpiada-2026',
+    });
+    assert.equal(next.name, 'Olimpiada de Software 2027');
+    assert.equal(next.slug, 'olimpiada-software-2027');
+    assert.equal(next.githubTopic, 'olimpiada-2027');
+  });
+});
+
+describe('Crypto & signed session tokens', () => {
+  it('hashes and verifies passwords with scrypt', async () => {
+    const hash = await hashPassword('CYT01012023');
+    assert.ok(hash.startsWith('scrypt$'));
+    assert.equal(await verifyPassword('CYT01012023', hash), true);
+    assert.equal(await verifyPassword('wrongpass', hash), false);
+  });
+
+  it('signs and rejects tampered session tokens', () => {
+    const secret = 'test-secret-123';
+    const token = signSessionToken(
+      { id: 1, username: 'CIENCIA_TECNOLOGIA', role: 'SUPER_ADMIN', displayName: 'CyT' },
+      secret,
+      60
+    );
+    const verified = verifySessionToken(token, secret);
+    assert.ok(verified);
+    assert.equal(verified.username, 'CIENCIA_TECNOLOGIA');
+
+    const tampered = `${token.slice(0, -2)}xx`;
+    assert.equal(verifySessionToken(tampered, secret), null);
+  });
+
+  it('verifies GitHub webhook HMAC signature', () => {
+    const body = '{"zen":"test"}';
+    const secret = 'wh-secret';
+    assert.equal(verifyGitHubWebhookSignature(body, 'sha256=invalid', secret), false);
+  });
+});
+
+describe('API router integration (in-memory libSQL)', () => {
+  const memClient = createClient({ url: 'file::memory:' });
+  let superCookie = '';
+  let evalCookie = '';
+  let olympiadId = 0;
+  let rubricId = 0;
+  let teamId = 0;
+
+  before(() => {
+    setDbClientForTests(memClient);
+  });
+
+  after(() => {
+    setDbClientForTests(null);
+  });
+
+  it('seeds SUPER_ADMIN CIENCIA_TECNOLOGIA and logs in with HttpOnly cookie', async () => {
+    const loginRes = await routeRequest({
+      method: 'POST',
+      route: '/auth/login',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+      isHttps: false,
+    });
+
+    assert.equal(loginRes.status, 200);
+    const setCookie = loginRes.headers['Set-Cookie'];
+    assert.ok(setCookie && setCookie.includes('HttpOnly'));
+    superCookie = setCookie.split(';')[0] || '';
+  });
+
+  it('allows SUPER_ADMIN to create olympiad, rubric, and EVALUADOR account', async () => {
+    const olyRes = await routeRequest({
+      method: 'POST',
+      route: '/olympiads',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        name: 'Olimpiada Prueba 2026',
+        slug: 'olimpiada-2026',
+        githubTopic: 'olimpiada-2026',
+        status: 'ACTIVE',
+      }),
+      isHttps: false,
+    });
+    assert.equal(olyRes.status, 201);
+    olympiadId = (olyRes.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+    const rubRes = await routeRequest({
+      method: 'POST',
+      route: '/rubrics',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ olympiadId, title: 'Arquitectura', maxPoints: 50, sortOrder: 1 }),
+      isHttps: false,
+    });
+    assert.equal(rubRes.status, 201);
+    rubricId = (rubRes.body as { data: { rubric: { id: number } } }).data.rubric.id;
+
+    const evalCreate = await routeRequest({
+      method: 'POST',
+      route: '/users',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        username: 'EVAL_01',
+        displayName: 'Evaluador 01',
+        role: 'EVALUADOR',
+        password: 'password123',
+      }),
+      isHttps: false,
+    });
+    assert.equal(evalCreate.status, 201);
+
+    const evalLogin = await routeRequest({
+      method: 'POST',
+      route: '/auth/login',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ username: 'EVAL_01', password: 'password123' }),
+      isHttps: false,
+    });
+    assert.equal(evalLogin.status, 200);
+    evalCookie = (evalLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+  });
+
+  it('prevents EVALUADOR from creating users or rubrics, allows bonus scoring, and computes leaderboard', async () => {
+    const forbiddenUser = await routeRequest({
+      method: 'POST',
+      route: '/users',
+      query: {},
+      headers: { cookie: evalCookie },
+      rawBody: JSON.stringify({ username: 'X', displayName: 'X', role: 'ADMIN', password: 'password123' }),
+      isHttps: false,
+    });
+    assert.equal(forbiddenUser.status, 403);
+
+    // Insert team directly for local DB test without live GitHub call
+    const ins = await memClient.execute({
+      sql: `INSERT INTO olympiad_teams
+              (olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description)
+            VALUES (?, 'Proyecto Alpha', 'Alpha', 'alpha', 'olimpiada-2026-alpha', 'https://github.com/UPTPC/olimpiada-2026-alpha', ?, 'Desc')`,
+      args: [olympiadId, JSON.stringify([{ name: 'Juan', github: 'juandev' }])],
+    });
+    teamId = Number(ins.lastInsertRowid);
+
+    // SUPER_ADMIN scores rubric (40/50)
+    const rubScoreRes = await routeRequest({
+      method: 'PUT',
+      route: `/teams/${teamId}/rubric-scores`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ scores: [{ rubricId, score: 40 }] }),
+      isHttps: false,
+    });
+    assert.equal(rubScoreRes.status, 200);
+
+    // EVALUADOR assigns manual bonus (+8.5)
+    const bonusRes = await routeRequest({
+      method: 'PATCH',
+      route: `/teams/${teamId}/bonus`,
+      query: {},
+      headers: { cookie: evalCookie },
+      rawBody: JSON.stringify({ manualBonusScore: 8.5, evaluatorNotes: 'Excelente documentación' }),
+      isHttps: false,
+    });
+    assert.equal(bonusRes.status, 200);
+
+    // Record idempotent activity & webhook push
+    await insertActivityLogIdempotent(memClient, {
+      teamId,
+      githubUsername: 'juandev',
+      activityType: 'COMMIT',
+      refName: 'main',
+      summary: 'feat: módulo principal',
+      externalId: 'sha-1',
+    });
+    await insertActivityLogIdempotent(memClient, {
+      teamId,
+      githubUsername: 'juandev',
+      activityType: 'COMMIT',
+      refName: 'main',
+      summary: 'feat: módulo principal',
+      externalId: 'sha-1',
+    });
+
+    const webhookRes = await routeRequest({
+      method: 'POST',
+      route: '/github-webhook',
+      query: {},
+      headers: { 'x-github-event': 'push' },
+      rawBody: JSON.stringify({
+        ref: 'refs/heads/avance',
+        repository: { name: 'olimpiada-2026-alpha' },
+        sender: { login: 'juandev' },
+        commits: [{ id: 'sha-2', message: 'Merge pull request #1', author: { username: 'juandev' } }],
+      }),
+      isHttps: false,
+    });
+    assert.equal(webhookRes.status, 200);
+
+    const progressRes = await routeRequest({
+      method: 'GET',
+      route: '/progress',
+      query: { olympiadId: String(olympiadId) },
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(progressRes.status, 200);
+    const summaries = (progressRes.body as { data: { userSummaries: Array<{ commits: number; branches: number; merges: number }> } }).data.userSummaries;
+    assert.equal(summaries[0]?.commits, 1);
+    assert.equal(summaries[0]?.branches, 1);
+    assert.equal(summaries[0]?.merges, 1);
+
+    const boardRes = await routeRequest({
+      method: 'GET',
+      route: '/teams',
+      query: { olympiadId: String(olympiadId) },
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(boardRes.status, 200);
+    const teams = (boardRes.body as { data: { teams: Array<{ totalScore: number; rubricScore: number; manualBonusScore: number }> } }).data.teams;
+    assert.equal(teams[0]?.rubricScore, 40);
+    assert.equal(teams[0]?.manualBonusScore, 8.5);
+    assert.equal(teams[0]?.totalScore, 48.5);
+  });
+
+  it('enforces ADMIN boundaries, main freeze, and blocks deactivated users', async () => {
+    // Create ADMIN
+    const adminCreate = await routeRequest({
+      method: 'POST',
+      route: '/users',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        username: 'ADMIN_01',
+        displayName: 'Admin 01',
+        role: 'ADMIN',
+        password: 'adminpassword',
+      }),
+      isHttps: false,
+    });
+    assert.equal(adminCreate.status, 201);
+    const adminId = (adminCreate.body as { data: { user: { id: number } } }).data.user.id;
+
+    const adminLogin = await routeRequest({
+      method: 'POST',
+      route: '/auth/login',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ username: 'ADMIN_01', password: 'adminpassword' }),
+      isHttps: false,
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = (adminLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+    // ADMIN cannot create users or alter CIENCIA_TECNOLOGIA
+    const adminUsersForbidden = await routeRequest({
+      method: 'GET',
+      route: '/users',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(adminUsersForbidden.status, 403);
+
+    // SUPER_ADMIN cannot alter root CIENCIA_TECNOLOGIA (id=1)
+    const rootProtected = await routeRequest({
+      method: 'PATCH',
+      route: '/users/1',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ isActive: false }),
+      isHttps: false,
+    });
+    assert.equal(rootProtected.status, 403);
+
+    // ADMIN can update readmeTemplate, and status stays ACTIVE even if sent
+    const tplRes = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${olympiadId}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({
+        readmeTemplate: '# Nombre del Proyecto\n{{NOMBRE_PROYECTO}}\n# Nombre del Equipo\n{{NOMBRE_EQUIPO}}',
+        status: 'CLOSED',
+      }),
+      isHttps: false,
+    });
+    assert.equal(tplRes.status, 200);
+    const updatedOly = (tplRes.body as { data: { olympiad: { status: string; readmeTemplate: string } } }).data.olympiad;
+    assert.equal(updatedOly.status, 'ACTIVE');
+    assert.ok(updatedOly.readmeTemplate.includes('{{NOMBRE_PROYECTO}}'));
+
+    // ADMIN can freeze main
+    const freezeRes = await routeRequest({
+      method: 'PATCH',
+      route: `/teams/${teamId}/freeze`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ freeze: true }),
+      isHttps: false,
+    });
+    assert.equal(freezeRes.status, 200);
+    assert.equal((freezeRes.body as { data: { team: { mainFrozen: boolean } } }).data.team.mainFrozen, true);
+
+    // Deactivating ADMIN immediately invalidates session cookie
+    const deactivateRes = await routeRequest({
+      method: 'PATCH',
+      route: `/users/${adminId}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ isActive: false }),
+      isHttps: false,
+    });
+    assert.equal(deactivateRes.status, 200);
+
+    const afterDeactivate = await routeRequest({
+      method: 'PATCH',
+      route: `/teams/${teamId}/freeze`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ freeze: false }),
+      isHttps: false,
+    });
+    assert.equal(afterDeactivate.status, 401);
+  });
+
+  it('supports olympiad categorization and intuitive duplication with rubrics (2026 -> 2027)', async () => {
+    const dupRes = await routeRequest({
+      method: 'POST',
+      route: `/olympiads/${olympiadId}/duplicate`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        name: 'Olimpiada Prueba 2027',
+        slug: 'olimpiada-2027',
+        githubTopic: 'olimpiada-2027',
+        category: 'Entrenamiento de Inteligencia Artificial',
+        status: 'DRAFT',
+        copyRubrics: true,
+      }),
+      isHttps: false,
+    });
+    assert.equal(dupRes.status, 201);
+    const dupData = dupRes.body as {
+      data: { olympiad: { id: number; category: string; status: string }; copiedRubricsCount: number };
+    };
+    assert.equal(dupData.data.olympiad.category, 'Entrenamiento de Inteligencia Artificial');
+    assert.equal(dupData.data.olympiad.status, 'DRAFT');
+    assert.equal(dupData.data.copiedRubricsCount, 1);
+  });
+});

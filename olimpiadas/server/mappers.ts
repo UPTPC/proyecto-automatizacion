@@ -1,0 +1,86 @@
+import type { Row } from '@libsql/client';
+import type {
+  ActivityLog,
+  ActivityType,
+  AuthUser,
+  Olympiad,
+  OlympiadRubric,
+  OlympiadStatus,
+  OlympiadTeam,
+  UserRole,
+} from '../shared/types.js';
+import { computeTotalScore, parseMembersJson } from '../shared/utils.js';
+
+export function mapUserRow(row: Row): AuthUser {
+  return {
+    id: Number(row.id),
+    username: String(row.username),
+    role: String(row.role) as UserRole,
+    displayName: String(row.display_name),
+    isActive: Number(row.is_active) === 1,
+    createdAt: String(row.created_at),
+  };
+}
+
+export function mapOlympiadRow(row: Row): Olympiad {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    slug: String(row.slug),
+    githubTopic: String(row.github_topic),
+    category: String(row.category || 'Desarrollo de Software'),
+    readmeTemplate: String(row.readme_template),
+    status: String(row.status) as OlympiadStatus,
+    createdBy: row.created_by === null || row.created_by === undefined ? null : Number(row.created_by),
+    createdAt: String(row.created_at),
+  };
+}
+
+export function mapRubricRow(row: Row): OlympiadRubric {
+  return {
+    id: Number(row.id),
+    olympiadId: Number(row.olympiad_id),
+    title: String(row.title),
+    description: String(row.description ?? ''),
+    maxPoints: Number(row.max_points ?? 0),
+    sortOrder: Number(row.sort_order ?? 0),
+  };
+}
+
+export function mapTeamRow(row: Row): OlympiadTeam {
+  const rubricScore = Number(row.rubric_score ?? 0);
+  const manualBonusScore = Number(row.manual_bonus_score ?? 0);
+  return {
+    id: Number(row.id),
+    olympiadId: Number(row.olympiad_id),
+    projectName: String(row.project_name),
+    teamName: String(row.team_name),
+    teamSlug: String(row.team_slug),
+    githubRepo: String(row.github_repo),
+    githubUrl: String(row.github_url),
+    members: parseMembersJson(String(row.members_json ?? '[]')),
+    description: String(row.description ?? ''),
+    rubricScore,
+    manualBonusScore,
+    totalScore: computeTotalScore(rubricScore, manualBonusScore),
+    evaluatorNotes: String(row.evaluator_notes ?? ''),
+    mainFrozen: Number(row.main_frozen ?? 0) === 1,
+    lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
+    createdAt: String(row.created_at),
+  };
+}
+
+export function mapActivityLogRow(row: Row): ActivityLog {
+  return {
+    id: Number(row.id),
+    teamId: Number(row.team_id),
+    teamName: row.team_name !== undefined ? String(row.team_name) : undefined,
+    projectName: row.project_name !== undefined ? String(row.project_name) : undefined,
+    githubRepo: row.github_repo !== undefined ? String(row.github_repo) : undefined,
+    githubUsername: String(row.github_username),
+    activityType: String(row.activity_type) as ActivityType,
+    refName: String(row.ref_name),
+    summary: String(row.summary),
+    recordedAt: String(row.recorded_at),
+  };
+}

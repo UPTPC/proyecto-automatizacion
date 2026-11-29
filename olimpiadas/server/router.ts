@@ -1,0 +1,959 @@
+import type { Client } from '@libsql/client';
+import type {
+  AuthUser,
+  LeaderboardEntry,
+  Olympiad,
+  OlympiadStatus,
+  TeamActivitySummary,
+  TeamRegistrationResponse,
+  UserActivitySummary,
+  UserRole,
+} from '../shared/types.js';
+import {
+  buildGitHubRepoName,
+  DEFAULT_OLYMPIAD_CATEGORY,
+  isValidGitHubUsername,
+  sanitizeMembers,
+  slugify,
+} from '../shared/utils.js';
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  requireRole,
+  resolveSessionUser,
+} from './auth.js';
+import { getServerConfig } from './config.js';
+import { hashPassword, verifyGitHubWebhookSignature, verifyPassword } from './crypto.js';
+import { ensureDatabaseReady, SEED_SUPER_ADMIN_USER } from './db.js';
+import { applyGitHubMainFreeze, createOlympiadRepository } from './github.js';
+import {
+  mapActivityLogRow,
+  mapOlympiadRow,
+  mapRubricRow,
+  mapTeamRow,
+  mapUserRow,
+} from './mappers.js';
+import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from './readme.js';
+import { handleGitHubWebhookEvent, insertActivityLogIdempotent, syncTeamsForOlympiad } from './sync.js';
+import {
+  HttpError,
+  optionalString,
+  parsePositiveInt,
+  requireFiniteNumber,
+  requireNonEmptyString,
+} from './validation.js';
+
+export interface InternalRequest {
+  method: string;
+  route: string;
+  query: Record<string, string | undefined>;
+  headers: Record<string, string | undefined>;
+  rawBody: string;
+  isHttps: boolean;
+}
+
+export interface InternalResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+function parseBody(rawBody: string): Record<string, unknown> {
+  if (!rawBody.trim()) return {};
+  try {
+    const parsed = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new HttpError(400, 'El cuerpo JSON debe ser un objeto.');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400, 'JSON inválido en la solicitud.');
+  }
+}
+
+function ok<T>(data: T, status = 200, headers: Record<string, string> = {}): InternalResponse {
+  return { status, headers, body: { ok: true, data } };
+}
+
+async function recalculateTeamRubricScore(client: Client, teamId: number): Promise<number> {
+  const sumRes = await client.execute({
+    sql: 'SELECT COALESCE(SUM(score), 0) AS total FROM olympiad_team_scores WHERE team_id = ?',
+    args: [teamId],
+  });
+  const total = Math.round(Number(sumRes.rows[0]?.total ?? 0) * 100) / 100;
+  await client.execute({
+    sql: 'UPDATE olympiad_teams SET rubric_score = ? WHERE id = ?',
+    args: [total, teamId],
+  });
+  return total;
+}
+
+async function getOlympiadOrThrow(client: Client, olympiadId: number): Promise<Olympiad> {
+  const res = await client.execute({
+    sql: 'SELECT * FROM olympiads WHERE id = ? LIMIT 1',
+    args: [olympiadId],
+  });
+  const row = res.rows[0];
+  if (!row) throw new HttpError(404, 'Olimpiada no encontrada.');
+  return mapOlympiadRow(row);
+}
+
+async function createOlympiadRecord(
+  client: Client,
+  userId: number,
+  input: {
+    name: unknown;
+    slug: unknown;
+    githubTopic: unknown;
+    category: unknown;
+    status: unknown;
+    readmeTemplate: unknown;
+  },
+  fallbackTemplate = DEFAULT_README_TEMPLATE
+): Promise<Olympiad> {
+  const name = requireNonEmptyString(input.name, 'nombre de olimpiada', 120);
+  const rawSlug = typeof input.slug === 'string' && input.slug.trim() ? input.slug : name;
+  const slug = slugify(rawSlug, 40);
+  if (!slug) throw new HttpError(400, 'El slug de la olimpiada no es válido.');
+
+  const githubTopic = slugify(
+    typeof input.githubTopic === 'string' && input.githubTopic.trim() ? input.githubTopic : slug,
+    35
+  );
+  if (!githubTopic) throw new HttpError(400, 'El topic de GitHub no es válido.');
+
+  const category =
+    typeof input.category === 'string' && input.category.trim()
+      ? input.category.trim().slice(0, 80)
+      : DEFAULT_OLYMPIAD_CATEGORY;
+
+  const status = (typeof input.status === 'string' ? input.status : 'DRAFT') as OlympiadStatus;
+  if (!['DRAFT', 'ACTIVE', 'CLOSED'].includes(status)) {
+    throw new HttpError(400, 'Estado inválido. Usa DRAFT, ACTIVE o CLOSED.');
+  }
+
+  const readmeTemplate =
+    typeof input.readmeTemplate === 'string' && input.readmeTemplate.trim()
+      ? input.readmeTemplate
+      : fallbackTemplate;
+
+  const dup = await client.execute({
+    sql: 'SELECT id FROM olympiads WHERE slug = ? LIMIT 1',
+    args: [slug],
+  });
+  if (dup.rows.length > 0) {
+    throw new HttpError(409, `Ya existe una olimpiada con el slug "${slug}".`);
+  }
+
+  const ins = await client.execute({
+    sql: `INSERT INTO olympiads (name, slug, github_topic, category, readme_template, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    args: [name, slug, githubTopic, category, readmeTemplate, status, userId],
+  });
+
+  return getOlympiadOrThrow(client, Number(ins.lastInsertRowid));
+}
+
+async function fetchLeaderboard(client: Client, olympiadId: number): Promise<LeaderboardEntry[]> {
+  const [teamsRes, countsRes] = await Promise.all([
+    client.execute({
+      sql: `SELECT * FROM olympiad_teams
+            WHERE olympiad_id = ?
+            ORDER BY (rubric_score + manual_bonus_score) DESC, rubric_score DESC, created_at ASC`,
+      args: [olympiadId],
+    }),
+    client.execute({
+      sql: `SELECT l.team_id,
+                   SUM(CASE WHEN l.activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
+                   SUM(CASE WHEN l.activity_type = 'BRANCH' THEN 1 ELSE 0 END) AS branches,
+                   SUM(CASE WHEN l.activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges
+            FROM olympiad_activity_logs l
+            INNER JOIN olympiad_teams t ON t.id = l.team_id
+            WHERE t.olympiad_id = ?
+            GROUP BY l.team_id`,
+      args: [olympiadId],
+    }),
+  ]);
+
+  const countsMap = new Map<number, TeamActivitySummary>();
+  for (const row of countsRes.rows) {
+    countsMap.set(Number(row.team_id), {
+      commits: Number(row.commits ?? 0),
+      branches: Number(row.branches ?? 0),
+      merges: Number(row.merges ?? 0),
+    });
+  }
+
+  return teamsRes.rows.map((row, idx) => {
+    const team = mapTeamRow(row);
+    const activity = countsMap.get(team.id) ?? { commits: 0, branches: 0, merges: 0 };
+    return { ...team, rank: idx + 1, activity };
+  });
+}
+
+function matchPath(route: string, pattern: RegExp): string[] | null {
+  const m = route.match(pattern);
+  return m ? m.slice(1) : null;
+}
+
+export async function routeRequest(req: InternalRequest): Promise<InternalResponse> {
+  const method = req.method.toUpperCase();
+  const cleanRoute = (req.route.split('?')[0] ?? '').replace(/^\/+|\/+$/g, '');
+  const route = `/${cleanRoute}`;
+
+  try {
+    if (route === '/__forbidden') {
+      throw new HttpError(404, 'Recurso no disponible.');
+    }
+
+    if (method === 'GET' && route === '/health') {
+      await ensureDatabaseReady();
+      return ok({ status: 'ok', dbReady: true });
+    }
+
+    const client = await ensureDatabaseReady();
+    const cookieHeader = req.headers.cookie;
+
+    // ------------------------------------------------------------------
+    // AUTHENTICATION
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/auth/me') {
+      const user = await resolveSessionUser(client, cookieHeader);
+      return ok({ user });
+    }
+
+    if (method === 'POST' && route === '/auth/login') {
+      const body = parseBody(req.rawBody);
+      const username = requireNonEmptyString(body.username, 'usuario', 64);
+      const password = requireNonEmptyString(body.password, 'contraseña', 128);
+
+      const res = await client.execute({
+        sql: 'SELECT * FROM olympiad_users WHERE UPPER(username) = UPPER(?) LIMIT 1',
+        args: [username],
+      });
+      const row = res.rows[0];
+      if (!row || Number(row.is_active) !== 1) {
+        throw new HttpError(401, 'Credenciales inválidas o cuenta desactivada.');
+      }
+
+      const valid = await verifyPassword(password, String(row.password_hash));
+      if (!valid) {
+        throw new HttpError(401, 'Credenciales inválidas o cuenta desactivada.');
+      }
+
+      const user = mapUserRow(row);
+      const setCookie = buildSessionCookie(user, req.isHttps);
+      return ok({ user }, 200, { 'Set-Cookie': setCookie });
+    }
+
+    if (method === 'POST' && route === '/auth/logout') {
+      return ok(
+        { loggedOut: true },
+        200,
+        { 'Set-Cookie': buildClearSessionCookie(req.isHttps) }
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // USERS (SUPER_ADMIN ONLY)
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/users') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const res = await client.execute(
+        'SELECT id, username, role, display_name, is_active, created_at FROM olympiad_users ORDER BY id ASC'
+      );
+      return ok({ users: res.rows.map(mapUserRow) });
+    }
+
+    if (method === 'POST' && route === '/users') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const body = parseBody(req.rawBody);
+      const username = requireNonEmptyString(body.username, 'usuario', 50).toUpperCase();
+      const displayName = requireNonEmptyString(body.displayName, 'nombre visible', 80);
+      const password = requireNonEmptyString(body.password, 'contraseña', 128);
+      const role = requireNonEmptyString(body.role, 'rol', 20) as UserRole;
+
+      if (password.length < 6) {
+        throw new HttpError(400, 'La contraseña debe tener al menos 6 caracteres.');
+      }
+      if (role !== 'ADMIN' && role !== 'EVALUADOR') {
+        throw new HttpError(400, 'Solo se pueden crear cuentas con rol ADMIN o EVALUADOR.');
+      }
+      if (!/^[A-Z0-9_.-]{3,50}$/.test(username)) {
+        throw new HttpError(400, 'El usuario solo puede contener letras, números, "_", "." o "-".');
+      }
+
+      const dup = await client.execute({
+        sql: 'SELECT id FROM olympiad_users WHERE UPPER(username) = UPPER(?) LIMIT 1',
+        args: [username],
+      });
+      if (dup.rows.length > 0) {
+        throw new HttpError(409, `El usuario "${username}" ya existe.`);
+      }
+
+      const passwordHash = await hashPassword(password);
+      const inserted = await client.execute({
+        sql: `INSERT INTO olympiad_users (username, password_hash, role, display_name, is_active)
+              VALUES (?, ?, ?, ?, 1)`,
+        args: [username, passwordHash, role, displayName],
+      });
+      const createdRow = await client.execute({
+        sql: 'SELECT id, username, role, display_name, is_active, created_at FROM olympiad_users WHERE id = ?',
+        args: [Number(inserted.lastInsertRowid)],
+      });
+      return ok({ user: mapUserRow(createdRow.rows[0]!) }, 201);
+    }
+
+    const userMatch = matchPath(route, /^\/users\/(\d+)$/);
+    if (method === 'PATCH' && userMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const targetId = parsePositiveInt(userMatch[0], 'id');
+
+      const existingRes = await client.execute({
+        sql: 'SELECT id, username, role, display_name, is_active, created_at FROM olympiad_users WHERE id = ? LIMIT 1',
+        args: [targetId],
+      });
+      const existingRow = existingRes.rows[0];
+      if (!existingRow) throw new HttpError(404, 'Usuario no encontrado.');
+
+      const targetUser = mapUserRow(existingRow);
+      if (targetUser.username.toUpperCase() === SEED_SUPER_ADMIN_USER || targetUser.role === 'SUPER_ADMIN') {
+        throw new HttpError(403, 'La cuenta raíz CIENCIA_TECNOLOGIA (SUPER_ADMIN) no puede ser alterada desde este módulo.');
+      }
+
+      const body = parseBody(req.rawBody);
+      const displayName =
+        body.displayName !== undefined
+          ? requireNonEmptyString(body.displayName, 'nombre visible', 80)
+          : targetUser.displayName;
+      const role =
+        body.role !== undefined ? (requireNonEmptyString(body.role, 'rol', 20) as UserRole) : targetUser.role;
+      if (role !== 'ADMIN' && role !== 'EVALUADOR') {
+        throw new HttpError(400, 'El rol asignable debe ser ADMIN o EVALUADOR.');
+      }
+      const isActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : targetUser.isActive ? 1 : 0;
+
+      await client.execute({
+        sql: 'UPDATE olympiad_users SET display_name = ?, role = ?, is_active = ? WHERE id = ?',
+        args: [displayName, role, isActive, targetId],
+      });
+
+      if (typeof body.password === 'string' && body.password.trim().length > 0) {
+        if (body.password.trim().length < 6) {
+          throw new HttpError(400, 'La nueva contraseña debe tener al menos 6 caracteres.');
+        }
+        const newHash = await hashPassword(body.password.trim());
+        await client.execute({
+          sql: 'UPDATE olympiad_users SET password_hash = ? WHERE id = ?',
+          args: [newHash, targetId],
+        });
+      }
+
+      const updated = await client.execute({
+        sql: 'SELECT id, username, role, display_name, is_active, created_at FROM olympiad_users WHERE id = ?',
+        args: [targetId],
+      });
+      return ok({ user: mapUserRow(updated.rows[0]!) });
+    }
+
+    // ------------------------------------------------------------------
+    // OLYMPIADS
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/olympiads/default-template') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      return ok({ template: DEFAULT_README_TEMPLATE });
+    }
+
+    if (method === 'GET' && route === '/olympiads') {
+      const user = await resolveSessionUser(client, cookieHeader);
+      const includeAll = Boolean(user) && req.query.scope === 'all';
+      const sql = includeAll
+        ? 'SELECT * FROM olympiads ORDER BY CASE status WHEN \'ACTIVE\' THEN 0 WHEN \'DRAFT\' THEN 1 ELSE 2 END, id DESC'
+        : "SELECT * FROM olympiads WHERE status IN ('ACTIVE', 'CLOSED') ORDER BY CASE status WHEN 'ACTIVE' THEN 0 ELSE 1 END, id DESC";
+      const res = await client.execute(sql);
+      return ok({ olympiads: res.rows.map(mapOlympiadRow) });
+    }
+
+    if (method === 'POST' && route === '/olympiads') {
+      const user = await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const body = parseBody(req.rawBody);
+      const created = await createOlympiadRecord(client, user.id, {
+        name: body.name,
+        slug: body.slug,
+        githubTopic: body.githubTopic,
+        category: body.category,
+        status: body.status,
+        readmeTemplate: body.readmeTemplate,
+      });
+      return ok({ olympiad: created }, 201);
+    }
+
+    const duplicateOlympiadMatch = matchPath(route, /^\/olympiads\/(\d+)\/duplicate$/);
+    if (method === 'POST' && duplicateOlympiadMatch) {
+      const user = await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const sourceId = parsePositiveInt(duplicateOlympiadMatch[0], 'olympiadId');
+      const source = await getOlympiadOrThrow(client, sourceId);
+      const body = parseBody(req.rawBody);
+
+      const created = await createOlympiadRecord(
+        client,
+        user.id,
+        {
+          name: body.name,
+          slug: body.slug,
+          githubTopic: body.githubTopic,
+          category: body.category ?? source.category,
+          status: body.status ?? 'DRAFT',
+          readmeTemplate: body.readmeTemplate ?? source.readmeTemplate,
+        },
+        source.readmeTemplate
+      );
+
+      let copiedRubricsCount = 0;
+      const copyRubrics = body.copyRubrics !== false;
+      if (copyRubrics) {
+        const rubricsRes = await client.execute({
+          sql: 'SELECT title, description, max_points, sort_order FROM olympiad_rubrics WHERE olympiad_id = ? ORDER BY sort_order ASC, id ASC',
+          args: [sourceId],
+        });
+        for (const r of rubricsRes.rows) {
+          await client.execute({
+            sql: `INSERT INTO olympiad_rubrics (olympiad_id, title, description, max_points, sort_order)
+                  VALUES (?, ?, ?, ?, ?)`,
+            args: [
+              created.id,
+              String(r.title),
+              String(r.description ?? ''),
+              Number(r.max_points ?? 0),
+              Number(r.sort_order ?? 0),
+            ],
+          });
+          copiedRubricsCount++;
+        }
+      }
+
+      return ok({ olympiad: created, copiedRubricsCount }, 201);
+    }
+
+    const olympiadMatch = matchPath(route, /^\/olympiads\/(\d+)$/);
+    if (method === 'PATCH' && olympiadMatch) {
+      const user = await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const olympiadId = parsePositiveInt(olympiadMatch[0], 'olympiadId');
+      const current = await getOlympiadOrThrow(client, olympiadId);
+      const body = parseBody(req.rawBody);
+
+      const readmeTemplate =
+        body.readmeTemplate !== undefined
+          ? requireNonEmptyString(body.readmeTemplate, 'plantilla README.md', 40000)
+          : current.readmeTemplate;
+
+      if (user.role === 'ADMIN') {
+        // ADMIN can manage README template, while SUPER_ADMIN manages metadata/status
+        await client.execute({
+          sql: 'UPDATE olympiads SET readme_template = ? WHERE id = ?',
+          args: [readmeTemplate, olympiadId],
+        });
+      } else {
+        const name = body.name !== undefined ? requireNonEmptyString(body.name, 'nombre', 120) : current.name;
+        const slug =
+          body.slug !== undefined ? slugify(requireNonEmptyString(body.slug, 'slug', 40), 40) : current.slug;
+        if (!slug) throw new HttpError(400, 'El slug no es válido.');
+        const githubTopic =
+          body.githubTopic !== undefined
+            ? slugify(requireNonEmptyString(body.githubTopic, 'topic', 35), 35)
+            : current.githubTopic;
+        if (!githubTopic) throw new HttpError(400, 'El topic de GitHub no es válido.');
+        const category =
+          body.category !== undefined
+            ? requireNonEmptyString(body.category, 'categoría', 80)
+            : current.category;
+        const status =
+          body.status !== undefined
+            ? (requireNonEmptyString(body.status, 'estado', 12) as OlympiadStatus)
+            : current.status;
+        if (!['DRAFT', 'ACTIVE', 'CLOSED'].includes(status)) {
+          throw new HttpError(400, 'Estado inválido.');
+        }
+
+        await client.execute({
+          sql: `UPDATE olympiads
+                SET name = ?, slug = ?, github_topic = ?, category = ?, readme_template = ?, status = ?
+                WHERE id = ?`,
+          args: [name, slug, githubTopic, category, readmeTemplate, status, olympiadId],
+        });
+      }
+
+      const updated = await getOlympiadOrThrow(client, olympiadId);
+      return ok({ olympiad: updated });
+    }
+
+    // ------------------------------------------------------------------
+    // RUBRICS
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/rubrics') {
+      const olympiadId = parsePositiveInt(req.query.olympiadId, 'olympiadId');
+      const res = await client.execute({
+        sql: 'SELECT * FROM olympiad_rubrics WHERE olympiad_id = ? ORDER BY sort_order ASC, id ASC',
+        args: [olympiadId],
+      });
+      return ok({ rubrics: res.rows.map(mapRubricRow) });
+    }
+
+    if (method === 'POST' && route === '/rubrics') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const body = parseBody(req.rawBody);
+      const olympiadId = parsePositiveInt(body.olympiadId, 'olympiadId');
+      await getOlympiadOrThrow(client, olympiadId);
+      const title = requireNonEmptyString(body.title, 'título del criterio', 120);
+      const description = optionalString(body.description, 500);
+      const maxPoints = requireFiniteNumber(body.maxPoints, 'puntaje máximo', 0, 1000);
+      const sortOrder = body.sortOrder !== undefined ? requireFiniteNumber(body.sortOrder, 'orden', 0, 1000) : 0;
+
+      const ins = await client.execute({
+        sql: `INSERT INTO olympiad_rubrics (olympiad_id, title, description, max_points, sort_order)
+              VALUES (?, ?, ?, ?, ?)`,
+        args: [olympiadId, title, description, maxPoints, Math.trunc(sortOrder)],
+      });
+      const row = await client.execute({
+        sql: 'SELECT * FROM olympiad_rubrics WHERE id = ?',
+        args: [Number(ins.lastInsertRowid)],
+      });
+      return ok({ rubric: mapRubricRow(row.rows[0]!) }, 201);
+    }
+
+    const rubricMatch = matchPath(route, /^\/rubrics\/(\d+)$/);
+    if (method === 'PATCH' && rubricMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const rubricId = parsePositiveInt(rubricMatch[0], 'rubricId');
+      const curRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_rubrics WHERE id = ? LIMIT 1',
+        args: [rubricId],
+      });
+      const curRow = curRes.rows[0];
+      if (!curRow) throw new HttpError(404, 'Criterio de rúbrica no encontrado.');
+      const cur = mapRubricRow(curRow);
+
+      const body = parseBody(req.rawBody);
+      const title = body.title !== undefined ? requireNonEmptyString(body.title, 'título', 120) : cur.title;
+      const description = body.description !== undefined ? optionalString(body.description, 500) : cur.description;
+      const maxPoints =
+        body.maxPoints !== undefined ? requireFiniteNumber(body.maxPoints, 'puntaje máximo', 0, 1000) : cur.maxPoints;
+      const sortOrder =
+        body.sortOrder !== undefined ? Math.trunc(requireFiniteNumber(body.sortOrder, 'orden', 0, 1000)) : cur.sortOrder;
+
+      await client.execute({
+        sql: 'UPDATE olympiad_rubrics SET title = ?, description = ?, max_points = ?, sort_order = ? WHERE id = ?',
+        args: [title, description, maxPoints, sortOrder, rubricId],
+      });
+      const updated = await client.execute({
+        sql: 'SELECT * FROM olympiad_rubrics WHERE id = ?',
+        args: [rubricId],
+      });
+      return ok({ rubric: mapRubricRow(updated.rows[0]!) });
+    }
+
+    if (method === 'DELETE' && rubricMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const rubricId = parsePositiveInt(rubricMatch[0], 'rubricId');
+      const affectedRes = await client.execute({
+        sql: 'SELECT DISTINCT team_id FROM olympiad_team_scores WHERE rubric_id = ?',
+        args: [rubricId],
+      });
+      const del = await client.execute({
+        sql: 'DELETE FROM olympiad_rubrics WHERE id = ?',
+        args: [rubricId],
+      });
+      if (Number(del.rowsAffected ?? 0) === 0) {
+        throw new HttpError(404, 'Criterio de rúbrica no encontrado.');
+      }
+      for (const row of affectedRes.rows) {
+        await recalculateTeamRubricScore(client, Number(row.team_id));
+      }
+      return ok({ deleted: true });
+    }
+
+    // ------------------------------------------------------------------
+    // TEAMS, REGISTRATION & LEADERBOARD (ONLY PARTICIPATING TEAMS)
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/teams') {
+      const olympiadId = parsePositiveInt(req.query.olympiadId, 'olympiadId');
+      const teams = await fetchLeaderboard(client, olympiadId);
+      return ok({ teams });
+    }
+
+    if (method === 'POST' && route === '/teams/register') {
+      const body = parseBody(req.rawBody);
+      const olympiadId = parsePositiveInt(body.olympiadId, 'olimpiada');
+      const olympiad = await getOlympiadOrThrow(client, olympiadId);
+      if (olympiad.status !== 'ACTIVE') {
+        throw new HttpError(400, 'La olimpiada seleccionada no está abierta para inscripciones.');
+      }
+
+      const projectName = requireNonEmptyString(body.projectName, 'nombre del proyecto', 100);
+      const teamName = requireNonEmptyString(body.teamName, 'nombre del equipo', 80);
+      const description = optionalString(body.description, 1200);
+      const members = sanitizeMembers(body.members);
+
+      if (members.length === 0) {
+        throw new HttpError(400, 'Debes registrar al menos 1 integrante con nombre y usuario de GitHub.');
+      }
+      for (const member of members) {
+        if (!isValidGitHubUsername(member.github)) {
+          throw new HttpError(400, `El usuario de GitHub "${member.github}" no tiene un formato válido.`);
+        }
+      }
+
+      const teamSlug = slugify(teamName, 44);
+      if (!teamSlug) {
+        throw new HttpError(400, 'El nombre del equipo debe contener letras o números válidos.');
+      }
+
+      const githubRepo = buildGitHubRepoName(olympiad.slug, teamSlug);
+
+      const dupTeam = await client.execute({
+        sql: 'SELECT id FROM olympiad_teams WHERE (olympiad_id = ? AND team_slug = ?) OR LOWER(github_repo) = LOWER(?) LIMIT 1',
+        args: [olympiadId, teamSlug, githubRepo],
+      });
+      if (dupTeam.rows.length > 0) {
+        throw new HttpError(
+          409,
+          `Ya existe un equipo registrado con nombre similar o repositorio "${githubRepo}" en esta olimpiada.`
+        );
+      }
+
+      const cfg = getServerConfig();
+      if (!cfg.githubToken) {
+        throw new HttpError(
+          503,
+          'Falta configurar GITHUB_TOKEN (o REPO_CREATOR_TOKEN) en el servidor para crear repositorios en UPTPC.'
+        );
+      }
+
+      const expectedRepoUrl = `https://github.com/UPTPC/${githubRepo}`;
+      const readmeContent = renderReadmeTemplate(olympiad.readmeTemplate, {
+        projectName,
+        teamName,
+        description,
+        members,
+        repoUrl: expectedRepoUrl,
+        repoSlug: githubRepo,
+        olympiadName: olympiad.name,
+      });
+
+      const ghResult = await createOlympiadRepository({
+        repoName: githubRepo,
+        description: `${projectName} — Equipo ${teamName} (${olympiad.name})`,
+        topics: [olympiad.githubTopic, 'uptpc', 'olimpiadas-programacion'],
+        readmeContent,
+        members,
+        token: cfg.githubToken,
+      });
+
+      const ins = await client.execute({
+        sql: `INSERT INTO olympiad_teams
+                (olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description, last_synced_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+        args: [
+          olympiadId,
+          projectName,
+          teamName,
+          teamSlug,
+          ghResult.repoName,
+          ghResult.htmlUrl,
+          JSON.stringify(members),
+          description,
+        ],
+      });
+
+      const teamId = Number(ins.lastInsertRowid);
+      const leadUser = members[0]?.github || teamSlug;
+      await insertActivityLogIdempotent(client, {
+        teamId,
+        githubUsername: leadUser,
+        activityType: 'BRANCH',
+        refName: 'main',
+        summary: 'Rama inicial main creada al registrar equipo',
+        externalId: 'branch:main',
+      });
+      if (ghResult.readmeCommitted) {
+        await insertActivityLogIdempotent(client, {
+          teamId,
+          githubUsername: leadUser,
+          activityType: 'COMMIT',
+          refName: 'main',
+          summary: 'docs: inicializar README oficial de Olimpiadas UPTPC',
+          externalId: `init-readme:${ghResult.repoName}`,
+        });
+      }
+
+      const createdRow = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      const responseData: TeamRegistrationResponse = {
+        team: mapTeamRow(createdRow.rows[0]!),
+        invitationsUrl: ghResult.invitationsUrl,
+        collaborators: ghResult.collaborators,
+        readmeGenerated: ghResult.readmeCommitted,
+      };
+      return ok(responseData, 201);
+    }
+
+    // ------------------------------------------------------------------
+    // EVALUATION & TEAM ADMINISTRATION
+    // ------------------------------------------------------------------
+    const teamScoresMatch = matchPath(route, /^\/teams\/(\d+)\/scores$/);
+    if (method === 'GET' && teamScoresMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN', 'EVALUADOR']);
+      const teamId = parsePositiveInt(teamScoresMatch[0], 'teamId');
+      const teamRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      if (!teamRes.rows[0]) throw new HttpError(404, 'Equipo no encontrado.');
+      const team = mapTeamRow(teamRes.rows[0]);
+
+      const [rubricsRes, scoresRes] = await Promise.all([
+        client.execute({
+          sql: 'SELECT * FROM olympiad_rubrics WHERE olympiad_id = ? ORDER BY sort_order ASC, id ASC',
+          args: [team.olympiadId],
+        }),
+        client.execute({
+          sql: 'SELECT rubric_id, score, updated_by, updated_at FROM olympiad_team_scores WHERE team_id = ?',
+          args: [teamId],
+        }),
+      ]);
+
+      return ok({
+        team,
+        rubrics: rubricsRes.rows.map(mapRubricRow),
+        scores: scoresRes.rows.map((r) => ({
+          rubricId: Number(r.rubric_id),
+          score: Number(r.score),
+          updatedBy: r.updated_by ? Number(r.updated_by) : null,
+          updatedAt: String(r.updated_at),
+        })),
+      });
+    }
+
+    const rubricScoresMatch = matchPath(route, /^\/teams\/(\d+)\/rubric-scores$/);
+    if (method === 'PUT' && rubricScoresMatch) {
+      const user = await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const teamId = parsePositiveInt(rubricScoresMatch[0], 'teamId');
+      const teamRes = await client.execute({
+        sql: 'SELECT id, olympiad_id FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      const teamRow = teamRes.rows[0];
+      if (!teamRow) throw new HttpError(404, 'Equipo no encontrado.');
+
+      const body = parseBody(req.rawBody);
+      if (!Array.isArray(body.scores)) {
+        throw new HttpError(400, 'Se esperaba un arreglo "scores" con { rubricId, score }.');
+      }
+
+      const rubricsRes = await client.execute({
+        sql: 'SELECT id, max_points FROM olympiad_rubrics WHERE olympiad_id = ?',
+        args: [Number(teamRow.olympiad_id)],
+      });
+      const maxMap = new Map<number, number>();
+      for (const r of rubricsRes.rows) {
+        maxMap.set(Number(r.id), Number(r.max_points));
+      }
+
+      for (const item of body.scores) {
+        if (!item || typeof item !== 'object') continue;
+        const entry = item as Record<string, unknown>;
+        const rubricId = parsePositiveInt(entry.rubricId, 'rubricId');
+        const maxPoints = maxMap.get(rubricId);
+        if (maxPoints === undefined) {
+          throw new HttpError(400, `El criterio ${rubricId} no pertenece a esta olimpiada.`);
+        }
+        const score = requireFiniteNumber(entry.score, 'puntaje', 0, maxPoints);
+
+        await client.execute({
+          sql: `INSERT INTO olympiad_team_scores (team_id, rubric_id, score, updated_by, updated_at)
+                VALUES (?, ?, ?, ?, datetime('now'))
+                ON CONFLICT(team_id, rubric_id) DO UPDATE SET
+                  score = excluded.score,
+                  updated_by = excluded.updated_by,
+                  updated_at = datetime('now')`,
+          args: [teamId, rubricId, score, user.id],
+        });
+      }
+
+      const rubricScore = await recalculateTeamRubricScore(client, teamId);
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      return ok({ team: mapTeamRow(updatedRes.rows[0]!), rubricScore });
+    }
+
+    const bonusMatch = matchPath(route, /^\/teams\/(\d+)\/bonus$/);
+    if (method === 'PATCH' && bonusMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN', 'EVALUADOR']);
+      const teamId = parsePositiveInt(bonusMatch[0], 'teamId');
+      const teamRes = await client.execute({
+        sql: 'SELECT id FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      if (!teamRes.rows[0]) throw new HttpError(404, 'Equipo no encontrado.');
+
+      const body = parseBody(req.rawBody);
+      const manualBonusScore = requireFiniteNumber(body.manualBonusScore, 'puntaje manual adicional', -500, 1000);
+      const evaluatorNotes = optionalString(body.evaluatorNotes, 2000);
+
+      await client.execute({
+        sql: 'UPDATE olympiad_teams SET manual_bonus_score = ?, evaluator_notes = ? WHERE id = ?',
+        args: [manualBonusScore, evaluatorNotes, teamId],
+      });
+
+      const updated = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      return ok({ team: mapTeamRow(updated.rows[0]!) });
+    }
+
+    const freezeMatch = matchPath(route, /^\/teams\/(\d+)\/freeze$/);
+    if (method === 'PATCH' && freezeMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const teamId = parsePositiveInt(freezeMatch[0], 'teamId');
+      const teamRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      const teamRow = teamRes.rows[0];
+      if (!teamRow) throw new HttpError(404, 'Equipo no encontrado.');
+
+      const body = parseBody(req.rawBody);
+      const freeze = Boolean(body.freeze);
+
+      await client.execute({
+        sql: 'UPDATE olympiad_teams SET main_frozen = ? WHERE id = ?',
+        args: [freeze ? 1 : 0, teamId],
+      });
+
+      const cfg = getServerConfig();
+      const ghFreeze = await applyGitHubMainFreeze(String(teamRow.github_repo), freeze, cfg.githubToken);
+
+      const updated = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      return ok({
+        team: mapTeamRow(updated.rows[0]!),
+        githubBranchProtection: ghFreeze,
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // PROGRESS TRACKING & GITHUB SYNC
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/progress') {
+      const olympiadId = parsePositiveInt(req.query.olympiadId, 'olympiadId');
+      const teamId = req.query.teamId ? parsePositiveInt(req.query.teamId, 'teamId') : undefined;
+      const usernameFilter = req.query.githubUsername?.trim();
+
+      const summaryWhere: string[] = ['t.olympiad_id = ?'];
+      const summaryArgs: Array<string | number> = [olympiadId];
+      if (teamId) {
+        summaryWhere.push('t.id = ?');
+        summaryArgs.push(teamId);
+      }
+      if (usernameFilter) {
+        summaryWhere.push('LOWER(l.github_username) LIKE LOWER(?)');
+        summaryArgs.push(`%${usernameFilter}%`);
+      }
+
+      const summarySql = `
+        SELECT l.github_username,
+               t.id AS team_id,
+               t.team_name,
+               t.project_name,
+               t.github_repo,
+               SUM(CASE WHEN l.activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
+               SUM(CASE WHEN l.activity_type = 'BRANCH' THEN 1 ELSE 0 END) AS branches,
+               SUM(CASE WHEN l.activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges,
+               MAX(l.recorded_at) AS last_activity_at
+        FROM olympiad_activity_logs l
+        INNER JOIN olympiad_teams t ON t.id = l.team_id
+        WHERE ${summaryWhere.join(' AND ')}
+        GROUP BY l.github_username, t.id
+        ORDER BY commits DESC, merges DESC, branches DESC`;
+
+      const logsSql = `
+        SELECT l.*, t.team_name, t.project_name, t.github_repo
+        FROM olympiad_activity_logs l
+        INNER JOIN olympiad_teams t ON t.id = l.team_id
+        WHERE ${summaryWhere.join(' AND ')}
+        ORDER BY l.recorded_at DESC, l.id DESC
+        LIMIT 120`;
+
+      const [summaryRes, logsRes] = await Promise.all([
+        client.execute({ sql: summarySql, args: summaryArgs }),
+        client.execute({ sql: logsSql, args: summaryArgs }),
+      ]);
+
+      const userSummaries: UserActivitySummary[] = summaryRes.rows.map((r) => ({
+        githubUsername: String(r.github_username),
+        teamId: Number(r.team_id),
+        teamName: String(r.team_name),
+        projectName: String(r.project_name),
+        githubRepo: String(r.github_repo),
+        commits: Number(r.commits ?? 0),
+        branches: Number(r.branches ?? 0),
+        merges: Number(r.merges ?? 0),
+        lastActivityAt: r.last_activity_at ? String(r.last_activity_at) : null,
+      }));
+
+      return ok({
+        userSummaries,
+        logs: logsRes.rows.map(mapActivityLogRow),
+      });
+    }
+
+    if (method === 'POST' && route === '/sync') {
+      const body = parseBody(req.rawBody);
+      const olympiadId = parsePositiveInt(body.olympiadId ?? req.query.olympiadId, 'olympiadId');
+      const teamId =
+        body.teamId !== undefined ? parsePositiveInt(body.teamId, 'teamId') : undefined;
+      const cfg = getServerConfig();
+      const report = await syncTeamsForOlympiad(client, olympiadId, teamId, cfg.githubToken);
+      return ok(report);
+    }
+
+    if (method === 'POST' && route === '/github-webhook') {
+      const cfg = getServerConfig();
+      if (cfg.githubWebhookSecret) {
+        const sig = req.headers['x-hub-signature-256'];
+        if (!verifyGitHubWebhookSignature(req.rawBody, sig, cfg.githubWebhookSecret)) {
+          throw new HttpError(401, 'Firma de webhook GitHub inválida.');
+        }
+      }
+      const eventName = req.headers['x-github-event'] || '';
+      const body = parseBody(req.rawBody);
+      const result = await handleGitHubWebhookEvent(client, eventName, body);
+      return ok(result);
+    }
+
+    throw new HttpError(404, `Ruta no encontrada: ${method} ${route}`);
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return {
+        status: err.status,
+        headers: {},
+        body: { ok: false, error: err.message, ...(err.code ? { code: err.code } : {}) },
+      };
+    }
+    const message = err instanceof Error ? err.message : 'Error interno del servidor';
+    console.error('[olimpiadas-api]', err);
+    return {
+      status: 500,
+      headers: {},
+      body: { ok: false, error: message },
+    };
+  }
+}

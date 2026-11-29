@@ -1,0 +1,134 @@
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'EVALUADOR';
+
+export type OlympiadStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
+
+export type ActivityType = 'COMMIT' | 'BRANCH' | 'MERGE';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: UserRole;
+  displayName: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface TeamMember {
+  name: string;
+  github: string;
+}
+
+export interface Olympiad {
+  id: number;
+  name: string;
+  slug: string;
+  githubTopic: string;
+  category: string;
+  readmeTemplate: string;
+  status: OlympiadStatus;
+  createdBy: number | null;
+  createdAt: string;
+}
+
+export interface OlympiadRubric {
+  id: number;
+  olympiadId: number;
+  title: string;
+  description: string;
+  maxPoints: number;
+  sortOrder: number;
+}
+
+export interface TeamRubricScore {
+  rubricId: number;
+  score: number;
+  updatedBy: number | null;
+  updatedAt: string;
+}
+
+export interface OlympiadTeam {
+  id: number;
+  olympiadId: number;
+  projectName: string;
+  teamName: string;
+  teamSlug: string;
+  githubRepo: string;
+  githubUrl: string;
+  members: TeamMember[];
+  description: string;
+  rubricScore: number;
+  manualBonusScore: number;
+  totalScore: number;
+  evaluatorNotes: string;
+  mainFrozen: boolean;
+  lastSyncedAt: string | null;
+  createdAt: string;
+}
+
+export interface TeamActivitySummary {
+  commits: number;
+  branches: number;
+  merges: number;
+}
+
+export interface LeaderboardEntry extends OlympiadTeam {
+  rank: number;
+  activity: TeamActivitySummary;
+}
+
+export interface ActivityLog {
+  id: number;
+  teamId: number;
+  teamName?: string;
+  projectName?: string;
+  githubRepo?: string;
+  githubUsername: string;
+  activityType: ActivityType;
+  refName: string;
+  summary: string;
+  recordedAt: string;
+}
+
+export interface UserActivitySummary {
+  githubUsername: string;
+  teamId: number;
+  teamName: string;
+  projectName: string;
+  githubRepo: string;
+  commits: number;
+  branches: number;
+  merges: number;
+  lastActivityAt: string | null;
+}
+
+export interface CollaboratorInviteResult {
+  username: string;
+  status: 'invited' | 'already_collaborator' | 'not_found' | 'error';
+  detail?: string;
+}
+
+export interface TeamRegistrationResponse {
+  team: OlympiadTeam;
+  invitationsUrl: string;
+  collaborators: CollaboratorInviteResult[];
+  readmeGenerated: boolean;
+}
+
+export interface SyncReport {
+  syncedTeams: number;
+  newLogs: number;
+  errors: Array<{ teamId: number; githubRepo: string; message: string }>;
+}
+
+export interface ApiErrorPayload {
+  ok: false;
+  error: string;
+  code?: string;
+}
+
+export interface ApiSuccessPayload<T> {
+  ok: true;
+  data: T;
+}
+
+export type ApiPayload<T> = ApiSuccessPayload<T> | ApiErrorPayload;
