@@ -25,6 +25,7 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /olympiads/default-template`: Devuelve borrador oficial (`SUPER_ADMIN`/`ADMIN`).
 - `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`).
 - `POST /uploads/olympiad-image`: Sube imagen de evento (PNG/JPG/WEBP/GIF <= 3 MB) a Cloudflare R2 vía SigV4 y devuelve `imageUrl` público (`SUPER_ADMIN`).
+- `GET /resources/git-cheatsheet` (`?download=1` opcional): Sirve la Hoja de Referencia GitHub Git (PDF en Cloudflare R2 `docs/hoja-referencia-github-git.pdf`) en modo `inline` (para visor modal) o `attachment` (descarga directa).
 - `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Gestión de rúbricas (`SUPER_ADMIN`/`ADMIN`).
 - `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M`.
 - `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).

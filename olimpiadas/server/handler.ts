@@ -88,6 +88,10 @@ export async function handleOlimpiadasHttp(
     res.end();
     return;
   }
+  if (result.rawBuffer) {
+    res.end(result.rawBuffer);
+    return;
+  }
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(result.body));

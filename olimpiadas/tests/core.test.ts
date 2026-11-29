@@ -837,4 +837,46 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       /^AWS4-HMAC-SHA256 Credential=test-r2-access-key\/20261129\/auto\/s3\/aws4_request, SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/
     );
   });
+
+  it('serves Git cheatsheet PDF inline and as attachment from /resources/git-cheatsheet', async () => {
+    const originalFetch = globalThis.fetch;
+    const samplePdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
+    let requestedUrl = '';
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      requestedUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      return new Response(samplePdf, {
+        status: 200,
+        headers: { 'Content-Type': 'application/pdf' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const inlineRes = await routeRequest({
+        method: 'GET',
+        route: '/resources/git-cheatsheet',
+        query: {},
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(inlineRes.status, 200);
+      assert.equal(inlineRes.headers['Content-Type'], 'application/pdf');
+      assert.match(inlineRes.headers['Content-Disposition'] ?? '', /^inline;/);
+      assert.equal(inlineRes.rawBuffer?.toString('utf8'), samplePdf.toString('utf8'));
+      assert.match(requestedUrl, /\/docs\/hoja-referencia-github-git\.pdf$/);
+
+      const dlRes = await routeRequest({
+        method: 'GET',
+        route: '/resources/git-cheatsheet',
+        query: { download: '1' },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(dlRes.status, 200);
+      assert.match(dlRes.headers['Content-Disposition'] ?? '', /^attachment; filename="Hoja-de-Referencia-GitHub-Git\.pdf"/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

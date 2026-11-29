@@ -155,6 +155,10 @@ export function showFeedbackModal(
     detailsEl.innerHTML = '';
   }
 
+  openBootstrapModal(modalEl);
+}
+
+function openBootstrapModal(modalEl: HTMLElement): void {
   const bs = (
     window as unknown as {
       bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };
@@ -255,12 +259,76 @@ export function showImageModal(options: ImageModalOptions): void {
   imgEl.src = options.imageUrl;
   updateDims();
 
-  const bs = (
-    window as unknown as {
-      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };
-    }
-  ).bootstrap;
-  bs?.Modal?.getOrCreateInstance(modalEl).show();
+  openBootstrapModal(modalEl);
+}
+
+export interface PdfModalOptions {
+  title: string;
+  viewUrl: string;
+  downloadUrl: string;
+  downloadFileName?: string;
+  subtitle?: string;
+}
+
+function ensurePdfModalElement(): HTMLElement {
+  let modalEl = document.getElementById('uptpc-pdf-modal');
+  if (modalEl) return modalEl;
+
+  modalEl = document.createElement('div');
+  modalEl.id = 'uptpc-pdf-modal';
+  modalEl.className = 'modal fade';
+  modalEl.tabIndex = -1;
+  modalEl.setAttribute('aria-hidden', 'true');
+  modalEl.innerHTML = `
+    <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <div>
+            <h2 id="uptpc-pdf-modal-title" class="modal-title h6 fw-bold mb-0"></h2>
+            <div id="uptpc-pdf-modal-subtitle" class="small text-white-50"></div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-0 bg-dark-subtle">
+          <iframe id="uptpc-pdf-modal-frame" title="Visor PDF en línea" style="width: 100%; height: 76vh; border: 0; display: block;"></iframe>
+        </div>
+        <div class="modal-footer bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span class="small text-muted">
+            <i class="bi bi-cloud-check me-1 text-primary"></i>Alojado en Cloudflare R2 • Si tu móvil no muestra la vista previa, usa Descargar PDF.
+          </span>
+          <div class="d-flex gap-2">
+            <a id="uptpc-pdf-modal-download" href="#" download class="btn btn-sm btn-uptpc">
+              <i class="bi bi-download me-1"></i>Descargar PDF
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modalEl);
+  return modalEl;
+}
+
+/**
+ * Displays a PDF inline inside a Bootstrap modal with a direct download action.
+ */
+export function showPdfModal(options: PdfModalOptions): void {
+  const modalEl = ensurePdfModalElement();
+  const titleEl = byId('uptpc-pdf-modal-title');
+  const subtitleEl = byId('uptpc-pdf-modal-subtitle');
+  const frameEl = byId<HTMLIFrameElement>('uptpc-pdf-modal-frame');
+  const downloadEl = byId<HTMLAnchorElement>('uptpc-pdf-modal-download');
+
+  titleEl.textContent = options.title;
+  subtitleEl.textContent = options.subtitle || '';
+  if (frameEl.getAttribute('src') !== options.viewUrl) {
+    frameEl.setAttribute('src', options.viewUrl);
+  }
+  downloadEl.href = options.downloadUrl;
+  downloadEl.download = options.downloadFileName || 'documento.pdf';
+
+  openBootstrapModal(modalEl);
 }
 
 export function olympiadStatusBadge(status: OlympiadStatus): string {

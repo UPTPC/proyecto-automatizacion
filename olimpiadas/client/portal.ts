@@ -23,6 +23,7 @@ import {
   showAlert,
   showFeedbackModal,
   showImageModal,
+  showPdfModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 
@@ -848,6 +849,18 @@ async function initPortal(): Promise<void> {
   });
 
   byId('btn-refresh-leaderboard').addEventListener('click', () => void loadTeamsAndLeaderboard());
+
+  document.querySelectorAll<HTMLButtonElement>('.js-open-git-pdf-modal').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      showPdfModal({
+        title: 'Hoja de Referencia para GitHub Git (v1.1.1)',
+        subtitle: 'Guía rápida oficial de comandos Git • 2 páginas',
+        viewUrl: '/olimpiadas/api/resources/git-cheatsheet#view=FitH',
+        downloadUrl: '/olimpiadas/api/resources/git-cheatsheet?download=1',
+        downloadFileName: 'Hoja-de-Referencia-GitHub-Git.pdf',
+      });
+    });
+  });
   byId('btn-sync-progress').addEventListener('click', async () => {
     if (!state.selectedOlympiadId) return;
     const btn = byId<HTMLButtonElement>('btn-sync-progress');

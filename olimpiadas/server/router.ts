@@ -75,7 +75,11 @@ export interface InternalResponse {
   headers: Record<string, string>;
   body: unknown;
   redirectLocation?: string;
+  rawBuffer?: Buffer;
 }
+
+const DEFAULT_R2_PUBLIC_URL = 'https://pub-e65d45697c344a7195adfe2e7e3910f2.r2.dev';
+const GIT_CHEATSHEET_OBJECT_KEY = 'docs/hoja-referencia-github-git.pdf';
 
 function parseBody(rawBody: string): Record<string, unknown> {
   if (!rawBody.trim()) return {};
@@ -358,6 +362,36 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
   try {
     if (route === '/__forbidden') {
       throw new HttpError(404, 'Recurso no disponible.');
+    }
+
+    if (method === 'GET' && route === '/resources/git-cheatsheet') {
+      const cfg = getServerConfig();
+      const baseUrl = cfg.r2?.publicUrl ?? DEFAULT_R2_PUBLIC_URL;
+      const upstreamUrl = `${baseUrl}/${GIT_CHEATSHEET_OBJECT_KEY}`;
+      const upstreamRes = await fetch(upstreamUrl);
+      if (!upstreamRes.ok) {
+        throw new HttpError(
+          502,
+          `No se pudo obtener la hoja de referencia Git desde Cloudflare R2 (HTTP ${upstreamRes.status}).`
+        );
+      }
+      const pdfBuffer = Buffer.from(await upstreamRes.arrayBuffer());
+      const isDownload = req.query.download === '1' || req.query.download === 'true';
+      const disposition = isDownload
+        ? 'attachment; filename="Hoja-de-Referencia-GitHub-Git.pdf"'
+        : 'inline; filename="Hoja-de-Referencia-GitHub-Git.pdf"';
+
+      return {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': disposition,
+          'Content-Length': String(pdfBuffer.length),
+          'Cache-Control': 'public, max-age=86400',
+        },
+        body: null,
+        rawBuffer: pdfBuffer,
+      };
     }
 
     if (method === 'GET' && route === '/health') {
