@@ -17,6 +17,7 @@ import {
   DEFAULT_OLYMPIAD_CATEGORY,
   formatDateTime,
   OLYMPIAD_CATEGORIES,
+  RUBRIC_PRESET_CRITERIA,
   suggestNextEdition,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
@@ -126,6 +127,62 @@ function initCategoryPicker(refs: CategoryPickerRefs): void {
     customInput.classList.toggle('d-none', !isCustom);
     customInput.required = isCustom;
     if (isCustom) customInput.focus();
+  });
+}
+
+const CUSTOM_RUBRIC_VALUE = '__CUSTOM__';
+
+function initRubricPresetSelect(refs: {
+  selectId: string;
+  titleId: string;
+  descId: string;
+  maxId?: string;
+  placeholderLabel: string;
+}): void {
+  const select = byId<HTMLSelectElement>(refs.selectId);
+  const grouped = new Map<string, Array<{ index: number; title: string }>>();
+  RUBRIC_PRESET_CRITERIA.forEach((item, index) => {
+    const arr = grouped.get(item.group) ?? [];
+    arr.push({ index, title: item.title });
+    grouped.set(item.group, arr);
+  });
+
+  const optgroupsHtml = Array.from(grouped.entries())
+    .map(
+      ([group, items]) =>
+        `<optgroup label="${esc(group)}">${items
+          .map((item) => `<option value="${item.index}">${esc(item.title)}</option>`)
+          .join('')}</optgroup>`
+    )
+    .join('');
+
+  select.innerHTML = [
+    `<option value="">${esc(refs.placeholderLabel)}</option>`,
+    optgroupsHtml,
+    `<option value="${CUSTOM_RUBRIC_VALUE}">Otro criterio personalizado (escribir manualmente)...</option>`,
+  ].join('');
+
+  select.addEventListener('change', () => {
+    const val = select.value;
+    const titleEl = byId<HTMLInputElement>(refs.titleId);
+    const descEl = byId<HTMLTextAreaElement>(refs.descId);
+
+    if (val === CUSTOM_RUBRIC_VALUE) {
+      titleEl.value = '';
+      descEl.value = '';
+      titleEl.focus();
+      return;
+    }
+
+    const idx = Number(val);
+    if (val !== '' && Number.isInteger(idx) && RUBRIC_PRESET_CRITERIA[idx]) {
+      const preset = RUBRIC_PRESET_CRITERIA[idx];
+      titleEl.value = preset.title;
+      descEl.value = preset.description;
+      if (refs.maxId) {
+        byId<HTMLInputElement>(refs.maxId).focus();
+      }
+    }
   });
 }
 
@@ -448,6 +505,10 @@ function renderMonitor(): void {
 
 function renderRubricsList(): void {
   const list = byId('rubrics-list');
+  const totalBadge = byId('rubrics-total-badge');
+  const totalMaxPoints = state.rubrics.reduce((acc, r) => acc + (Number(r.maxPoints) || 0), 0);
+  totalBadge.textContent = `Total: ${Math.round(totalMaxPoints * 100) / 100} pts`;
+
   if (state.rubrics.length === 0) {
     list.innerHTML = '<li class="list-group-item text-muted">No hay criterios definidos aún para esta olimpiada.</li>';
     return;
@@ -478,9 +539,13 @@ function renderRubricsList(): void {
       const rubric = state.rubrics.find((item) => item.id === id);
       if (!rubric) return;
       byId<HTMLInputElement>('edit-rubric-id').value = String(rubric.id);
+      const matchedIdx = RUBRIC_PRESET_CRITERIA.findIndex(
+        (item) => item.title.toLowerCase() === rubric.title.trim().toLowerCase()
+      );
+      byId<HTMLSelectElement>('edit-rubric-preset-select').value = matchedIdx >= 0 ? String(matchedIdx) : '';
       byId<HTMLInputElement>('edit-rubric-title').value = rubric.title;
       byId<HTMLInputElement>('edit-rubric-max').value = String(rubric.maxPoints);
-      byId<HTMLInputElement>('edit-rubric-desc').value = rubric.description;
+      byId<HTMLTextAreaElement>('edit-rubric-desc').value = rubric.description;
       showBootstrapModal('edit-rubric-modal');
     });
   });
@@ -716,6 +781,19 @@ async function initAdmin(): Promise<void> {
   initCategoryPicker(NEW_CAT_PICKER);
   initCategoryPicker(EDIT_CAT_PICKER);
   initCategoryPicker(DUP_CAT_PICKER);
+  initRubricPresetSelect({
+    selectId: 'rubric-preset-select',
+    titleId: 'rubric-title',
+    descId: 'rubric-desc',
+    maxId: 'rubric-max',
+    placeholderLabel: `-- Selecciona un criterio de evaluación (${RUBRIC_PRESET_CRITERIA.length} disponibles) --`,
+  });
+  initRubricPresetSelect({
+    selectId: 'edit-rubric-preset-select',
+    titleId: 'edit-rubric-title',
+    descId: 'edit-rubric-desc',
+    placeholderLabel: `-- Mantener actual o elegir del catálogo (${RUBRIC_PRESET_CRITERIA.length}) --`,
+  });
   bindEventImageControl('new-oly', 'new-oly-slug', 'btn-create-olympiad-submit');
   bindEventImageControl('edit-oly', 'edit-oly-slug');
   bindEventImageControl('dup-oly', 'dup-oly-slug');
@@ -1061,11 +1139,12 @@ async function initAdmin(): Promise<void> {
           olympiadId: state.selectedOlympiadId,
           title: byId<HTMLInputElement>('rubric-title').value.trim(),
           maxPoints: Number(byId<HTMLInputElement>('rubric-max').value),
-          description: byId<HTMLInputElement>('rubric-desc').value.trim(),
+          description: byId<HTMLTextAreaElement>('rubric-desc').value.trim(),
           sortOrder: state.rubrics.length + 1,
         },
       });
       byId<HTMLFormElement>('add-rubric-form').reset();
+      byId<HTMLSelectElement>('rubric-preset-select').value = '';
       await loadMonitorAndEvalData(true);
       showAdminResult('Criterio de rúbrica agregado correctamente en Turso.', 'success', 'Rúbrica Actualizada');
     } catch (err) {
@@ -1083,7 +1162,7 @@ async function initAdmin(): Promise<void> {
         body: {
           title: byId<HTMLInputElement>('edit-rubric-title').value.trim(),
           maxPoints: Number(byId<HTMLInputElement>('edit-rubric-max').value),
-          description: byId<HTMLInputElement>('edit-rubric-desc').value.trim(),
+          description: byId<HTMLTextAreaElement>('edit-rubric-desc').value.trim(),
         },
       });
       hideBootstrapModal('edit-rubric-modal');

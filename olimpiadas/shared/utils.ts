@@ -16,6 +16,168 @@ export const OLYMPIAD_CATEGORIES = [
 
 export const DEFAULT_OLYMPIAD_CATEGORY = OLYMPIAD_CATEGORIES[0];
 
+export interface RubricPresetCriterion {
+  group: string;
+  title: string;
+  description: string;
+}
+
+export const RUBRIC_PRESET_CRITERIA: readonly RubricPresetCriterion[] = [
+  // 1. Uso de Inteligencia Artificial y Prompts
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Uso estratégico de IA en el desarrollo',
+    description:
+      'Integra asistentes y herramientas de IA de manera efectiva para acelerar diseño, codificación, depuración y refactorización manteniendo criterio técnico humano.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Ingeniería de Prompts y especificación',
+    description:
+      'Formula instrucciones y contexto claros, con restricciones verificables, logrando resultados coherentes con la arquitectura del proyecto.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Auditoría y validación del código asistido por IA',
+    description:
+      'Revisa críticamente, prueba y adapta el código generado por IA para corregir alucinaciones, errores lógicos o patrones incompatibles.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Integración funcional de modelos o APIs de IA',
+    description:
+      'Incorpora capacidades de IA (LLM, NLP, visión o automatización inteligente) dentro del sistema de forma estable y con valor real para el usuario.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Uso ético de IA y protección de datos',
+    description:
+      'Evita exponer credenciales o datos sensibles en prompts/modelos y asegura respeto a licencias y propiedad intelectual en activos generados.',
+  },
+
+  // 2. Estructuras de Datos, Algoritmos y Arquitectura
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Aplicación de estructuras de datos',
+    description:
+      'Selecciona e implementa adecuadamente listas, mapas/diccionarios, conjuntos, pilas, colas, árboles o grafos según las necesidades del problema.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Eficiencia algorítmica y lógica',
+    description:
+      'Diseña algoritmos claros y eficientes en tiempo y memoria, evitando ciclos redundantes, bloqueos o complejidad innecesaria.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Arquitectura modular y separación de capas',
+    description:
+      'Organiza el proyecto separando claramente interfaz, lógica de negocio, acceso a datos y utilidades compartidas con bajo acoplamiento.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Modelado de base de datos y persistencia',
+    description:
+      'Define esquemas normalizados o consistentes, relaciones, índices y consultas seguras garantizando integridad de la información.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Manejo de errores y casos borde',
+    description:
+      'Valida entradas, contempla valores límite o fallos de red/servicios y ofrece respuestas controladas sin caídas inesperadas.',
+  },
+
+  // 3. Buenas Prácticas, Seguridad y Pruebas
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Buenas prácticas y Clean Code',
+    description:
+      'Aplica nomenclatura clara, funciones cohesivas, tipado estricto, estilo uniforme y evita duplicación de lógica (principio DRY).',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Seguridad y manejo seguro de credenciales',
+    description:
+      'Protege rutas y roles, sanea entradas para evitar inyecciones/XSS y resguarda tokens o contraseñas fuera del repositorio público.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Pruebas automatizadas (unitarias e integración)',
+    description:
+      'Incluye pruebas reproducibles que verifican funciones clave, reglas de negocio, permisos y casos de error críticos.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Mantenibilidad y gestión de dependencias',
+    description:
+      'Mantiene dependencias limpias, scripts de compilación/ejecución claros y configuración ordenada mediante variables de entorno.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Rendimiento y optimización de recursos',
+    description:
+      'Optimiza consultas, cargas de archivos y renderizado en cliente para ofrecer tiempos de respuesta ágiles y estables.',
+  },
+
+  // 4. Documentación y Control de Versiones (Git / GitHub)
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Documentación técnica y README.md completo',
+    description:
+      'Presenta un README.md claro con problema sociotecnológico, integrantes, arquitectura, tecnologías, instalación y guía de uso.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Comentarios y documentación del código/API',
+    description:
+      'Documenta contratos de API, módulos principales y decisiones técnicas no evidentes de forma concisa y actualizada.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Calidad y frecuencia del historial de commits',
+    description:
+      'Registra commits incrementales, comprensibles y descriptivos que reflejan la evolución real del proyecto durante la competencia.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Organización de ramas e integración (Git Flow)',
+    description:
+      'Utiliza correctamente las ramas de trabajo (avance, produccion) y mantiene la rama oficial main estable, limpia y evaluable.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Colaboración y participación equilibrada',
+    description:
+      'Evidencia aportes verificables y trabajo colaborativo entre todos los integrantes registrados del equipo en GitHub.',
+  },
+
+  // 5. Funcionalidad, UX/UI e Impacto Sociotecnológico
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Cumplimiento funcional y solución del reto',
+    description:
+      'La aplicación resuelve de forma completa, funcional y verificable los requerimientos y problemática planteados en la olimpiada.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Diseño de interfaz y experiencia de usuario (UI/UX)',
+    description:
+      'Interfaz intuitiva, visualmente coherente y adaptable a escritorio y móviles, con retroalimentación clara ante cada acción.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Accesibilidad, validación y usabilidad',
+    description:
+      'Formularios comprensibles, etiquetas claras, contraste legible y mensajes de error orientados al usuario final.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Despliegue en vivo e impacto sociotecnológico',
+    description:
+      'Producto desplegado y operativo en producción (rama produccion) con utilidad práctica, viabilidad e impacto en la comunidad o institución.',
+  },
+] as const;
+
 /**
  * Suggests next edition metadata when duplicating an olympiad (e.g., 2026 -> 2027).
  */

@@ -4,6 +4,7 @@ import { createClient } from '@libsql/client';
 import {
   computeTotalScore,
   isValidGitHubUsername,
+  RUBRIC_PRESET_CRITERIA,
   sanitizeMembers,
   slugify,
   suggestNextEdition,
@@ -158,6 +159,22 @@ describe('Shared utilities & README generator', () => {
     assert.equal(next.name, 'Olimpiada de Software 2027');
     assert.equal(next.slug, 'olimpiada-software-2027');
     assert.equal(next.githubTopic, 'olimpiada-2027');
+  });
+
+  it('provides at least 20 valid rubric preset criteria covering AI, good practices, docs & structures', () => {
+    assert.ok(RUBRIC_PRESET_CRITERIA.length >= 20);
+    const titles = new Set<string>();
+    for (const item of RUBRIC_PRESET_CRITERIA) {
+      assert.ok(item.group.trim().length > 0);
+      assert.ok(item.title.trim().length > 0 && item.title.length <= 120);
+      assert.ok(item.description.trim().length > 0 && item.description.length <= 500);
+      assert.equal(titles.has(item.title), false, `Criterio duplicado: ${item.title}`);
+      titles.add(item.title);
+    }
+    assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /IA/i.test(c.title)));
+    assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /estructura/i.test(c.title)));
+    assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /documentaci|readme/i.test(c.title)));
+    assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /buenas prácticas/i.test(c.title)));
   });
 });
 

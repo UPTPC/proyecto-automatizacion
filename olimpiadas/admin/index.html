@@ -349,18 +349,30 @@
             <!-- Rubrics Config (ADMIN & SUPER_ADMIN) -->
             <div class="col-lg-5 d-none" id="rubrics-config-col">
               <div class="uptpc-card p-4">
-                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
-                  Rúbrica de Evaluación
-                </h2>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                  <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                    Rúbrica de Evaluación
+                  </h2>
+                  <span id="rubrics-total-badge" class="badge bg-primary-subtle text-primary border border-primary-subtle">Total: 0 pts</span>
+                </div>
                 <form id="add-rubric-form" class="row g-2 mb-3">
+                  <div class="col-12">
+                    <label for="rubric-preset-select" class="form-label small fw-semibold mb-1">
+                      Catálogo de criterios sugeridos <span class="text-muted fw-normal">(autocompleta título y descripción)</span>
+                    </label>
+                    <select id="rubric-preset-select" class="form-select form-select-sm"></select>
+                  </div>
                   <div class="col-8">
-                    <input type="text" id="rubric-title" class="form-control form-control-sm" required placeholder="Criterio (ej: Calidad de commits)">
+                    <label for="rubric-title" class="form-label small fw-semibold mb-1">Criterio *</label>
+                    <input type="text" id="rubric-title" class="form-control form-control-sm" required maxlength="120" placeholder="Selecciona arriba o escribe un criterio...">
                   </div>
                   <div class="col-4">
-                    <input type="number" id="rubric-max" class="form-control form-control-sm" required min="0" max="1000" step="0.5" placeholder="Max pts">
+                    <label for="rubric-max" class="form-label small fw-semibold mb-1">Puntaje máx. *</label>
+                    <input type="number" id="rubric-max" class="form-control form-control-sm" required min="0" max="1000" step="0.5" placeholder="Ej: 10">
                   </div>
                   <div class="col-12">
-                    <input type="text" id="rubric-desc" class="form-control form-control-sm" placeholder="Descripción breve del criterio...">
+                    <label for="rubric-desc" class="form-label small fw-semibold mb-1">Descripción del criterio</label>
+                    <textarea id="rubric-desc" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Se autocompleta al elegir un criterio o puedes personalizarla..."></textarea>
                   </div>
                   <div class="col-12">
                     <button type="submit" class="btn btn-sm btn-uptpc w-100">Agregar Criterio de Rúbrica</button>
@@ -604,8 +616,12 @@
           <div class="modal-body p-4">
             <input type="hidden" id="edit-rubric-id">
             <div class="mb-2">
+              <label for="edit-rubric-preset-select" class="form-label small fw-semibold">Cargar desde catálogo (opcional)</label>
+              <select id="edit-rubric-preset-select" class="form-select form-select-sm"></select>
+            </div>
+            <div class="mb-2">
               <label for="edit-rubric-title" class="form-label small fw-semibold">Título *</label>
-              <input type="text" id="edit-rubric-title" class="form-control form-control-sm" required>
+              <input type="text" id="edit-rubric-title" class="form-control form-control-sm" required maxlength="120">
             </div>
             <div class="mb-2">
               <label for="edit-rubric-max" class="form-label small fw-semibold">Puntaje Máximo *</label>
@@ -613,7 +629,7 @@
             </div>
             <div class="mb-0">
               <label for="edit-rubric-desc" class="form-label small fw-semibold">Descripción</label>
-              <input type="text" id="edit-rubric-desc" class="form-control form-control-sm">
+              <textarea id="edit-rubric-desc" class="form-control form-control-sm" rows="3" maxlength="500"></textarea>
             </div>
           </div>
           <div class="modal-footer bg-light">
