@@ -231,9 +231,14 @@
                   <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
                     Configuración y Plantilla Base <code>README.md</code>
                   </h2>
-                  <button type="button" id="btn-restore-template" class="btn btn-sm btn-outline-secondary">
-                    Restaurar Borrador Oficial
-                  </button>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="btn-preview-readme" class="btn btn-sm btn-outline-uptpc">
+                      <i class="bi bi-eye me-1"></i>Vista Previa README
+                    </button>
+                    <button type="button" id="btn-restore-template" class="btn btn-sm btn-outline-secondary">
+                      Restaurar Borrador Oficial
+                    </button>
+                  </div>
                 </div>
 
                 <form id="edit-olympiad-form">
@@ -278,8 +283,8 @@
                   <div class="mb-3">
                     <label for="edit-oly-template" class="form-label small fw-semibold">
                       Plantilla <code>README.md</code> (variables: <code>{{NOMBRE_PROYECTO}}</code>, <code>{{NOMBRE_EQUIPO}}</code>,
-                      <code>{{INTEGRANTE_1}}..4</code>, <code>{{DESCRIPCION_PROYECTO}}</code>, <code>{{REPO_URL}}</code>,
-                      <code>{{REPO_SLUG}}</code>, <code>{{NOMBRE_OLIMPIADA}}</code>)
+                      <code id="edit-oly-members-hint">{{INTEGRANTE_1}}..{{INTEGRANTE_4}}</code>, <code>{{DESCRIPCION_PROYECTO}}</code>,
+                      <code>{{REPO_URL}}</code>, <code>{{REPO_SLUG}}</code>, <code>{{NOMBRE_OLIMPIADA}}</code>)
                     </label>
                     <textarea id="edit-oly-template" class="form-control font-monospace small" rows="13"></textarea>
                   </div>
@@ -681,6 +686,27 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISTA PREVIA README.MD -->
+  <div class="modal fade" id="preview-readme-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <div>
+            <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-file-earmark-text me-1"></i>Vista Previa del README.md Generado</h2>
+            <div class="small text-white-50" id="preview-readme-subtitle">Simulación con equipo de ejemplo</div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-3">
+          <pre id="preview-readme-content" class="code-snippet mb-0" style="white-space: pre-wrap; max-height: 65vh;"></pre>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-sm btn-uptpc" data-bs-dismiss="modal">Cerrar Vista Previa</button>
+        </div>
       </div>
     </div>
   </div>

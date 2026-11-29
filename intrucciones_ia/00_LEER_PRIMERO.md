@@ -24,7 +24,8 @@
 - `package.json`, `tsconfig.json`, `vercel.json`: Config TS, build `esbuild` y rewrites `/olimpiadas/api/*` -> `api/olimpiadas.ts`.
 - `api/olimpiadas.ts`: Puente serverless Vercel hacia `olimpiadas/server/handler.ts`.
 - `olimpiadas/shared/types.ts`: Interfaces TS compartidas (roles, olimpiadas, equipos, rúbricas, logs).
-- `olimpiadas/shared/utils.ts`: `slugify`, `sanitizeMembers`, `computeTotalScore`, permisos por rol, validadores.
+- `olimpiadas/shared/utils.ts`: `slugify`, `sanitizeMembers`, `syncReadmeTemplateMembers`, `computeTotalScore`, permisos por rol, validadores.
+- `olimpiadas/shared/readme.ts`: Plantilla oficial `DEFAULT_README_TEMPLATE` y `renderReadmeTemplate` (compartido entre servidor y vista previa del admin).
 - `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `SESSION_SECRET`.
 - `olimpiadas/server/db.ts`: Cliente `@libsql/client`, DDL idempotente (6 tablas) y semilla `CIENCIA_TECNOLOGIA`.
 - `olimpiadas/server/crypto.ts`: `scrypt` + `timingSafeEqual` y firma HMAC-SHA256 de cookies/webhooks.

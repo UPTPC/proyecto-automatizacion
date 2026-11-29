@@ -8,6 +8,7 @@ import type {
   TeamRubricScore,
   UserRole,
 } from '../shared/types.js';
+import { renderReadmeTemplate } from '../shared/readme.js';
 import {
   canEditTemplateAndRubrics,
   canFreezeMain,
@@ -17,6 +18,7 @@ import {
   formatDateTime,
   OLYMPIAD_CATEGORIES,
   suggestNextEdition,
+  syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import { renderLeaderboardRows } from './shared/components.js';
@@ -152,6 +154,14 @@ function getCategoryPickerValue(refs: CategoryPickerRefs): string {
   return select.value || DEFAULT_OLYMPIAD_CATEGORY;
 }
 
+function updateTemplateMembersHint(maxMembers: number): void {
+  const safe = Math.max(1, Math.min(20, Math.trunc(maxMembers) || 4));
+  const hint = document.getElementById('edit-oly-members-hint');
+  if (hint) {
+    hint.textContent = safe === 1 ? '{{INTEGRANTE_1}}' : `{{INTEGRANTE_1}}..{{INTEGRANTE_${safe}}}`;
+  }
+}
+
 function getSelectedOlympiad(): Olympiad | undefined {
   return state.olympiads.find((o) => o.id === state.selectedOlympiadId);
 }
@@ -265,6 +275,7 @@ function renderOlympiadSelectAndEditor(): void {
     byId<HTMLInputElement>('edit-oly-max-members').value = String(current.maxMembers);
     setCategoryPickerValue(EDIT_CAT_PICKER, current.category);
     byId<HTMLTextAreaElement>('edit-oly-template').value = current.readmeTemplate;
+    updateTemplateMembersHint(current.maxMembers);
 
     if (current.status === 'ACTIVE') {
       toggleBtn.className = 'btn btn-sm btn-outline-danger';
@@ -851,11 +862,61 @@ async function initAdmin(): Promise<void> {
     }
   });
 
+  byId('edit-oly-max-members').addEventListener('change', () => {
+    const val = Number(byId<HTMLInputElement>('edit-oly-max-members').value);
+    if (!Number.isInteger(val) || val < 1 || val > 20) return;
+    const area = byId<HTMLTextAreaElement>('edit-oly-template');
+    area.value = syncReadmeTemplateMembers(area.value, val);
+    updateTemplateMembersHint(val);
+  });
+
+  byId('dup-oly-max-members').addEventListener('change', () => {
+    const val = Number(byId<HTMLInputElement>('dup-oly-max-members').value);
+    if (!Number.isInteger(val) || val < 1 || val > 20) return;
+    const area = byId<HTMLTextAreaElement>('dup-oly-template');
+    area.value = syncReadmeTemplateMembers(area.value, val);
+  });
+
+  byId('btn-preview-readme').addEventListener('click', () => {
+    const current = getSelectedOlympiad();
+    const maxMembers = Math.max(
+      1,
+      Math.min(20, Math.trunc(Number(byId<HTMLInputElement>('edit-oly-max-members').value) || current?.maxMembers || 4))
+    );
+    const olyName = byId<HTMLInputElement>('edit-oly-name').value.trim() || current?.name || 'Olimpiada UPTPC';
+    const olySlug = byId<HTMLInputElement>('edit-oly-slug').value.trim() || current?.slug || 'olimpiada';
+    const template = byId<HTMLTextAreaElement>('edit-oly-template').value;
+    const sampleMembers = Array.from({ length: maxMembers }, (_, i) => ({
+      name: `Integrante Ejemplo ${i + 1}`,
+      github: `usuario${i + 1}`,
+    }));
+    const preview = renderReadmeTemplate(template, {
+      projectName: 'Sistema Inteligente UPTPC',
+      teamName: 'Equipo Innovación',
+      description: 'Descripción generada automáticamente con los datos registrados por el equipo.',
+      members: sampleMembers,
+      repoUrl: `https://github.com/UPTPC/${olySlug}-equipo-innovacion`,
+      repoSlug: `${olySlug}-equipo-innovacion`,
+      olympiadName: olyName,
+    });
+    byId('preview-readme-subtitle').textContent =
+      `Simulación con {{NOMBRE_PROYECTO}}, {{NOMBRE_EQUIPO}} y ${maxMembers} integrante(s)`;
+    byId('preview-readme-content').textContent = preview;
+    showBootstrapModal('preview-readme-modal');
+  });
+
   byId('btn-restore-template').addEventListener('click', async () => {
     try {
-      const data = await apiRequest<{ template: string }>('/olympiads/default-template');
+      const current = getSelectedOlympiad();
+      const maxVal = Number(byId<HTMLInputElement>('edit-oly-max-members').value) || current?.maxMembers || 4;
+      const data = await apiRequest<{ template: string }>(`/olympiads/default-template?maxMembers=${maxVal}`);
       byId<HTMLTextAreaElement>('edit-oly-template').value = data.template;
-      showAlert('admin-alert', 'Borrador oficial cargado en el editor (recuerda presionar Guardar).', 'info');
+      updateTemplateMembersHint(maxVal);
+      showAlert(
+        'admin-alert',
+        `Borrador oficial cargado con ${maxVal} espacio(s) de integrantes (recuerda presionar Guardar).`,
+        'info'
+      );
     } catch (err) {
       showAdminResult(err instanceof Error ? err.message : 'Error cargando plantilla.', 'danger');
     }
