@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Olimpiadas de Programación - UPTPC</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/olimpiadas/styles.css">
+</head>
+<body>
+  <header id="uptpc-header"></header>
+
+  <section class="uptpc-hero">
+    <div class="container">
+      <div class="row align-items-center g-3">
+        <div class="col-lg-7">
+          <span class="badge rounded-pill uptpc-badge mb-2">
+            <i class="bi bi-code-slash me-1"></i>Subsistema de Olimpiadas • UPTPC
+          </span>
+          <h1 class="h3 fw-bold mb-1" style="color: var(--uptpc-blue);">
+            Portal de Equipos, Avances y Clasificación
+          </h1>
+          <p class="text-muted mb-0">
+            Registra tu equipo para generar automáticamente tu repositorio oficial en <strong>UPTPC</strong>,
+            consulta tus avances sincronizados en Turso y revisa la tabla de posiciones.
+          </p>
+        </div>
+        <div class="col-lg-5">
+          <div class="uptpc-card p-3">
+            <label for="olympiad-select" class="form-label fw-bold small mb-1" style="color: var(--uptpc-blue);">
+              <i class="bi bi-award me-1"></i>Olimpiada Seleccionada
+            </label>
+            <div class="d-flex gap-2 align-items-center">
+              <select id="olympiad-select" class="form-select form-select-sm"></select>
+              <span id="olympiad-status-badge"></span>
+            </div>
+            <div id="olympiad-meta" class="small text-muted mt-1">Cargando olimpiadas disponibles...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container my-4">
+    <div id="portal-alert"></div>
+    <div id="no-active-banner" class="alert alert-info border-primary-subtle d-none align-items-center gap-2 small mb-4" style="background-color: var(--uptpc-blue-light); color: var(--uptpc-blue);">
+      <i class="bi bi-info-circle-fill fs-5"></i>
+      <div>
+        <strong>Inscripciones cerradas actualmente:</strong> No existen olimpiadas abiertas en este momento. Estás consultando los resultados oficiales y avances de ediciones anteriores.
+      </div>
+    </div>
+
+    <ul class="nav nav-pills gap-2 mb-4" id="portal-tabs" role="tablist">
+      <li class="nav-item" id="tab-btn-register-li" role="presentation">
+        <button class="nav-link active" id="tab-btn-register" data-bs-toggle="pill" data-bs-target="#tab-register" type="button" role="tab">
+          <i class="bi bi-rocket-takeoff me-1"></i>1. Registrar Equipo
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-btn-rules" data-bs-toggle="pill" data-bs-target="#tab-rules" type="button" role="tab">
+          <i class="bi bi-journal-check me-1"></i>2. Reglas y Guía Git
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-btn-progress" data-bs-toggle="pill" data-bs-target="#tab-progress" type="button" role="tab">
+          <i class="bi bi-activity me-1"></i>3. Tabla de Avances
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-btn-leaderboard" data-bs-toggle="pill" data-bs-target="#tab-leaderboard" type="button" role="tab">
+          <i class="bi bi-bar-chart-line me-1"></i>4. Clasificación y Puntos
+        </button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- TAB 1: REGISTRO -->
+      <div class="tab-pane fade show active" id="tab-register" role="tabpanel">
+        <div class="row g-4">
+          <div class="col-lg-8">
+            <div class="uptpc-card p-4">
+              <h2 class="h5 fw-bold mb-1" style="color: var(--uptpc-blue);">
+                Inscripción Automática en GitHub (UPTPC)
+              </h2>
+              <p class="text-muted small mb-3">
+                Al registrar tu equipo, el sistema crea el repositorio en <code>github.com/UPTPC</code> con licencia
+                <strong>GNU GPL v3.0</strong>, el <code>README.md</code> oficial de la olimpiada y envía las invitaciones con permisos de <code>push</code>.
+              </p>
+
+              <form id="team-register-form" novalidate>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label for="reg-project-name" class="form-label fw-semibold small">Nombre del Proyecto *</label>
+                    <input type="text" id="reg-project-name" class="form-control" maxlength="100" required placeholder="Ej: Sistema Inteligente de Riego">
+                  </div>
+                  <div class="col-md-6">
+                    <label for="reg-team-name" class="form-label fw-semibold small">Nombre del Equipo *</label>
+                    <input type="text" id="reg-team-name" class="form-control" maxlength="80" required placeholder="Ej: ByteForce UPTPC">
+                  </div>
+                  <div class="col-12">
+                    <label for="reg-description" class="form-label fw-semibold small">Descripción del Proyecto</label>
+                    <textarea id="reg-description" class="form-control" rows="2" maxlength="1200" placeholder="Breve descripción del objetivo y alcance del proyecto..."></textarea>
+                  </div>
+                </div>
+
+                <hr class="my-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div>
+                    <h3 class="h6 fw-bold mb-0">Integrantes del Equipo (máximo 4)</h3>
+                    <div class="small text-muted">Ingresa nombre completo y usuario exacto de GitHub (sin @).</div>
+                  </div>
+                  <button type="button" id="btn-add-member" class="btn btn-sm btn-outline-uptpc">
+                    <i class="bi bi-person-plus me-1"></i>Agregar integrante
+                  </button>
+                </div>
+
+                <div id="members-container" class="d-flex flex-column gap-2 mb-3"></div>
+
+                <div class="alert alert-primary bg-opacity-10 border-primary-subtle small mb-3" style="background-color: var(--uptpc-blue-light);">
+                  <strong><i class="bi bi-shield-exclamation me-1"></i>Compromiso de Participación:</strong>
+                  Todo el código debe publicarse bajo licencia <strong>GNU GPL v3.0</strong>, sin recursos con derechos de autor de terceros.
+                  La evaluación se realiza <strong>siempre sobre la rama <code>main</code></strong>.
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                  <button type="submit" id="btn-register-submit" class="btn btn-uptpc px-4">
+                    <i class="bi bi-git me-1"></i>Crear Repositorio y Registrar Equipo
+                  </button>
+                  <span id="register-loading" class="small text-muted d-none">
+                    <span class="spinner-border spinner-border-sm me-1"></span>Creando repositorio en UPTPC...
+                  </span>
+                </div>
+              </form>
+
+              <div id="register-result" class="mt-4 d-none"></div>
+            </div>
+          </div>
+
+          <div class="col-lg-4">
+            <div class="uptpc-card p-3 mb-3">
+              <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+                <i class="bi bi-diagram-3 me-1"></i>Convención Rápida de Ramas
+              </h3>
+              <ul class="list-unstyled small mb-0 d-flex flex-column gap-2">
+                <li>
+                  <span class="badge bg-primary">main</span>
+                  <strong>Rama oficial de entrega.</strong> Siempre se evalúa lo que esté fusionado en <code>main</code>.
+                </li>
+                <li>
+                  <span class="badge bg-info text-dark">avance</span>
+                  <em>Opcional.</em> Rama de integración intermedia del equipo antes de pasar a <code>main</code>.
+                </li>
+                <li>
+                  <span class="badge bg-success">produccion</span>
+                  Recomendada para despliegues en tiempo real (Vercel, GitHub Pages, etc.).
+                </li>
+              </ul>
+            </div>
+
+            <div class="uptpc-card p-3">
+              <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+                <i class="bi bi-check2-circle me-1"></i>Criterios Evaluados
+              </h3>
+              <ul class="small text-muted mb-0 ps-3 d-flex flex-column gap-1">
+                <li>Historial y claridad de los <strong>commits</strong>.</li>
+                <li>Organización de <strong>ramas</strong> y fusiones.</li>
+                <li>Limpieza y documentación en producción.</li>
+                <li>Uso obligatorio de <strong>GNU GPL v3.0</strong>.</li>
+                <li>Cero contenido con propiedad intelectual ajena.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: REGLAS Y GUÍA GIT -->
+      <div class="tab-pane fade" id="tab-rules" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="uptpc-card p-4 h-100">
+              <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
+                <i class="bi bi-file-earmark-ruled me-1"></i>Reglas Obligatorias de Competencia
+              </h2>
+              <div class="d-flex flex-column gap-3 small">
+                <div class="p-3 rounded border" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+                  <div class="fw-bold text-dark mb-1">1. Licencia Pública General v3.0 (GNU GPL v3.0)</div>
+                  <div>Todo el código fuente, documentación y entregables del proyecto deben publicarse bajo licencia <strong>GNU GPL v3.0</strong>.</div>
+                </div>
+                <div class="p-3 rounded border border-danger-subtle bg-danger-subtle bg-opacity-25">
+                  <div class="fw-bold text-danger mb-1">2. Propiedad Intelectual de Terceros (Causal de Descalificación)</div>
+                  <div>No utilices audios, músicas, imágenes, tipografías ni videos que violen derechos de propiedad intelectual de terceros. Infringir propiedad intelectual puede ser <strong>causal directa de descalificación</strong>.</div>
+                </div>
+                <div class="p-3 rounded border">
+                  <div class="fw-bold text-dark mb-1">3. Evaluación Técnica y Rama Oficial</div>
+                  <div>Se evalúan los <strong>commits</strong>, la <strong>organización de las ramas</strong> y la <strong>limpieza y documentación de la producción</strong>. <strong>Siempre se evalúa lo entregado en la rama <code>main</code>.</strong></div>
+                </div>
+                <div class="p-3 rounded border">
+                  <div class="fw-bold text-dark mb-1">4. Estructura de Ramas</div>
+                  <ul class="mb-0 ps-3">
+                    <li><code>main</code>: rama oficial de entrega (siempre evaluada).</li>
+                    <li><code>avance</code> <em>(opcional)</em>: rama intermedia de progreso e integración.</li>
+                    <li><code>produccion</code>: rama recomendada para despliegues en tiempo real.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="uptpc-card p-4 h-100">
+              <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
+                <i class="bi bi-terminal me-1"></i>Flujo Simple con Git (HTTPS o SSH)
+              </h2>
+              <p class="small text-muted">
+                Recomendamos trabajar por <strong>HTTPS</strong> usando tu usuario de GitHub y tu <em>Personal Access Token</em> (o el inicio de sesión de VS Code / Git Credential Manager). Si ya tienes SSH configurado, también puedes usarlo.
+              </p>
+              <div class="code-snippet mb-3"># 1. Aceptar invitación en https://github.com/UPTPC/&lt;tu-repo&gt;/invitations
+# 2. Clonar por HTTPS
+git clone https://github.com/UPTPC/&lt;tu-repo&gt;.git
+cd &lt;tu-repo&gt;
+
+# 3. Crear rama opcional de trabajo (ej: avance o produccion)
+git checkout -b avance
+git push -u origin avance
+
+# 4. Guardar cambios y subir avances
+git pull origin main
+git add .
+git commit -m "feat: describir avance realizado"
+git push
+
+# 5. Consolidar entrega en rama oficial main
+git checkout main
+git pull origin main
+git merge avance
+git push origin main</div>
+              <div class="alert alert-light border small mb-0">
+                <i class="bi bi-info-circle me-1 text-primary"></i>
+                Recuerda sincronizar tus avances en la pestaña <strong>Tabla de Avances</strong> para verificar tus commits, ramas y fusiones almacenados en Turso.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: TABLA DE AVANCES -->
+      <div class="tab-pane fade" id="tab-progress" role="tabpanel">
+        <div class="uptpc-card p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                Tabla de Avances por Usuario y Equipo
+              </h2>
+              <div class="small text-muted">Commits, ramas creadas y fusiones (merges) respaldados en Turso.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <select id="progress-team-filter" class="form-select form-select-sm" style="min-width: 210px;">
+                <option value="">Todos los equipos participantes</option>
+              </select>
+              <input type="search" id="progress-user-filter" class="form-control form-control-sm" style="width: 190px;" placeholder="Filtrar usuario GitHub...">
+              <button type="button" id="btn-sync-progress" class="btn btn-sm btn-uptpc">
+                <i class="bi bi-arrow-repeat me-1"></i>Sincronizar desde GitHub
+              </button>
+            </div>
+          </div>
+
+          <h3 class="h6 fw-bold mb-2">Resumen por Integrante y Equipo</h3>
+          <div class="table-responsive mb-4">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Usuario GitHub</th>
+                  <th>Equipo / Proyecto</th>
+                  <th class="text-center">Commits</th>
+                  <th class="text-center">Ramas Creadas</th>
+                  <th class="text-center">Fusiones (Merges)</th>
+                  <th>Última Actividad</th>
+                </tr>
+              </thead>
+              <tbody id="progress-summary-body"></tbody>
+            </table>
+          </div>
+
+          <h3 class="h6 fw-bold mb-2">Historial Reciente de Actividad</h3>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Tipo</th>
+                  <th>Usuario</th>
+                  <th>Equipo / Repo</th>
+                  <th>Rama</th>
+                  <th>Detalle</th>
+                  <th>Fecha</th>
+                </tr>
+              </thead>
+              <tbody id="progress-logs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: CLASIFICACIÓN -->
+      <div class="tab-pane fade" id="tab-leaderboard" role="tabpanel">
+        <div class="uptpc-card p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                Clasificación de Proyectos Participantes
+              </h2>
+              <div class="small text-muted">
+                Exclusivo de equipos inscritos en la olimpiada seleccionada. Fórmula: <strong>Puntaje Total = Rúbrica + Puntaje Manual (Evaluador)</strong>.
+              </div>
+            </div>
+            <button type="button" id="btn-refresh-leaderboard" class="btn btn-sm btn-outline-uptpc">
+              <i class="bi bi-arrow-clockwise me-1"></i>Actualizar Clasificación
+            </button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center">Pos.</th>
+                  <th>Proyecto / Equipo</th>
+                  <th>Repositorio UPTPC</th>
+                  <th>Estado main</th>
+                  <th class="text-center">Actividad (C/R/M)</th>
+                  <th class="text-end">Rúbrica</th>
+                  <th class="text-end">Manual (Eval.)</th>
+                  <th class="text-end">Total</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="uptpc-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script type="module" src="/olimpiadas/assets/portal.js"></script>
+</body>
+</html>

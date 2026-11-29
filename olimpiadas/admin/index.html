@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Administrativo y Evaluación - Olimpiadas UPTPC</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/olimpiadas/styles.css">
+</head>
+<body>
+  <header id="uptpc-header"></header>
+
+  <section class="uptpc-hero">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <span class="badge rounded-pill uptpc-badge mb-1">
+          <i class="bi bi-shield-lock me-1"></i>Consola Administrativa • SUPER_ADMIN / ADMIN / EVALUADOR
+        </span>
+        <h1 class="h3 fw-bold mb-0" style="color: var(--uptpc-blue);">
+          Gestión, Monitoreo en Tiempo Real y Evaluación
+        </h1>
+      </div>
+      <div id="session-bar" class="d-none align-items-center gap-2 uptpc-card px-3 py-2">
+        <span id="session-user-label" class="small fw-semibold"></span>
+        <span id="session-role-badge"></span>
+        <button type="button" id="btn-logout" class="btn btn-sm btn-outline-danger ms-2">
+          <i class="bi bi-box-arrow-right me-1"></i>Salir
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <main class="container my-4">
+    <div id="admin-alert"></div>
+
+    <!-- LOGIN VIEW -->
+    <section id="login-view" class="row justify-content-center my-4">
+      <div class="col-md-6 col-lg-5">
+        <div class="uptpc-card p-4">
+          <h2 class="h5 fw-bold mb-1" style="color: var(--uptpc-blue);">Iniciar Sesión Institucional</h2>
+          <p class="small text-muted mb-3">
+            Acceso exclusivo para <code>SUPER_ADMIN</code>, <code>ADMIN</code> y <code>EVALUADOR</code> con cookie de sesión segura.
+          </p>
+          <form id="login-form">
+            <div class="mb-3">
+              <label for="login-username" class="form-label small fw-semibold">Usuario</label>
+              <input type="text" id="login-username" class="form-control" required autocomplete="username" placeholder="Ej: CIENCIA_TECNOLOGIA">
+            </div>
+            <div class="mb-3">
+              <label for="login-password" class="form-label small fw-semibold">Contraseña</label>
+              <input type="password" id="login-password" class="form-control" required autocomplete="current-password">
+            </div>
+            <button type="submit" id="btn-login" class="btn btn-uptpc w-100">
+              <i class="bi bi-box-arrow-in-right me-1"></i>Ingresar al Panel
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUTHENTICATED WORKSPACE -->
+    <section id="admin-workspace" class="d-none">
+      <!-- Olympiad Selector Bar -->
+      <div class="uptpc-card p-3 mb-4">
+        <div class="row align-items-center g-2">
+          <div class="col-lg-5">
+            <label for="admin-olympiad-select" class="form-label small fw-bold mb-1" style="color: var(--uptpc-blue);">
+              Olimpiada Activa en Consola
+            </label>
+            <div class="d-flex gap-2 align-items-center">
+              <select id="admin-olympiad-select" class="form-select form-select-sm"></select>
+              <span id="admin-olympiad-badge"></span>
+            </div>
+            <div id="admin-olympiad-category" class="small text-muted mt-1"></div>
+          </div>
+          <div class="col-lg-7 d-flex flex-wrap justify-content-lg-end align-items-center gap-2">
+            <div id="quick-oly-actions" class="d-none flex-wrap align-items-center gap-1 me-lg-2">
+              <button type="button" id="btn-quick-toggle-status" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-toggle-on me-1"></i>Abrir Inscripciones
+              </button>
+              <button type="button" id="btn-open-duplicate" class="btn btn-sm btn-outline-uptpc" data-bs-toggle="modal" data-bs-target="#duplicate-olympiad-modal">
+                <i class="bi bi-copy me-1"></i>Duplicar (2026 → 2027)
+              </button>
+            </div>
+            <div class="form-check form-switch mb-0 me-2">
+              <input class="form-check-input" type="checkbox" id="toggle-live-poll" checked>
+              <label class="form-check-label small fw-semibold" for="toggle-live-poll">
+                <span class="live-dot me-1"></span>Tiempo real (10s)
+              </label>
+            </div>
+            <button type="button" id="btn-refresh-now" class="btn btn-sm btn-outline-uptpc">
+              <i class="bi bi-arrow-clockwise me-1"></i>Refrescar Turso
+            </button>
+            <button type="button" id="btn-sync-github-now" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-github me-1"></i>Sincronizar GitHub
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Pills -->
+      <ul class="nav nav-pills gap-2 mb-4" id="admin-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="tab-btn-monitor" data-bs-toggle="pill" data-bs-target="#panel-monitor" type="button" role="tab">
+            <i class="bi bi-broadcast me-1"></i>Monitoreo en Tiempo Real
+          </button>
+        </li>
+        <li class="nav-item d-none" id="nav-item-olympiads" role="presentation">
+          <button class="nav-link" id="tab-btn-olympiads" data-bs-toggle="pill" data-bs-target="#panel-olympiads" type="button" role="tab">
+            <i class="bi bi-file-earmark-code me-1"></i>Olimpiadas y README.md
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-btn-eval" data-bs-toggle="pill" data-bs-target="#panel-eval" type="button" role="tab">
+            <i class="bi bi-clipboard2-check me-1"></i>Rúbricas y Evaluación
+          </button>
+        </li>
+        <li class="nav-item d-none" id="nav-item-users" role="presentation">
+          <button class="nav-link" id="tab-btn-users" data-bs-toggle="pill" data-bs-target="#panel-users" type="button" role="tab">
+            <i class="bi bi-people me-1"></i>Cuentas Admin / Evaluadores
+          </button>
+        </li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- PANEL 1: REAL-TIME MONITOR -->
+        <div class="tab-pane fade show active" id="panel-monitor" role="tabpanel">
+          <div class="row g-3 mb-4" id="monitor-kpis"></div>
+
+          <div class="uptpc-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <div>
+                <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                  Equipos y Repositorios Incorporados en UPTPC
+                </h2>
+                <div id="monitor-last-update" class="small text-muted">Esperando datos...</div>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th class="text-center">Pos.</th>
+                    <th>Proyecto / Equipo</th>
+                    <th>Repositorio UPTPC</th>
+                    <th>Estado main</th>
+                    <th class="text-center">Actividad (C/R/M)</th>
+                    <th class="text-end">Rúbrica</th>
+                    <th class="text-end">Manual (Eval.)</th>
+                    <th class="text-end">Total</th>
+                    <th>Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody id="monitor-teams-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: OLYMPIADS & README TEMPLATE (SUPER_ADMIN / ADMIN) -->
+        <div class="tab-pane fade" id="panel-olympiads" role="tabpanel">
+          <div class="row g-4">
+            <div class="col-lg-5 d-none" id="create-olympiad-col">
+              <div class="uptpc-card p-4 mb-4">
+                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
+                  <i class="bi bi-plus-circle me-1"></i>Crear Nueva Olimpiada
+                </h2>
+                <form id="create-olympiad-form">
+                  <div class="mb-2">
+                    <label for="new-oly-name" class="form-label small fw-semibold">Nombre de Olimpiada *</label>
+                    <input type="text" id="new-oly-name" class="form-control form-control-sm" required placeholder="Ej: Olimpiada de Programación UPTPC 2026">
+                  </div>
+                  <div class="mb-2">
+                    <label for="new-oly-slug" class="form-label small fw-semibold">Slug (prefijo repo)</label>
+                    <input type="text" id="new-oly-slug" class="form-control form-control-sm" placeholder="Ej: olimpiada-2026 (auto si se deja vacío)">
+                  </div>
+                  <div class="mb-2">
+                    <label for="new-oly-topic" class="form-label small fw-semibold">Topic GitHub *</label>
+                    <input type="text" id="new-oly-topic" class="form-control form-control-sm" required placeholder="Ej: olimpiada-uptpc-2026">
+                  </div>
+                  <div class="mb-2">
+                    <label for="new-oly-category-select" class="form-label small fw-semibold">Categoría de Olimpiada *</label>
+                    <select id="new-oly-category-select" class="form-select form-select-sm mb-1"></select>
+                    <input type="text" id="new-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Escribe la categoría personalizada...">
+                  </div>
+                  <div class="mb-3">
+                    <label for="new-oly-status" class="form-label small fw-semibold">Estado inicial</label>
+                    <select id="new-oly-status" class="form-select form-select-sm">
+                      <option value="ACTIVE">ACTIVE (Abierta a inscripciones)</option>
+                      <option value="DRAFT">DRAFT (Borrador)</option>
+                      <option value="CLOSED">CLOSED (Cerrada)</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="btn btn-uptpc btn-sm w-100">Crear Olimpiada con Plantilla Base</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="col-lg-7" id="edit-olympiad-col">
+              <div class="uptpc-card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                    Configuración y Plantilla Base <code>README.md</code>
+                  </h2>
+                  <button type="button" id="btn-restore-template" class="btn btn-sm btn-outline-secondary">
+                    Restaurar Borrador Oficial
+                  </button>
+                </div>
+
+                <form id="edit-olympiad-form">
+                  <div id="super-admin-oly-fields" class="row g-2 mb-3 d-none">
+                    <div class="col-md-4">
+                      <label for="edit-oly-name" class="form-label small fw-semibold">Nombre</label>
+                      <input type="text" id="edit-oly-name" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                      <label for="edit-oly-slug" class="form-label small fw-semibold">Slug</label>
+                      <input type="text" id="edit-oly-slug" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                      <label for="edit-oly-topic" class="form-label small fw-semibold">Topic</label>
+                      <input type="text" id="edit-oly-topic" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-2">
+                      <label for="edit-oly-status" class="form-label small fw-semibold">Estado</label>
+                      <select id="edit-oly-status" class="form-select form-select-sm">
+                        <option value="DRAFT">DRAFT</option>
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="CLOSED">CLOSED</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label for="edit-oly-category-select" class="form-label small fw-semibold">Categoría de la Olimpiada</label>
+                      <div class="row g-2">
+                        <div class="col-md-6">
+                          <select id="edit-oly-category-select" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-6">
+                          <input type="text" id="edit-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Categoría personalizada...">
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mb-2">
+                    <label for="edit-oly-template" class="form-label small fw-semibold">
+                      Plantilla <code>README.md</code> (variables: <code>{{NOMBRE_PROYECTO}}</code>, <code>{{NOMBRE_EQUIPO}}</code>,
+                      <code>{{INTEGRANTE_1}}..4</code>, <code>{{DESCRIPCION_PROYECTO}}</code>, <code>{{REPO_URL}}</code>,
+                      <code>{{REPO_SLUG}}</code>, <code>{{NOMBRE_OLIMPIADA}}</code>)
+                    </label>
+                    <textarea id="edit-oly-template" class="form-control font-monospace small" rows="15"></textarea>
+                  </div>
+
+                  <button type="submit" class="btn btn-uptpc btn-sm">
+                    <i class="bi bi-save me-1"></i>Guardar Cambios en Turso
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 3: RUBRICS & EVALUATION -->
+        <div class="tab-pane fade" id="panel-eval" role="tabpanel">
+          <div class="row g-4">
+            <!-- Rubrics Config (ADMIN & SUPER_ADMIN) -->
+            <div class="col-lg-5 d-none" id="rubrics-config-col">
+              <div class="uptpc-card p-4">
+                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
+                  Rúbrica de Evaluación
+                </h2>
+                <form id="add-rubric-form" class="row g-2 mb-3">
+                  <div class="col-8">
+                    <input type="text" id="rubric-title" class="form-control form-control-sm" required placeholder="Criterio (ej: Calidad de commits)">
+                  </div>
+                  <div class="col-4">
+                    <input type="number" id="rubric-max" class="form-control form-control-sm" required min="0" max="1000" step="0.5" placeholder="Max pts">
+                  </div>
+                  <div class="col-12">
+                    <input type="text" id="rubric-desc" class="form-control form-control-sm" placeholder="Descripción breve del criterio...">
+                  </div>
+                  <div class="col-12">
+                    <button type="submit" class="btn btn-sm btn-uptpc w-100">Agregar Criterio de Rúbrica</button>
+                  </div>
+                </form>
+
+                <ul id="rubrics-list" class="list-group list-group-flush small"></ul>
+              </div>
+            </div>
+
+            <!-- Team Evaluation (ALL STAFF ROLES) -->
+            <div class="col-lg-7" id="team-eval-col">
+              <div class="uptpc-card p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                  <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                    Evaluar Equipo Participante
+                  </h2>
+                  <select id="eval-team-select" class="form-select form-select-sm" style="max-width: 300px;"></select>
+                </div>
+
+                <div id="eval-team-details" class="small text-muted mb-3">Selecciona un equipo participante.</div>
+
+                <!-- Admin freeze main control -->
+                <div id="freeze-control-box" class="d-none align-items-center justify-content-between p-3 rounded border mb-3" style="background-color: var(--slate-50);">
+                  <div>
+                    <div class="fw-bold small">Entrega oficial en rama <code>main</code></div>
+                    <div id="freeze-status-label" class="small text-muted"></div>
+                  </div>
+                  <button type="button" id="btn-toggle-freeze" class="btn btn-sm btn-outline-danger"></button>
+                </div>
+
+                <!-- Rubric scoring form (ADMIN & SUPER_ADMIN) -->
+                <form id="rubric-scores-form" class="d-none mb-4">
+                  <h3 class="h6 fw-bold mb-2">Puntajes por Rúbrica</h3>
+                  <div id="rubric-score-inputs" class="d-flex flex-column gap-2 mb-3"></div>
+                  <button type="submit" class="btn btn-sm btn-uptpc">Guardar Puntajes de Rúbrica</button>
+                </form>
+
+                <!-- Evaluator manual bonus form (ALL STAFF ROLES, primary for EVALUADOR) -->
+                <form id="bonus-score-form" class="p-3 rounded border" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+                  <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+                    Puntaje Manual Adicional (Evaluador) y Observaciones
+                  </h3>
+                  <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                      <label for="eval-bonus-score" class="form-label small fw-semibold">Puntaje Manual Adicional</label>
+                      <input type="number" id="eval-bonus-score" class="form-control form-control-sm" step="0.5" min="-500" max="1000" value="0" required>
+                    </div>
+                    <div class="col-md-8">
+                      <label for="eval-notes" class="form-label small fw-semibold">Observaciones del Evaluador</label>
+                      <input type="text" id="eval-notes" class="form-control form-control-sm" maxlength="2000" placeholder="Comentarios técnicos o méritos adicionales...">
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-sm btn-uptpc">
+                    <i class="bi bi-check2-square me-1"></i>Guardar Puntaje Manual
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 4: USERS (SUPER_ADMIN ONLY) -->
+        <div class="tab-pane fade" id="panel-users" role="tabpanel">
+          <div class="row g-4">
+            <div class="col-lg-4">
+              <div class="uptpc-card p-4">
+                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
+                  Crear Cuenta Admin / Evaluador
+                </h2>
+                <form id="create-user-form">
+                  <div class="mb-2">
+                    <label for="new-user-username" class="form-label small fw-semibold">Usuario *</label>
+                    <input type="text" id="new-user-username" class="form-control form-control-sm" required placeholder="Ej: EVAL_JPEREZ">
+                  </div>
+                  <div class="mb-2">
+                    <label for="new-user-display" class="form-label small fw-semibold">Nombre Visible *</label>
+                    <input type="text" id="new-user-display" class="form-control form-control-sm" required placeholder="Ej: Prof. Juan Pérez">
+                  </div>
+                  <div class="mb-2">
+                    <label for="new-user-role" class="form-label small fw-semibold">Rol *</label>
+                    <select id="new-user-role" class="form-select form-select-sm">
+                      <option value="EVALUADOR">EVALUADOR</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                  </div>
+                  <div class="mb-3">
+                    <label for="new-user-password" class="form-label small fw-semibold">Contraseña (mín. 6) *</label>
+                    <input type="password" id="new-user-password" class="form-control form-control-sm" required minlength="6">
+                  </div>
+                  <button type="submit" class="btn btn-uptpc btn-sm w-100">Crear Usuario</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="col-lg-8">
+              <div class="uptpc-card p-4">
+                <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">Cuentas Registradas</h2>
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Usuario</th>
+                        <th>Nombre</th>
+                        <th>Rol</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody id="users-table-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DUPLICAR OLIMPIADA (2026 -> 2027) -->
+  <div class="modal fade" id="duplicate-olympiad-modal" tabindex="-1" aria-labelledby="duplicateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <div>
+            <h2 class="modal-title h6 fw-bold mb-0" id="duplicateModalLabel">
+              <i class="bi bi-copy me-1"></i>Duplicar Olimpiada a Nueva Edición
+            </h2>
+            <div class="small text-white-50">Reutiliza la configuración, plantilla README.md y rúbricas (ej. 2026 → 2027)</div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="duplicate-olympiad-form">
+          <div class="modal-body p-4">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="dup-oly-name" class="form-label small fw-semibold">Nombre de la Nueva Edición *</label>
+                <input type="text" id="dup-oly-name" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-3">
+                <label for="dup-oly-slug" class="form-label small fw-semibold">Nuevo Slug *</label>
+                <input type="text" id="dup-oly-slug" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-3">
+                <label for="dup-oly-topic" class="form-label small fw-semibold">Topic GitHub *</label>
+                <input type="text" id="dup-oly-topic" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-6">
+                <label for="dup-oly-category-select" class="form-label small fw-semibold">Categoría *</label>
+                <select id="dup-oly-category-select" class="form-select form-select-sm mb-1"></select>
+                <input type="text" id="dup-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Categoría personalizada...">
+              </div>
+              <div class="col-md-6">
+                <label for="dup-oly-status" class="form-label small fw-semibold">Estado inicial</label>
+                <select id="dup-oly-status" class="form-select form-select-sm">
+                  <option value="DRAFT">DRAFT (Borrador para editar antes de abrir)</option>
+                  <option value="ACTIVE">ACTIVE (Abrir inscripciones de inmediato)</option>
+                </select>
+              </div>
+              <div class="col-12">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="dup-copy-rubrics" checked>
+                  <label class="form-check-label small fw-semibold" for="dup-copy-rubrics">
+                    Copiar también todos los criterios de rúbrica de evaluación de la edición origen
+                  </label>
+                </div>
+              </div>
+              <div class="col-12">
+                <label for="dup-oly-template" class="form-label small fw-semibold">Personalizar Plantilla <code>README.md</code> (opcional)</label>
+                <textarea id="dup-oly-template" class="form-control font-monospace small" rows="8"></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-check2-circle me-1"></i>Crear Nueva Edición Duplicada
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <footer id="uptpc-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script type="module" src="/olimpiadas/assets/admin.js"></script>
+</body>
+</html>

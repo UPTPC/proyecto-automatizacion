@@ -1,0 +1,751 @@
+import type {
+  AuthUser,
+  LeaderboardEntry,
+  Olympiad,
+  OlympiadRubric,
+  OlympiadStatus,
+  SyncReport,
+  TeamRubricScore,
+  UserRole,
+} from '../shared/types.js';
+import {
+  canEditTemplateAndRubrics,
+  canFreezeMain,
+  canManageOlympiads,
+  canManageUsers,
+  DEFAULT_OLYMPIAD_CATEGORY,
+  formatDateTime,
+  OLYMPIAD_CATEGORIES,
+  suggestNextEdition,
+} from '../shared/utils.js';
+import { apiRequest } from './shared/api.js';
+import { renderLeaderboardRows } from './shared/components.js';
+import { byId, esc, freezeBadge, olympiadStatusBadge, roleBadge, showAlert } from './shared/dom.js';
+import { mountInstitutionalChrome } from './shared/layout.js';
+
+interface AdminState {
+  user: AuthUser | null;
+  olympiads: Olympiad[];
+  selectedOlympiadId: number | null;
+  teams: LeaderboardEntry[];
+  rubrics: OlympiadRubric[];
+  users: AuthUser[];
+  pollTimer: number | null;
+}
+
+const state: AdminState = {
+  user: null,
+  olympiads: [],
+  selectedOlympiadId: null,
+  teams: [],
+  rubrics: [],
+  users: [],
+  pollTimer: null,
+};
+
+const CUSTOM_CATEGORY_VALUE = '__CUSTOM__';
+
+interface CategoryPickerRefs {
+  selectId: string;
+  customInputId: string;
+}
+
+const NEW_CAT_PICKER: CategoryPickerRefs = {
+  selectId: 'new-oly-category-select',
+  customInputId: 'new-oly-category-custom',
+};
+const EDIT_CAT_PICKER: CategoryPickerRefs = {
+  selectId: 'edit-oly-category-select',
+  customInputId: 'edit-oly-category-custom',
+};
+const DUP_CAT_PICKER: CategoryPickerRefs = {
+  selectId: 'dup-oly-category-select',
+  customInputId: 'dup-oly-category-custom',
+};
+
+function initCategoryPicker(refs: CategoryPickerRefs): void {
+  const select = byId<HTMLSelectElement>(refs.selectId);
+  const customInput = byId<HTMLInputElement>(refs.customInputId);
+  select.innerHTML = [
+    ...OLYMPIAD_CATEGORIES.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`),
+    `<option value="${CUSTOM_CATEGORY_VALUE}">Otra categoría (personalizada)...</option>`,
+  ].join('');
+  select.addEventListener('change', () => {
+    const isCustom = select.value === CUSTOM_CATEGORY_VALUE;
+    customInput.classList.toggle('d-none', !isCustom);
+    customInput.required = isCustom;
+    if (isCustom) customInput.focus();
+  });
+}
+
+function setCategoryPickerValue(refs: CategoryPickerRefs, category: string): void {
+  const select = byId<HTMLSelectElement>(refs.selectId);
+  const customInput = byId<HTMLInputElement>(refs.customInputId);
+  const normalized = category.trim() || DEFAULT_OLYMPIAD_CATEGORY;
+  const isPreset = (OLYMPIAD_CATEGORIES as readonly string[]).includes(normalized);
+  if (isPreset) {
+    select.value = normalized;
+    customInput.value = '';
+    customInput.classList.add('d-none');
+    customInput.required = false;
+  } else {
+    select.value = CUSTOM_CATEGORY_VALUE;
+    customInput.value = normalized;
+    customInput.classList.remove('d-none');
+    customInput.required = true;
+  }
+}
+
+function getCategoryPickerValue(refs: CategoryPickerRefs): string {
+  const select = byId<HTMLSelectElement>(refs.selectId);
+  if (select.value === CUSTOM_CATEGORY_VALUE) {
+    return byId<HTMLInputElement>(refs.customInputId).value.trim() || DEFAULT_OLYMPIAD_CATEGORY;
+  }
+  return select.value || DEFAULT_OLYMPIAD_CATEGORY;
+}
+
+function getSelectedOlympiad(): Olympiad | undefined {
+  return state.olympiads.find((o) => o.id === state.selectedOlympiadId);
+}
+
+function stopLivePolling(): void {
+  if (state.pollTimer !== null) {
+    window.clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+function startLivePolling(): void {
+  stopLivePolling();
+  const toggle = byId<HTMLInputElement>('toggle-live-poll');
+  if (!toggle.checked || !state.user) return;
+  state.pollTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible' && state.user && state.selectedOlympiadId) {
+      void loadMonitorAndEvalData(false);
+    }
+  }, 10000);
+}
+
+function applyRoleVisibility(user: AuthUser): void {
+  byId('login-view').classList.add('d-none');
+  byId('admin-workspace').classList.remove('d-none');
+  const sessionBar = byId('session-bar');
+  sessionBar.classList.remove('d-none');
+  sessionBar.classList.add('d-flex');
+
+  byId('session-user-label').textContent = `${user.displayName} (${user.username})`;
+  byId('session-role-badge').innerHTML = roleBadge(user.role);
+
+  const showOlympiadsTab = canEditTemplateAndRubrics(user.role);
+  byId('nav-item-olympiads').classList.toggle('d-none', !showOlympiadsTab);
+  byId('create-olympiad-col').classList.toggle('d-none', !canManageOlympiads(user.role));
+  byId('edit-olympiad-col').className = canManageOlympiads(user.role) ? 'col-lg-7' : 'col-12';
+  byId('super-admin-oly-fields').classList.toggle('d-none', !canManageOlympiads(user.role));
+
+  byId('rubrics-config-col').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
+  byId('team-eval-col').className = canEditTemplateAndRubrics(user.role) ? 'col-lg-7' : 'col-12';
+  byId('rubric-scores-form').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
+
+  const freezeBox = byId('freeze-control-box');
+  freezeBox.classList.toggle('d-none', !canFreezeMain(user.role));
+  freezeBox.classList.toggle('d-flex', canFreezeMain(user.role));
+
+  byId('nav-item-users').classList.toggle('d-none', !canManageUsers(user.role));
+
+  const quickActions = byId('quick-oly-actions');
+  quickActions.classList.toggle('d-none', !canManageOlympiads(user.role));
+  quickActions.classList.toggle('d-flex', canManageOlympiads(user.role));
+}
+
+function renderOlympiadSelectAndEditor(): void {
+  const select = byId<HTMLSelectElement>('admin-olympiad-select');
+  const badge = byId<HTMLSpanElement>('admin-olympiad-badge');
+  const categoryEl = byId<HTMLDivElement>('admin-olympiad-category');
+  const toggleBtn = byId<HTMLButtonElement>('btn-quick-toggle-status');
+  const dupBtn = byId<HTMLButtonElement>('btn-open-duplicate');
+
+  if (state.olympiads.length === 0) {
+    select.innerHTML = '<option value="">Sin olimpiadas creadas</option>';
+    badge.innerHTML = '';
+    categoryEl.textContent = '';
+    toggleBtn.disabled = true;
+    dupBtn.disabled = true;
+    byId<HTMLTextAreaElement>('edit-oly-template').value = '';
+    return;
+  }
+
+  select.innerHTML = state.olympiads
+    .map((o) => `<option value="${o.id}">${esc(o.name)} • ${esc(o.category)} (${esc(o.status)})</option>`)
+    .join('');
+
+  if (!state.selectedOlympiadId || !state.olympiads.some((o) => o.id === state.selectedOlympiadId)) {
+    const active = state.olympiads.find((o) => o.status === 'ACTIVE') ?? state.olympiads[0];
+    state.selectedOlympiadId = active?.id ?? null;
+  }
+
+  if (state.selectedOlympiadId) {
+    select.value = String(state.selectedOlympiadId);
+  }
+
+  const current = getSelectedOlympiad();
+  toggleBtn.disabled = !current;
+  dupBtn.disabled = !current;
+  if (current) {
+    badge.innerHTML = olympiadStatusBadge(current.status);
+    categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> Topic: <code>${esc(current.githubTopic)}</code>`;
+    byId<HTMLInputElement>('edit-oly-name').value = current.name;
+    byId<HTMLInputElement>('edit-oly-slug').value = current.slug;
+    byId<HTMLInputElement>('edit-oly-topic').value = current.githubTopic;
+    byId<HTMLSelectElement>('edit-oly-status').value = current.status;
+    setCategoryPickerValue(EDIT_CAT_PICKER, current.category);
+    byId<HTMLTextAreaElement>('edit-oly-template').value = current.readmeTemplate;
+
+    if (current.status === 'ACTIVE') {
+      toggleBtn.className = 'btn btn-sm btn-outline-danger';
+      toggleBtn.innerHTML = '<i class="bi bi-lock-fill me-1"></i>Cerrar Olimpiada';
+    } else {
+      toggleBtn.className = 'btn btn-sm btn-outline-success';
+      toggleBtn.innerHTML = '<i class="bi bi-unlock-fill me-1"></i>Abrir Inscripciones';
+    }
+  }
+}
+
+function renderMonitor(): void {
+  const totalTeams = state.teams.length;
+  const totalCommits = state.teams.reduce((acc, t) => acc + t.activity.commits, 0);
+  const totalBranches = state.teams.reduce((acc, t) => acc + t.activity.branches, 0);
+  const totalMerges = state.teams.reduce((acc, t) => acc + t.activity.merges, 0);
+  const frozenCount = state.teams.filter((t) => t.mainFrozen).length;
+
+  byId('monitor-kpis').innerHTML = `
+    <div class="col-6 col-md">
+      <div class="kpi-card">
+        <div class="kpi-value">${totalTeams}</div>
+        <div class="kpi-label">Equipos Participantes</div>
+      </div>
+    </div>
+    <div class="col-6 col-md">
+      <div class="kpi-card">
+        <div class="kpi-value">${totalCommits}</div>
+        <div class="kpi-label">Commits Totales</div>
+      </div>
+    </div>
+    <div class="col-6 col-md">
+      <div class="kpi-card">
+        <div class="kpi-value">${totalBranches}</div>
+        <div class="kpi-label">Ramas Creadas</div>
+      </div>
+    </div>
+    <div class="col-6 col-md">
+      <div class="kpi-card">
+        <div class="kpi-value">${totalMerges}</div>
+        <div class="kpi-label">Fusiones (Merges)</div>
+      </div>
+    </div>
+    <div class="col-12 col-md">
+      <div class="kpi-card">
+        <div class="kpi-value">${frozenCount}</div>
+        <div class="kpi-label">Ramas main Congeladas</div>
+      </div>
+    </div>
+  `;
+
+  byId('monitor-teams-body').innerHTML = renderLeaderboardRows(state.teams, { showNotes: true });
+  byId('monitor-last-update').textContent = `Última lectura en vivo desde Turso: ${formatDateTime(new Date().toISOString())}`;
+}
+
+function renderRubricsList(): void {
+  const list = byId('rubrics-list');
+  if (state.rubrics.length === 0) {
+    list.innerHTML = '<li class="list-group-item text-muted">No hay criterios definidos aún para esta olimpiada.</li>';
+    return;
+  }
+  list.innerHTML = state.rubrics
+    .map(
+      (r) => `
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2 px-0">
+      <div>
+        <div class="fw-bold">${esc(r.title)} <span class="badge bg-primary-subtle text-primary">${r.maxPoints} pts</span></div>
+        <div class="text-muted">${esc(r.description || 'Sin descripción')}</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-danger btn-del-rubric" data-id="${r.id}" title="Eliminar criterio">
+        <i class="bi bi-trash"></i>
+      </button>
+    </li>`
+    )
+    .join('');
+
+  list.querySelectorAll('.btn-del-rubric').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number((btn as HTMLElement).dataset.id);
+      if (!id) return;
+      try {
+        await apiRequest(`/rubrics/${id}`, { method: 'DELETE' });
+        await loadMonitorAndEvalData(true);
+        showAlert('admin-alert', 'Criterio eliminado y puntajes recalculados.', 'success');
+      } catch (err) {
+        showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando criterio.', 'danger');
+      }
+    });
+  });
+}
+
+async function renderSelectedTeamEvaluation(): Promise<void> {
+  const select = byId<HTMLSelectElement>('eval-team-select');
+  const teamId = Number(select.value);
+  const team = state.teams.find((t) => t.id === teamId);
+  const detailsEl = byId('eval-team-details');
+
+  if (!team) {
+    detailsEl.textContent = 'No hay equipos inscritos en esta olimpiada.';
+    byId('rubric-score-inputs').innerHTML = '';
+    byId<HTMLInputElement>('eval-bonus-score').value = '0';
+    byId<HTMLInputElement>('eval-notes').value = '';
+    return;
+  }
+
+  detailsEl.innerHTML = `
+    <strong>${esc(team.projectName)}</strong> (${esc(team.teamName)}) •
+    <a href="${esc(team.githubUrl)}" target="_blank" rel="noopener">UPTPC/${esc(team.githubRepo)}</a> •
+    Rúbrica: <strong>${team.rubricScore.toFixed(2)}</strong> + Manual: <strong>${team.manualBonusScore.toFixed(2)}</strong> =
+    <strong style="color: var(--uptpc-blue);">${team.totalScore.toFixed(2)} pts</strong>
+  `;
+
+  byId<HTMLInputElement>('eval-bonus-score').value = String(team.manualBonusScore);
+  byId<HTMLInputElement>('eval-notes').value = team.evaluatorNotes;
+
+  const freezeLabel = byId('freeze-status-label');
+  const freezeBtn = byId<HTMLButtonElement>('btn-toggle-freeze');
+  freezeLabel.innerHTML = freezeBadge(team.mainFrozen);
+  freezeBtn.textContent = team.mainFrozen ? 'Descongelar main' : 'Congelar main';
+  freezeBtn.className = team.mainFrozen ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-danger';
+
+  if (state.user && canEditTemplateAndRubrics(state.user.role)) {
+    const scoreData = await apiRequest<{ scores: TeamRubricScore[] }>(`/teams/${team.id}/scores`);
+    const scoreMap = new Map(scoreData.scores.map((s) => [s.rubricId, s.score]));
+    const container = byId('rubric-score-inputs');
+
+    if (state.rubrics.length === 0) {
+      container.innerHTML = '<div class="small text-muted">Agrega criterios en la columna de Rúbrica para calificar.</div>';
+    } else {
+      container.innerHTML = state.rubrics
+        .map(
+          (r) => `
+        <div class="d-flex justify-content-between align-items-center gap-2 border rounded p-2">
+          <div class="small">
+            <div class="fw-semibold">${esc(r.title)}</div>
+            <div class="text-muted">Máximo: ${r.maxPoints} pts</div>
+          </div>
+          <input type="number" class="form-control form-control-sm rubric-score-input" style="width: 110px;"
+            data-rubric-id="${r.id}" min="0" max="${r.maxPoints}" step="0.5"
+            value="${scoreMap.get(r.id) ?? 0}">
+        </div>`
+        )
+        .join('');
+    }
+  }
+}
+
+function renderTeamEvalSelector(): void {
+  const select = byId<HTMLSelectElement>('eval-team-select');
+  const prev = select.value;
+  select.innerHTML = '';
+  for (const t of state.teams) {
+    const opt = document.createElement('option');
+    opt.value = String(t.id);
+    opt.textContent = `${t.teamName} — ${t.projectName}`;
+    select.appendChild(opt);
+  }
+  if (prev && state.teams.some((t) => String(t.id) === prev)) {
+    select.value = prev;
+  }
+}
+
+async function loadUsers(): Promise<void> {
+  if (!state.user || !canManageUsers(state.user.role)) return;
+  const data = await apiRequest<{ users: AuthUser[] }>('/users');
+  state.users = data.users;
+  const tbody = byId('users-table-body');
+  tbody.innerHTML = state.users
+    .map((u) => {
+      const isRoot = u.username === 'CIENCIA_TECNOLOGIA' || u.role === 'SUPER_ADMIN';
+      const actionHtml = isRoot
+        ? '<span class="small text-muted">Protegido</span>'
+        : `<button type="button" class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} btn-toggle-user"
+              data-id="${u.id}" data-active="${u.isActive ? '1' : '0'}">
+              ${u.isActive ? 'Desactivar' : 'Activar'}
+           </button>`;
+
+      return `
+        <tr>
+          <td class="fw-bold">${esc(u.username)}</td>
+          <td>${esc(u.displayName)}</td>
+          <td>${roleBadge(u.role)}</td>
+          <td>${u.isActive ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-secondary">Inactivo</span>'}</td>
+          <td class="text-end">${actionHtml}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll('.btn-toggle-user').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const el = btn as HTMLElement;
+      const id = Number(el.dataset.id);
+      const currentlyActive = el.dataset.active === '1';
+      try {
+        await apiRequest(`/users/${id}`, {
+          method: 'PATCH',
+          body: { isActive: !currentlyActive },
+        });
+        await loadUsers();
+      } catch (err) {
+        showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando usuario.', 'danger');
+      }
+    });
+  });
+}
+
+async function loadOlympiads(): Promise<void> {
+  const data = await apiRequest<{ olympiads: Olympiad[] }>('/olympiads?scope=all');
+  state.olympiads = data.olympiads;
+  renderOlympiadSelectAndEditor();
+}
+
+async function loadMonitorAndEvalData(refreshEvalPanel = true): Promise<void> {
+  if (!state.selectedOlympiadId) {
+    state.teams = [];
+    state.rubrics = [];
+    renderMonitor();
+    renderRubricsList();
+    renderTeamEvalSelector();
+    await renderSelectedTeamEvaluation();
+    return;
+  }
+
+  const [teamsData, rubricsData] = await Promise.all([
+    apiRequest<{ teams: LeaderboardEntry[] }>(`/teams?olympiadId=${state.selectedOlympiadId}`),
+    apiRequest<{ rubrics: OlympiadRubric[] }>(`/rubrics?olympiadId=${state.selectedOlympiadId}`),
+  ]);
+
+  state.teams = teamsData.teams;
+  state.rubrics = rubricsData.rubrics;
+  renderMonitor();
+  renderRubricsList();
+  if (refreshEvalPanel) {
+    renderTeamEvalSelector();
+    await renderSelectedTeamEvaluation();
+  }
+}
+
+async function onAuthenticated(user: AuthUser): Promise<void> {
+  state.user = user;
+  applyRoleVisibility(user);
+  await loadOlympiads();
+  await Promise.all([loadMonitorAndEvalData(true), loadUsers()]);
+  startLivePolling();
+}
+
+async function initAdmin(): Promise<void> {
+  mountInstitutionalChrome('admin');
+  initCategoryPicker(NEW_CAT_PICKER);
+  initCategoryPicker(EDIT_CAT_PICKER);
+  initCategoryPicker(DUP_CAT_PICKER);
+
+  byId('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = byId<HTMLInputElement>('login-username').value.trim();
+    const password = byId<HTMLInputElement>('login-password').value;
+    try {
+      const data = await apiRequest<{ user: AuthUser }>('/auth/login', {
+        method: 'POST',
+        body: { username, password },
+      });
+      await onAuthenticated(data.user);
+      showAlert('admin-alert', `Sesión iniciada como ${data.user.displayName} (${data.user.role}).`, 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error al iniciar sesión.', 'danger');
+    }
+  });
+
+  byId('btn-logout').addEventListener('click', async () => {
+    stopLivePolling();
+    await apiRequest('/auth/logout', { method: 'POST' });
+    state.user = null;
+    byId('admin-workspace').classList.add('d-none');
+    byId('session-bar').classList.add('d-none');
+    byId('login-view').classList.remove('d-none');
+  });
+
+  byId('admin-olympiad-select').addEventListener('change', (e) => {
+    state.selectedOlympiadId = Number((e.target as HTMLSelectElement).value) || null;
+    renderOlympiadSelectAndEditor();
+    void loadMonitorAndEvalData(true);
+  });
+
+  byId('toggle-live-poll').addEventListener('change', () => startLivePolling());
+  byId('btn-refresh-now').addEventListener('click', () => void loadMonitorAndEvalData(true));
+
+  byId('btn-sync-github-now').addEventListener('click', async () => {
+    if (!state.selectedOlympiadId) return;
+    const btn = byId<HTMLButtonElement>('btn-sync-github-now');
+    btn.disabled = true;
+    try {
+      const report = await apiRequest<SyncReport>('/sync', {
+        method: 'POST',
+        body: { olympiadId: state.selectedOlympiadId },
+      });
+      await loadMonitorAndEvalData(true);
+      showAlert(
+        'admin-alert',
+        `GitHub sincronizado en Turso: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s).`,
+        report.errors.length > 0 ? 'warning' : 'success'
+      );
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error sincronizando GitHub.', 'danger');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  byId('create-olympiad-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await apiRequest<{ olympiad: Olympiad }>('/olympiads', {
+        method: 'POST',
+        body: {
+          name: byId<HTMLInputElement>('new-oly-name').value.trim(),
+          slug: byId<HTMLInputElement>('new-oly-slug').value.trim(),
+          githubTopic: byId<HTMLInputElement>('new-oly-topic').value.trim(),
+          category: getCategoryPickerValue(NEW_CAT_PICKER),
+          status: byId<HTMLSelectElement>('new-oly-status').value as OlympiadStatus,
+        },
+      });
+      byId<HTMLFormElement>('create-olympiad-form').reset();
+      setCategoryPickerValue(NEW_CAT_PICKER, DEFAULT_OLYMPIAD_CATEGORY);
+      state.selectedOlympiadId = data.olympiad.id;
+      await loadOlympiads();
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', `Olimpiada "${data.olympiad.name}" creada correctamente.`, 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando olimpiada.', 'danger');
+    }
+  });
+
+  byId('btn-quick-toggle-status').addEventListener('click', async () => {
+    const current = getSelectedOlympiad();
+    if (!current || !state.user || !canManageOlympiads(state.user.role)) return;
+    const nextStatus: OlympiadStatus = current.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE';
+    try {
+      await apiRequest(`/olympiads/${current.id}`, {
+        method: 'PATCH',
+        body: { status: nextStatus },
+      });
+      await loadOlympiads();
+      showAlert(
+        'admin-alert',
+        nextStatus === 'ACTIVE'
+          ? `Olimpiada "${current.name}" ABIERTA para inscripciones.`
+          : `Olimpiada "${current.name}" CERRADA (solo consulta de resultados).`,
+        'success'
+      );
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando estado.', 'danger');
+    }
+  });
+
+  byId('btn-open-duplicate').addEventListener('click', () => {
+    const current = getSelectedOlympiad();
+    if (!current) return;
+    const suggestion = suggestNextEdition(current);
+    byId<HTMLInputElement>('dup-oly-name').value = suggestion.name;
+    byId<HTMLInputElement>('dup-oly-slug').value = suggestion.slug;
+    byId<HTMLInputElement>('dup-oly-topic').value = suggestion.githubTopic;
+    setCategoryPickerValue(DUP_CAT_PICKER, current.category);
+    byId<HTMLSelectElement>('dup-oly-status').value = 'DRAFT';
+    byId<HTMLInputElement>('dup-copy-rubrics').checked = true;
+    byId<HTMLTextAreaElement>('dup-oly-template').value = current.readmeTemplate;
+  });
+
+  byId('duplicate-olympiad-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const current = getSelectedOlympiad();
+    if (!current) return;
+    try {
+      const data = await apiRequest<{ olympiad: Olympiad; copiedRubricsCount: number }>(
+        `/olympiads/${current.id}/duplicate`,
+        {
+          method: 'POST',
+          body: {
+            name: byId<HTMLInputElement>('dup-oly-name').value.trim(),
+            slug: byId<HTMLInputElement>('dup-oly-slug').value.trim(),
+            githubTopic: byId<HTMLInputElement>('dup-oly-topic').value.trim(),
+            category: getCategoryPickerValue(DUP_CAT_PICKER),
+            status: byId<HTMLSelectElement>('dup-oly-status').value as OlympiadStatus,
+            copyRubrics: byId<HTMLInputElement>('dup-copy-rubrics').checked,
+            readmeTemplate: byId<HTMLTextAreaElement>('dup-oly-template').value,
+          },
+        }
+      );
+      const modalEl = byId('duplicate-olympiad-modal');
+      const bs = (window as unknown as { bootstrap?: { Modal?: { getInstance: (el: HTMLElement) => { hide: () => void } | null } } }).bootstrap;
+      bs?.Modal?.getInstance(modalEl)?.hide();
+
+      state.selectedOlympiadId = data.olympiad.id;
+      await loadOlympiads();
+      await loadMonitorAndEvalData(true);
+      showAlert(
+        'admin-alert',
+        `Edición "${data.olympiad.name}" duplicada correctamente (${data.copiedRubricsCount} criterio(s) de rúbrica copiados).`,
+        'success'
+      );
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error duplicando olimpiada.', 'danger');
+    }
+  });
+
+  byId('edit-olympiad-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.selectedOlympiadId || !state.user) return;
+    const body: Record<string, unknown> = {
+      readmeTemplate: byId<HTMLTextAreaElement>('edit-oly-template').value,
+    };
+    if (canManageOlympiads(state.user.role)) {
+      body.name = byId<HTMLInputElement>('edit-oly-name').value.trim();
+      body.slug = byId<HTMLInputElement>('edit-oly-slug').value.trim();
+      body.githubTopic = byId<HTMLInputElement>('edit-oly-topic').value.trim();
+      body.category = getCategoryPickerValue(EDIT_CAT_PICKER);
+      body.status = byId<HTMLSelectElement>('edit-oly-status').value;
+    }
+    try {
+      await apiRequest(`/olympiads/${state.selectedOlympiadId}`, { method: 'PATCH', body });
+      await loadOlympiads();
+      showAlert('admin-alert', 'Olimpiada y plantilla README.md actualizadas en Turso.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando olimpiada.', 'danger');
+    }
+  });
+
+  byId('btn-restore-template').addEventListener('click', async () => {
+    try {
+      const data = await apiRequest<{ template: string }>('/olympiads/default-template');
+      byId<HTMLTextAreaElement>('edit-oly-template').value = data.template;
+      showAlert('admin-alert', 'Borrador oficial cargado en el editor (recuerda presionar Guardar).', 'info');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cargando plantilla.', 'danger');
+    }
+  });
+
+  byId('add-rubric-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.selectedOlympiadId) return;
+    try {
+      await apiRequest('/rubrics', {
+        method: 'POST',
+        body: {
+          olympiadId: state.selectedOlympiadId,
+          title: byId<HTMLInputElement>('rubric-title').value.trim(),
+          maxPoints: Number(byId<HTMLInputElement>('rubric-max').value),
+          description: byId<HTMLInputElement>('rubric-desc').value.trim(),
+          sortOrder: state.rubrics.length + 1,
+        },
+      });
+      byId<HTMLFormElement>('add-rubric-form').reset();
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', 'Criterio de rúbrica agregado.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando criterio.', 'danger');
+    }
+  });
+
+  byId('eval-team-select').addEventListener('change', () => void renderSelectedTeamEvaluation());
+
+  byId('rubric-scores-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    if (!teamId) return;
+
+    const scores: Array<{ rubricId: number; score: number }> = [];
+    document.querySelectorAll('.rubric-score-input').forEach((input) => {
+      const el = input as HTMLInputElement;
+      scores.push({ rubricId: Number(el.dataset.rubricId), score: Number(el.value) });
+    });
+
+    try {
+      await apiRequest(`/teams/${teamId}/rubric-scores`, { method: 'PUT', body: { scores } });
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', 'Puntajes de rúbrica guardados.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando rúbrica.', 'danger');
+    }
+  });
+
+  byId('bonus-score-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    if (!teamId) return;
+    try {
+      await apiRequest(`/teams/${teamId}/bonus`, {
+        method: 'PATCH',
+        body: {
+          manualBonusScore: Number(byId<HTMLInputElement>('eval-bonus-score').value),
+          evaluatorNotes: byId<HTMLInputElement>('eval-notes').value.trim(),
+        },
+      });
+      await loadMonitorAndEvalData(true);
+      showAlert('admin-alert', 'Puntaje manual del evaluador actualizado.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando puntaje manual.', 'danger');
+    }
+  });
+
+  byId('btn-toggle-freeze').addEventListener('click', async () => {
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team) return;
+    try {
+      const res = await apiRequest<{ githubBranchProtection: { warning?: string } }>(
+        `/teams/${team.id}/freeze`,
+        { method: 'PATCH', body: { freeze: !team.mainFrozen } }
+      );
+      await loadMonitorAndEvalData(true);
+      const msg = res.githubBranchProtection.warning
+        ? `Estado main actualizado. ${res.githubBranchProtection.warning}`
+        : `Estado de rama main actualizado correctamente.`;
+      showAlert('admin-alert', msg, 'info');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando congelamiento.', 'danger');
+    }
+  });
+
+  byId('create-user-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/users', {
+        method: 'POST',
+        body: {
+          username: byId<HTMLInputElement>('new-user-username').value.trim(),
+          displayName: byId<HTMLInputElement>('new-user-display').value.trim(),
+          role: byId<HTMLSelectElement>('new-user-role').value as UserRole,
+          password: byId<HTMLInputElement>('new-user-password').value,
+        },
+      });
+      byId<HTMLFormElement>('create-user-form').reset();
+      await loadUsers();
+      showAlert('admin-alert', 'Cuenta creada correctamente.', 'success');
+    } catch (err) {
+      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando cuenta.', 'danger');
+    }
+  });
+
+  try {
+    const session = await apiRequest<{ user: AuthUser | null }>('/auth/me');
+    if (session.user) {
+      await onAuthenticated(session.user);
+    }
+  } catch {
+    // Stay on login view
+  }
+}
+
+void initAdmin();

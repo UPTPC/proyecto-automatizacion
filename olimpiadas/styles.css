@@ -1,0 +1,298 @@
+:root {
+  --uptpc-blue: #0F4C81;
+  --uptpc-blue-strong: #0B4D94;
+  --uptpc-blue-accent: #1D4ED8;
+  --uptpc-blue-hover: #0A3A63;
+  --uptpc-blue-light: #EFF6FF;
+  --uptpc-blue-border: #BFDBFE;
+  --slate-50: #F8FAFC;
+  --slate-100: #F1F5F9;
+  --slate-200: #E2E8F0;
+  --slate-300: #CBD5E1;
+  --slate-500: #64748B;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1E293B;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: #FFFFFF;
+  color: var(--slate-800);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+.uptpc-header {
+  background-color: #FFFFFF;
+  border-bottom: 1px solid var(--slate-200);
+  padding: 0.85rem 0;
+  box-shadow: 0 2px 12px -6px rgba(15, 76, 129, 0.12);
+}
+
+.logo-header-pair {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.logo-header {
+  max-height: 54px;
+  width: auto;
+  object-fit: contain;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
+.logo-header-cyt {
+  max-height: 46px;
+  width: auto;
+  object-fit: contain;
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+
+.logo-header:hover,
+.logo-header-cyt:hover {
+  transform: scale(1.04);
+  filter: drop-shadow(0 4px 10px rgba(15, 76, 129, 0.18));
+}
+
+.uptpc-hero {
+  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 65%, #F8FAFC 100%);
+  border-bottom: 1px solid var(--uptpc-blue-border);
+  padding: 1.6rem 0;
+}
+
+.uptpc-badge {
+  background-color: var(--uptpc-blue-light);
+  color: var(--uptpc-blue);
+  border: 1px solid var(--uptpc-blue-border);
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+
+.uptpc-card {
+  background-color: #FFFFFF;
+  border: 1px solid var(--slate-200);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px -6px rgba(15, 76, 129, 0.09);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.uptpc-card:hover {
+  border-color: var(--uptpc-blue-border);
+  box-shadow: 0 10px 26px -8px rgba(15, 76, 129, 0.14);
+}
+
+/* ========================================================
+   EFECTO VISUAL: BRILLOS FUGACES EN BOTONES AL PASAR EL MOUSE
+   ======================================================== */
+.btn:not(.btn-close),
+.btn-shimmer,
+.nav-pills .nav-link {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn:not(.btn-close)::after,
+.btn-shimmer::after,
+.nav-pills .nav-link::after {
+  content: "";
+  position: absolute;
+  top: -55%;
+  left: -80%;
+  width: 52%;
+  height: 210%;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.48) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-22deg);
+  pointer-events: none;
+  transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:not(.btn-close):hover:not(:disabled)::after,
+.btn-shimmer:hover:not(:disabled)::after,
+.nav-pills .nav-link:hover::after {
+  left: 135%;
+}
+
+.btn:not(.btn-close):hover:not(:disabled),
+.btn-shimmer:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(15, 76, 129, 0.38);
+}
+
+.btn:not(.btn-close):active:not(:disabled),
+.btn-shimmer:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-uptpc {
+  background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);
+  border-color: var(--uptpc-blue);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.btn-uptpc:hover,
+.btn-uptpc:focus {
+  background: linear-gradient(135deg, var(--uptpc-blue-hover) 0%, var(--uptpc-blue) 100%);
+  border-color: var(--uptpc-blue-hover);
+  color: #FFFFFF;
+}
+
+.btn-outline-uptpc {
+  border-color: var(--uptpc-blue);
+  color: var(--uptpc-blue);
+  background-color: #FFFFFF;
+  font-weight: 600;
+}
+
+.btn-outline-uptpc:hover {
+  background-color: var(--uptpc-blue-light);
+  border-color: var(--uptpc-blue-accent);
+  color: var(--uptpc-blue);
+}
+
+.btn-olimpiadas-cta {
+  background: linear-gradient(135deg, #0F4C81 0%, #1D4ED8 100%);
+  color: #FFFFFF !important;
+  border: 1px solid #1D4ED8;
+  font-weight: 700;
+  box-shadow: 0 4px 14px -3px rgba(29, 78, 216, 0.35);
+}
+
+.btn-olimpiadas-cta:hover {
+  background: linear-gradient(135deg, #0A3A63 0%, #0F4C81 100%);
+  color: #FFFFFF !important;
+}
+
+.nav-pills .nav-link {
+  color: var(--slate-600);
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+}
+
+.nav-pills .nav-link.active {
+  background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px -4px rgba(15, 76, 129, 0.45);
+}
+
+.nav-pills .nav-link:not(.active):hover {
+  background-color: var(--uptpc-blue-light);
+  border-color: var(--uptpc-blue-border);
+  color: var(--uptpc-blue);
+}
+
+.kpi-card {
+  background: linear-gradient(180deg, var(--uptpc-blue-light) 0%, #FFFFFF 100%);
+  border: 1px solid var(--uptpc-blue-border);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -8px rgba(15, 76, 129, 0.22);
+}
+
+.kpi-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--uptpc-blue);
+  line-height: 1.15;
+}
+
+.kpi-label {
+  font-size: 0.78rem;
+  color: var(--slate-600);
+  font-weight: 600;
+}
+
+.code-snippet {
+  background-color: #0F172A;
+  color: #E2E8F0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #16A34A;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
+  animation: pulseDot 1.8s infinite;
+}
+
+@keyframes pulseDot {
+  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7); }
+  70% { box-shadow: 0 0 0 7px rgba(22, 163, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+}
+
+.table thead th {
+  background-color: var(--slate-50);
+  color: var(--slate-700);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom-color: var(--slate-200);
+}
+
+/* Footer Institucional Unificado */
+footer.uptpc-footer {
+  color: var(--slate-500);
+  padding: 1.75rem 0 2.5rem;
+  font-size: 0.78rem;
+  border-top: 1px solid var(--slate-200);
+  background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%);
+}
+
+.footer-logos {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 28px 40px;
+  margin-bottom: 1.15rem;
+}
+
+.logo-footer {
+  height: 76px;
+  max-height: 96px;
+  width: auto;
+  object-fit: contain;
+  filter: grayscale(12%);
+  transition: filter 0.25s ease, transform 0.25s ease;
+}
+
+.logo-footer:hover {
+  filter: grayscale(0%);
+  transform: scale(1.04);
+}
