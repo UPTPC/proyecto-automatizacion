@@ -22,6 +22,7 @@ import {
   olympiadStatusBadge,
   showAlert,
   showFeedbackModal,
+  showImageModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 
@@ -210,9 +211,9 @@ function renderOlympiadSelector(): void {
     showcaseCard.classList.toggle('d-none', !hasDesc && !hasImg);
     if (hasDesc || hasImg) {
       const imgCol = byId<HTMLDivElement>('olympiad-event-image-col');
-      const infoCol = byId<HTMLDivElement>('olympiad-event-info-col');
       const imgEl = byId<HTMLImageElement>('olympiad-event-image');
-      const imgLink = byId<HTMLAnchorElement>('olympiad-event-image-link');
+      const triggerBtn = byId<HTMLButtonElement>('olympiad-event-image-trigger');
+      const zoomBtn = byId<HTMLButtonElement>('olympiad-event-image-zoom-btn');
       const titleEl = byId<HTMLHeadingElement>('olympiad-event-title');
       const catBadge = byId<HTMLSpanElement>('olympiad-event-category-badge');
       const descEl = byId<HTMLParagraphElement>('olympiad-event-description');
@@ -223,16 +224,24 @@ function renderOlympiadSelector(): void {
       descEl.classList.toggle('fst-italic', !hasDesc);
 
       if (hasImg && current.imageUrl) {
-        imgEl.src = current.imageUrl;
+        const imageUrl = current.imageUrl;
+        imgEl.src = imageUrl;
         imgEl.alt = `Imagen oficial de ${current.name}`;
-        imgLink.href = current.imageUrl;
         imgCol.classList.remove('d-none');
-        infoCol.className = 'col-md-8';
+        const openModal = (): void => {
+          showImageModal({
+            title: current.name,
+            imageUrl,
+            subtitle: current.category,
+          });
+        };
+        triggerBtn.onclick = openModal;
+        zoomBtn.onclick = openModal;
       } else {
         imgEl.removeAttribute('src');
-        imgLink.href = '#';
+        triggerBtn.onclick = null;
+        zoomBtn.onclick = null;
         imgCol.classList.add('d-none');
-        infoCol.className = 'col-12';
       }
     }
 

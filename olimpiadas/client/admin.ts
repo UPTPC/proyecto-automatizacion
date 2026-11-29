@@ -31,6 +31,7 @@ import {
   roleBadge,
   showAlert,
   showFeedbackModal,
+  showImageModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 
@@ -194,9 +195,20 @@ function setEventImageState(prefix: OlympiadFormPrefix, imageUrl: string | null,
     clearBtn.classList.remove('d-none');
     statusEl.innerHTML =
       customStatus ||
-      `<i class="bi bi-cloud-check-fill text-success me-1"></i>Imagen en Cloudflare R2 (<a href="${esc(clean)}" target="_blank" rel="noopener">ver archivo</a>)`;
+      `<i class="bi bi-cloud-check-fill text-success me-1"></i>Imagen en Cloudflare R2 (<button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-underline js-open-img-modal">ver en grande</button>)`;
+    const zoomTrigger = statusEl.querySelector<HTMLButtonElement>('.js-open-img-modal');
+    const openPreviewModal = (): void => {
+      const olyName =
+        (document.getElementById(`${prefix}-name`) as HTMLInputElement | null)?.value.trim() ||
+        getSelectedOlympiad()?.name ||
+        'Imagen del Evento';
+      showImageModal({ title: olyName, imageUrl: clean });
+    };
+    previewImg.onclick = openPreviewModal;
+    if (zoomTrigger) zoomTrigger.onclick = openPreviewModal;
   } else {
     previewImg.removeAttribute('src');
+    previewImg.onclick = null;
     previewWrap.classList.add('d-none');
     clearBtn.classList.add('d-none');
     fileInput.value = '';
@@ -253,7 +265,7 @@ function bindEventImageControl(prefix: OlympiadFormPrefix, slugInputId: string, 
       setEventImageState(
         prefix,
         uploaded.imageUrl,
-        `<i class="bi bi-cloud-check-fill text-success me-1"></i>Subida a R2 (${Math.round(uploaded.sizeBytes / 1024)} KB). <a href="${esc(uploaded.imageUrl)}" target="_blank" rel="noopener">Ver imagen</a>`
+        `<i class="bi bi-cloud-check-fill text-success me-1"></i>Subida a R2 (${Math.round(uploaded.sizeBytes / 1024)} KB). <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-underline js-open-img-modal">Ver en grande</button>`
       );
     } catch (err) {
       fileInput.value = '';

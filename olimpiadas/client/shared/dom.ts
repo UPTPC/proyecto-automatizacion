@@ -163,6 +163,106 @@ export function showFeedbackModal(
   bs?.Modal?.getOrCreateInstance(modalEl).show();
 }
 
+export interface ImageModalOptions {
+  title: string;
+  imageUrl: string;
+  subtitle?: string;
+}
+
+function ensureImageModalElement(): HTMLElement {
+  let modalEl = document.getElementById('uptpc-image-modal');
+  if (modalEl) return modalEl;
+
+  modalEl = document.createElement('div');
+  modalEl.id = 'uptpc-image-modal';
+  modalEl.className = 'modal fade';
+  modalEl.tabIndex = -1;
+  modalEl.setAttribute('aria-hidden', 'true');
+  modalEl.innerHTML = `
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <div>
+            <h2 id="uptpc-img-modal-title" class="modal-title h6 fw-bold mb-0"></h2>
+            <div id="uptpc-img-modal-meta" class="small text-white-50"></div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div id="uptpc-img-modal-body" class="modal-body p-3 text-center bg-light" style="overflow: auto; max-height: 82vh;">
+          <img id="uptpc-img-modal-img" src="" alt="Imagen ampliada del evento" class="rounded shadow-sm" style="width: auto; height: auto; max-width: 100%; max-height: 76vh;">
+        </div>
+        <div class="modal-footer bg-light d-flex flex-wrap justify-content-between gap-2">
+          <button type="button" id="uptpc-img-modal-zoom-btn" class="btn btn-sm btn-outline-uptpc">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Ver en tamaño original (1:1)
+          </button>
+          <button type="button" class="btn btn-sm btn-uptpc px-4" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modalEl);
+
+  const zoomBtn = byId<HTMLButtonElement>('uptpc-img-modal-zoom-btn');
+  const modalImg = byId<HTMLImageElement>('uptpc-img-modal-img');
+  zoomBtn.addEventListener('click', () => {
+    const isFull = modalImg.dataset.zoomMode === 'full';
+    if (isFull) {
+      modalImg.dataset.zoomMode = 'fit';
+      modalImg.style.maxWidth = '100%';
+      modalImg.style.maxHeight = '76vh';
+      zoomBtn.innerHTML = '<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tamaño original (1:1)';
+    } else {
+      modalImg.dataset.zoomMode = 'full';
+      modalImg.style.maxWidth = 'none';
+      modalImg.style.maxHeight = 'none';
+      zoomBtn.innerHTML = '<i class="bi bi-fullscreen-exit me-1"></i>Ajustar a pantalla';
+    }
+  });
+
+  return modalEl;
+}
+
+/**
+ * Displays an event image in a centered Bootstrap modal without leaving the page.
+ */
+export function showImageModal(options: ImageModalOptions): void {
+  const modalEl = ensureImageModalElement();
+  const titleEl = byId('uptpc-img-modal-title');
+  const metaEl = byId('uptpc-img-modal-meta');
+  const bodyEl = byId('uptpc-img-modal-body');
+  const imgEl = byId<HTMLImageElement>('uptpc-img-modal-img');
+  const zoomBtn = byId<HTMLButtonElement>('uptpc-img-modal-zoom-btn');
+
+  titleEl.textContent = options.title || 'Imagen del Evento';
+  metaEl.textContent = options.subtitle || '';
+  imgEl.dataset.zoomMode = 'fit';
+  imgEl.style.width = 'auto';
+  imgEl.style.height = 'auto';
+  imgEl.style.maxWidth = '100%';
+  imgEl.style.maxHeight = '76vh';
+  zoomBtn.innerHTML = '<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tamaño original (1:1)';
+  bodyEl.scrollTop = 0;
+  bodyEl.scrollLeft = 0;
+
+  const updateDims = (): void => {
+    if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      const dims = `${imgEl.naturalWidth} × ${imgEl.naturalHeight} px`;
+      metaEl.textContent = options.subtitle ? `${options.subtitle} • ${dims}` : dims;
+    }
+  };
+  imgEl.onload = updateDims;
+  imgEl.alt = options.title || 'Imagen del evento';
+  imgEl.src = options.imageUrl;
+  updateDims();
+
+  const bs = (
+    window as unknown as {
+      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };
+    }
+  ).bootstrap;
+  bs?.Modal?.getOrCreateInstance(modalEl).show();
+}
+
 export function olympiadStatusBadge(status: OlympiadStatus): string {
   const map: Record<OlympiadStatus, { cls: string; label: string }> = {
     ACTIVE: { cls: 'text-bg-success', label: 'Activa' },
