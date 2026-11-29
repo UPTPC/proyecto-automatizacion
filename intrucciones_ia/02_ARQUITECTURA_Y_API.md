@@ -32,6 +32,6 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `PUT /teams/:id/rubric-scores`: Guarda puntajes de rúbrica y recalcula `rubric_score` (`SUPER_ADMIN`/`ADMIN`).
 - `PATCH /teams/:id/bonus`: Actualiza `manual_bonus_score` y `evaluator_notes` (`SUPER_ADMIN`/`ADMIN`/`EVALUADOR`).
 - `PATCH /teams/:id/freeze`: Congela/descongela `main` en Turso e intenta branch protection en GitHub (`SUPER_ADMIN`/`ADMIN`).
-- `GET /progress?olympiadId=&teamId=&githubUsername=`: Conteo individual por usuario (`sharePercent`), ciclo de vida de ramas (`branchInsights`: creadas/actualizadas/eliminadas/más activa), totales y logs para la línea de tiempo visual.
+- `GET /progress?olympiadId=&teamId=&githubUsername=`: Conteo individual de integrantes del equipo (`userSummaries`), ciclo de vida de ramas (`branchInsights` y `totals` filtrados por `teamId`), tabla resumen comparativa de todos los equipos de la olimpiada (`teamSummaries`) y `logs` para la línea de tiempo visual.
 - `POST /sync`: Sincroniza ramas, commits y merges desde GitHub API hacia Turso (`olympiadId`, opcional `teamId`).
 - `POST /github-webhook`: Procesa eventos GitHub `push` y `create` de repos participantes.

@@ -316,60 +316,93 @@ git push origin main</div>
         </div>
       </div>
 
-      <!-- TAB 3: TABLA DE AVANCES VISUAL Y LÍNEA DE TIEMPO -->
+      <!-- TAB 3: AVANCES DE TU EQUIPO Y RESUMEN COMPARATIVO -->
       <div class="tab-pane fade" id="tab-progress" role="tabpanel">
-        <div class="uptpc-card p-4">
+        <div class="uptpc-card p-4 mb-4">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
               <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
-                Avances del Proyecto, Ramas y Línea de Tiempo
+                Avances de Tu Equipo, Ramas y Línea de Tiempo
               </h2>
-              <div class="small text-muted">Conteo individual por integrante, estado de ramas (creadas, actualizadas, eliminadas, más activa) y cronología de commits y merges.</div>
+              <div class="small text-muted" id="progress-my-team-label">
+                Información exclusiva de tu equipo en la olimpiada seleccionada.
+              </div>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-              <select id="progress-team-filter" class="form-select form-select-sm" style="min-width: 210px;">
-                <option value="">Todos los equipos participantes</option>
-              </select>
-              <input type="search" id="progress-user-filter" class="form-control form-control-sm" style="width: 190px;" placeholder="Filtrar usuario GitHub...">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <select id="progress-team-filter" class="form-select form-select-sm d-none" style="min-width: 220px;"></select>
               <button type="button" id="btn-sync-progress" class="btn btn-sm btn-uptpc">
                 <i class="bi bi-arrow-repeat me-1"></i>Sincronizar desde GitHub
               </button>
             </div>
           </div>
 
-          <!-- KPIs de actividad -->
-          <div class="row g-2 mb-4" id="progress-kpis"></div>
-
-          <!-- Aportes Individuales por Integrante -->
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
-              <i class="bi bi-people-fill me-1"></i>Conteo Individual de Commits por Integrante
-            </h3>
-            <button type="button" id="btn-clear-user-filter" class="btn btn-sm btn-outline-secondary d-none">
-              Mostrar todos los integrantes
-            </button>
+          <div id="progress-no-team-banner" class="alert alert-light border small text-muted d-none mb-0">
+            <i class="bi bi-info-circle me-1 text-primary"></i>
+            Tu usuario <code>@github</code> aún no está inscrito en un equipo dentro de esta olimpiada. Registra tu equipo en <strong>Registrar Equipo</strong> para ver aquí el conteo individual de tus integrantes, ramas y línea de tiempo.
           </div>
-          <div class="row g-3 mb-4" id="progress-members-cards"></div>
 
-          <!-- Ramas: Creadas, Actualizadas, Eliminadas y Más Activa -->
-          <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
-            <i class="bi bi-diagram-3-fill me-1"></i>Actividad de Ramas (Creadas, Actualizadas, Eliminadas y Más Activa)
-          </h3>
-          <div class="row g-2 mb-4" id="progress-branches-cards"></div>
+          <div id="progress-my-team-detail">
+            <!-- KPIs de actividad del equipo -->
+            <div class="row g-2 mb-4" id="progress-kpis"></div>
 
-          <!-- Línea de tiempo visual de Commits, Merges y Ramas -->
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
-              <i class="bi bi-clock-history me-1"></i>Línea de Tiempo de Commits, Merges y Ramas
+            <!-- Aportes Individuales por Integrante de ese equipo -->
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-people-fill me-1"></i>Conteo Individual de Commits por Integrante
+              </h3>
+              <button type="button" id="btn-clear-user-filter" class="btn btn-sm btn-outline-secondary d-none">
+                Mostrar todos los integrantes
+              </button>
+            </div>
+            <div class="row g-3 mb-4" id="progress-members-cards"></div>
+
+            <!-- Ramas de ese equipo: Creadas, Actualizadas, Eliminadas y Más Activa -->
+            <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+              <i class="bi bi-diagram-3-fill me-1"></i>Actividad de Ramas (Creadas, Actualizadas, Eliminadas y Más Activa)
             </h3>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar eventos">
-              <button type="button" class="btn btn-outline-primary active timeline-type-btn" data-type="ALL">Todos</button>
-              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="COMMIT">Commits</button>
-              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="MERGE">Merges</button>
-              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="BRANCH">Ramas</button>
+            <div class="row g-2 mb-4" id="progress-branches-cards"></div>
+
+            <!-- Línea de tiempo visual de Commits, Merges y Ramas -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-clock-history me-1"></i>Línea de Tiempo de Commits, Merges y Ramas
+              </h3>
+              <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar eventos">
+                <button type="button" class="btn btn-outline-primary active timeline-type-btn" data-type="ALL">Todos</button>
+                <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="COMMIT">Commits</button>
+                <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="MERGE">Merges</button>
+                <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="BRANCH">Ramas</button>
+              </div>
+            </div>
+            <div id="progress-timeline-container" class="uptpc-timeline"></div>
+          </div>
+        </div>
+
+        <!-- ÚNICA TABLA RESUMEN DE TODOS LOS GRUPOS REGISTRADOS EN LA OLIMPIADA -->
+        <div class="uptpc-card p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-table me-1"></i>Resumen de Actividad de Todos los Grupos Registrados
+              </h3>
+              <div class="small text-muted">Panorama general de commits, merges y ramas de los repositorios participantes en esta olimpiada.</div>
             </div>
           </div>
-          <div id="progress-timeline-container" class="uptpc-timeline mb-4"></div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Grupo / Repositorio</th>
+                  <th class="text-center">Total Commits</th>
+                  <th class="text-center">Fusiones (Merges)</th>
+                  <th class="text-center">Ramas Activas</th>
+                  <th class="text-center">Ramas Eliminadas</th>
+                  <th>Rama Más Activa</th>
+                </tr>
+              </thead>
+              <tbody id="progress-all-teams-summary-body"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
