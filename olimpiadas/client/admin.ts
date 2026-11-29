@@ -28,6 +28,7 @@ import {
   olympiadStatusBadge,
   roleBadge,
   showAlert,
+  showFeedbackModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 
@@ -70,6 +71,15 @@ const DUP_CAT_PICKER: CategoryPickerRefs = {
   selectId: 'dup-oly-category-select',
   customInputId: 'dup-oly-category-custom',
 };
+
+function showAdminResult(
+  message: string,
+  variant: 'success' | 'danger' | 'warning' | 'info' = 'info',
+  title?: string,
+  details?: Array<{ label: string; value: string }>
+): void {
+  showFeedbackModal({ title, message, variant, details }, 'admin-alert');
+}
 
 function hideBootstrapModal(modalId: string): void {
   const modalEl = byId(modalId);
@@ -356,9 +366,9 @@ function renderRubricsList(): void {
       try {
         await apiRequest(`/rubrics/${id}`, { method: 'DELETE' });
         await loadMonitorAndEvalData(true);
-        showAlert('admin-alert', 'Criterio eliminado y puntajes recalculados.', 'success');
+        showAdminResult('Criterio eliminado y puntajes recalculados en Turso.', 'success', 'Rúbrica Actualizada');
       } catch (err) {
-        showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando criterio.', 'danger');
+        showAdminResult(err instanceof Error ? err.message : 'Error eliminando criterio.', 'danger');
       }
     });
   });
@@ -503,8 +513,13 @@ async function loadUsers(): Promise<void> {
           body: { isActive: !currentlyActive },
         });
         await loadUsers();
+        showAdminResult(
+          currentlyActive ? 'Cuenta desactivada en Turso.' : 'Cuenta activada en Turso.',
+          'success',
+          'Estado de Cuenta'
+        );
       } catch (err) {
-        showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando usuario.', 'danger');
+        showAdminResult(err instanceof Error ? err.message : 'Error actualizando usuario.', 'danger');
       }
     });
   });
@@ -517,9 +532,9 @@ async function loadUsers(): Promise<void> {
       try {
         await apiRequest(`/users/${id}`, { method: 'DELETE' });
         await loadUsers();
-        showAlert('admin-alert', `Cuenta "${user.username}" eliminada.`, 'success');
+        showAdminResult(`Cuenta "${user.username}" eliminada de Turso.`, 'success', 'Usuario Eliminado');
       } catch (err) {
-        showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando cuenta.', 'danger');
+        showAdminResult(err instanceof Error ? err.message : 'Error eliminando cuenta.', 'danger');
       }
     });
   });
@@ -591,7 +606,11 @@ async function initAdmin(): Promise<void> {
       await onAuthenticated(data.user);
       showAlert('admin-alert', `Sesión iniciada como ${data.user.displayName} (${data.user.role}).`, 'success');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error al iniciar sesión.', 'danger');
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error al iniciar sesión.',
+        'danger',
+        'Error de Autenticación'
+      );
     }
   });
 
@@ -610,7 +629,7 @@ async function initAdmin(): Promise<void> {
     const newPassword = byId<HTMLInputElement>('my-new-password').value;
     const confirmPassword = byId<HTMLInputElement>('my-confirm-password').value;
     if (newPassword !== confirmPassword) {
-      showAlert('admin-alert', 'La confirmación no coincide con la nueva contraseña.', 'warning');
+      showAdminResult('La confirmación no coincide con la nueva contraseña.', 'warning', 'Validación');
       return;
     }
     try {
@@ -620,9 +639,9 @@ async function initAdmin(): Promise<void> {
       });
       byId<HTMLFormElement>('change-password-form').reset();
       hideBootstrapModal('change-password-modal');
-      showAlert('admin-alert', 'Tu contraseña ha sido actualizada correctamente.', 'success');
+      showAdminResult('Tu contraseña ha sido actualizada correctamente en Turso.', 'success', 'Contraseña Actualizada');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando contraseña.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error cambiando contraseña.', 'danger');
     }
   });
 
@@ -645,13 +664,18 @@ async function initAdmin(): Promise<void> {
         body: { olympiadId: state.selectedOlympiadId },
       });
       await loadMonitorAndEvalData(true);
-      showAlert(
-        'admin-alert',
+      showAdminResult(
         `GitHub sincronizado en Turso: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s).`,
-        report.errors.length > 0 ? 'warning' : 'success'
+        report.errors.length > 0 ? 'warning' : 'success',
+        'Sincronización GitHub → Turso',
+        [
+          { label: 'Equipos sincronizados', value: String(report.syncedTeams) },
+          { label: 'Nuevos eventos', value: String(report.newLogs) },
+          { label: 'Errores', value: String(report.errors.length) },
+        ]
       );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error sincronizando GitHub.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error sincronizando GitHub.', 'danger');
     } finally {
       btn.disabled = false;
     }
@@ -677,9 +701,19 @@ async function initAdmin(): Promise<void> {
       state.selectedOlympiadId = data.olympiad.id;
       await loadOlympiads();
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', `Olimpiada "${data.olympiad.name}" creada correctamente.`, 'success');
+      showAdminResult(
+        `Olimpiada "${data.olympiad.name}" creada correctamente en Turso.`,
+        'success',
+        'Olimpiada Creada',
+        [
+          { label: 'Nombre', value: data.olympiad.name },
+          { label: 'Categoría', value: data.olympiad.category },
+          { label: 'Máx. integrantes', value: String(data.olympiad.maxMembers) },
+          { label: 'Estado', value: data.olympiad.status },
+        ]
+      );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando olimpiada.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error creando olimpiada.', 'danger');
     }
   });
 
@@ -693,15 +727,15 @@ async function initAdmin(): Promise<void> {
         body: { status: nextStatus },
       });
       await loadOlympiads();
-      showAlert(
-        'admin-alert',
+      showAdminResult(
         nextStatus === 'ACTIVE'
           ? `Olimpiada "${current.name}" ABIERTA para inscripciones.`
           : `Olimpiada "${current.name}" CERRADA (solo consulta de resultados).`,
-        'success'
+        'success',
+        'Estado Actualizado'
       );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando estado.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error cambiando estado.', 'danger');
     }
   });
 
@@ -744,13 +778,19 @@ async function initAdmin(): Promise<void> {
       state.selectedOlympiadId = data.olympiad.id;
       await loadOlympiads();
       await loadMonitorAndEvalData(true);
-      showAlert(
-        'admin-alert',
-        `Edición "${data.olympiad.name}" duplicada correctamente (${data.copiedRubricsCount} criterio(s) copiados).`,
-        'success'
+      showAdminResult(
+        `Edición "${data.olympiad.name}" duplicada correctamente en Turso.`,
+        'success',
+        'Edición Duplicada',
+        [
+          { label: 'Nueva edición', value: data.olympiad.name },
+          { label: 'Categoría', value: data.olympiad.category },
+          { label: 'Máx. integrantes', value: String(data.olympiad.maxMembers) },
+          { label: 'Rúbricas copiadas', value: String(data.copiedRubricsCount) },
+        ]
       );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error duplicando olimpiada.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error duplicando olimpiada.', 'danger');
     }
   });
 
@@ -769,11 +809,29 @@ async function initAdmin(): Promise<void> {
       body.status = byId<HTMLSelectElement>('edit-oly-status').value;
     }
     try {
-      await apiRequest(`/olympiads/${state.selectedOlympiadId}`, { method: 'PATCH', body });
+      const updated = await apiRequest<{ olympiad: Olympiad }>(`/olympiads/${state.selectedOlympiadId}`, {
+        method: 'PATCH',
+        body,
+      });
       await loadOlympiads();
-      showAlert('admin-alert', 'Olimpiada y plantilla README.md actualizadas en Turso.', 'success');
+      showAdminResult(
+        'Olimpiada y plantilla README.md actualizadas en Turso.',
+        'success',
+        'Cambios Guardados en Turso',
+        [
+          { label: 'Olimpiada', value: updated.olympiad.name },
+          { label: 'Categoría', value: updated.olympiad.category },
+          { label: 'Máx. integrantes', value: String(updated.olympiad.maxMembers) },
+          { label: 'Estado', value: updated.olympiad.status },
+          { label: 'Plantilla README.md', value: `${updated.olympiad.readmeTemplate.length} caracteres` },
+        ]
+      );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando olimpiada.', 'danger');
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error guardando olimpiada.',
+        'danger',
+        'Error al Guardar en Turso'
+      );
     }
   });
 
@@ -787,9 +845,9 @@ async function initAdmin(): Promise<void> {
       state.selectedOlympiadId = null;
       await loadOlympiads();
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', `Olimpiada "${current.name}" eliminada.`, 'success');
+      showAdminResult(`Olimpiada "${current.name}" eliminada de Turso.`, 'success', 'Olimpiada Eliminada');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando olimpiada.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error eliminando olimpiada.', 'danger');
     }
   });
 
@@ -799,7 +857,7 @@ async function initAdmin(): Promise<void> {
       byId<HTMLTextAreaElement>('edit-oly-template').value = data.template;
       showAlert('admin-alert', 'Borrador oficial cargado en el editor (recuerda presionar Guardar).', 'info');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cargando plantilla.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error cargando plantilla.', 'danger');
     }
   });
 
@@ -819,9 +877,9 @@ async function initAdmin(): Promise<void> {
       });
       byId<HTMLFormElement>('add-rubric-form').reset();
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', 'Criterio de rúbrica agregado.', 'success');
+      showAdminResult('Criterio de rúbrica agregado correctamente en Turso.', 'success', 'Rúbrica Actualizada');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando criterio.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error creando criterio.', 'danger');
     }
   });
 
@@ -840,9 +898,9 @@ async function initAdmin(): Promise<void> {
       });
       hideBootstrapModal('edit-rubric-modal');
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', 'Criterio de rúbrica actualizado.', 'success');
+      showAdminResult('Criterio de rúbrica actualizado en Turso.', 'success', 'Rúbrica Actualizada');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando criterio.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error actualizando criterio.', 'danger');
     }
   });
 
@@ -888,9 +946,9 @@ async function initAdmin(): Promise<void> {
       });
       hideBootstrapModal('edit-team-modal');
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', 'Datos del equipo actualizados.', 'success');
+      showAdminResult('Datos del equipo actualizados en Turso.', 'success', 'Equipo Actualizado');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando equipo.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error actualizando equipo.', 'danger');
     }
   });
 
@@ -901,9 +959,9 @@ async function initAdmin(): Promise<void> {
     try {
       await apiRequest(`/teams/${team.id}`, { method: 'DELETE' });
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', `Equipo "${team.teamName}" eliminado de Turso.`, 'success');
+      showAdminResult(`Equipo "${team.teamName}" eliminado de Turso.`, 'success', 'Equipo Eliminado');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error eliminando equipo.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error eliminando equipo.', 'danger');
     }
   });
 
@@ -921,9 +979,9 @@ async function initAdmin(): Promise<void> {
     try {
       await apiRequest(`/teams/${teamId}/rubric-scores`, { method: 'PUT', body: { scores } });
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', 'Puntajes de rúbrica guardados.', 'success');
+      showAdminResult('Puntajes de rúbrica guardados en Turso.', 'success', 'Evaluación Guardada');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando rúbrica.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error guardando rúbrica.', 'danger');
     }
   });
 
@@ -940,9 +998,9 @@ async function initAdmin(): Promise<void> {
         },
       });
       await loadMonitorAndEvalData(true);
-      showAlert('admin-alert', 'Puntaje manual del evaluador actualizado.', 'success');
+      showAdminResult('Puntaje manual del evaluador actualizado en Turso.', 'success', 'Puntaje Guardado');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error guardando puntaje manual.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error guardando puntaje manual.', 'danger');
     }
   });
 
@@ -959,9 +1017,13 @@ async function initAdmin(): Promise<void> {
       const msg = res.githubBranchProtection.warning
         ? `Estado main actualizado. ${res.githubBranchProtection.warning}`
         : 'Estado de rama main actualizado correctamente.';
-      showAlert('admin-alert', msg, 'info');
+      showAdminResult(
+        msg,
+        res.githubBranchProtection.warning ? 'warning' : 'success',
+        'Control de Rama main'
+      );
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error cambiando congelamiento.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error cambiando congelamiento.', 'danger');
     }
   });
 
@@ -979,9 +1041,9 @@ async function initAdmin(): Promise<void> {
       });
       byId<HTMLFormElement>('create-user-form').reset();
       await loadUsers();
-      showAlert('admin-alert', 'Cuenta creada correctamente.', 'success');
+      showAdminResult('Cuenta creada correctamente en Turso.', 'success', 'Usuario Creado');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error creando cuenta.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error creando cuenta.', 'danger');
     }
   });
 
@@ -1001,9 +1063,9 @@ async function initAdmin(): Promise<void> {
       await apiRequest(`/users/${id}`, { method: 'PATCH', body });
       hideBootstrapModal('edit-user-modal');
       await loadUsers();
-      showAlert('admin-alert', 'Cuenta actualizada correctamente.', 'success');
+      showAdminResult('Cuenta actualizada correctamente en Turso.', 'success', 'Usuario Actualizado');
     } catch (err) {
-      showAlert('admin-alert', err instanceof Error ? err.message : 'Error actualizando cuenta.', 'danger');
+      showAdminResult(err instanceof Error ? err.message : 'Error actualizando cuenta.', 'danger');
     }
   });
 

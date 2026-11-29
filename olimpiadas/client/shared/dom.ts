@@ -35,6 +35,134 @@ export function clearAlert(containerId: string): void {
   if (box) box.innerHTML = '';
 }
 
+export interface FeedbackModalOptions {
+  title?: string;
+  message: string;
+  variant?: 'success' | 'danger' | 'warning' | 'info';
+  details?: Array<{ label: string; value: string }>;
+}
+
+const MODAL_VARIANT_CFG: Record<
+  'success' | 'danger' | 'warning' | 'info',
+  { headerCls: string; iconCls: string; defaultTitle: string; btnCls: string }
+> = {
+  success: {
+    headerCls: 'bg-success text-white',
+    iconCls: 'bi-check-circle-fill text-success',
+    defaultTitle: 'Actualización Aplicada',
+    btnCls: 'btn-success',
+  },
+  danger: {
+    headerCls: 'bg-danger text-white',
+    iconCls: 'bi-x-octagon-fill text-danger',
+    defaultTitle: 'Error en la Operación',
+    btnCls: 'btn-danger',
+  },
+  warning: {
+    headerCls: 'bg-warning text-dark',
+    iconCls: 'bi-exclamation-triangle-fill text-warning',
+    defaultTitle: 'Completado con Advertencias',
+    btnCls: 'btn-warning',
+  },
+  info: {
+    headerCls: 'text-white',
+    iconCls: 'bi-info-circle-fill text-primary',
+    defaultTitle: 'Información del Sistema',
+    btnCls: 'btn-uptpc',
+  },
+};
+
+function ensureFeedbackModalElement(): HTMLElement {
+  let modalEl = document.getElementById('uptpc-feedback-modal');
+  if (modalEl) return modalEl;
+
+  modalEl = document.createElement('div');
+  modalEl.id = 'uptpc-feedback-modal';
+  modalEl.className = 'modal fade';
+  modalEl.tabIndex = -1;
+  modalEl.setAttribute('aria-hidden', 'true');
+  modalEl.innerHTML = `
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div id="uptpc-fb-header" class="modal-header">
+          <h2 id="uptpc-fb-title" class="modal-title h6 fw-bold mb-0"></h2>
+          <button type="button" id="uptpc-fb-close-x" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-4 text-center">
+          <div class="mb-3">
+            <i id="uptpc-fb-icon" class="bi" style="font-size: 3rem;"></i>
+          </div>
+          <p id="uptpc-fb-message" class="fw-semibold mb-3"></p>
+          <div id="uptpc-fb-details" class="text-start small rounded border p-3 bg-light d-none"></div>
+        </div>
+        <div class="modal-footer bg-light justify-content-center">
+          <button type="button" id="uptpc-fb-ok" class="btn btn-sm px-4" data-bs-dismiss="modal">Entendido</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modalEl);
+  return modalEl;
+}
+
+/**
+ * Displays a visual Bootstrap modal confirming success or showing errors,
+ * while optionally syncing the top inline alert container.
+ */
+export function showFeedbackModal(
+  options: FeedbackModalOptions,
+  inlineAlertId?: string
+): void {
+  const variant = options.variant ?? 'info';
+  if (inlineAlertId) {
+    showAlert(inlineAlertId, options.message, variant);
+  }
+
+  const cfg = MODAL_VARIANT_CFG[variant];
+  const modalEl = ensureFeedbackModalElement();
+  const headerEl = byId('uptpc-fb-header');
+  const closeX = byId('uptpc-fb-close-x');
+  const titleEl = byId('uptpc-fb-title');
+  const iconEl = byId('uptpc-fb-icon');
+  const msgEl = byId('uptpc-fb-message');
+  const detailsEl = byId('uptpc-fb-details');
+  const okBtn = byId('uptpc-fb-ok');
+
+  headerEl.className = `modal-header ${cfg.headerCls}`;
+  headerEl.style.background =
+    variant === 'info'
+      ? 'linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%)'
+      : '';
+  closeX.className = variant === 'warning' ? 'btn-close' : 'btn-close btn-close-white';
+  titleEl.textContent = options.title ?? cfg.defaultTitle;
+  iconEl.className = `bi ${cfg.iconCls}`;
+  msgEl.textContent = options.message;
+  okBtn.className = `btn btn-sm px-4 ${cfg.btnCls}`;
+
+  if (options.details && options.details.length > 0) {
+    detailsEl.classList.remove('d-none');
+    detailsEl.innerHTML = options.details
+      .map(
+        (d) =>
+          `<div class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary-subtle">
+             <span class="text-muted">${esc(d.label)}:</span>
+             <span class="fw-semibold text-end">${esc(d.value)}</span>
+           </div>`
+      )
+      .join('');
+  } else {
+    detailsEl.classList.add('d-none');
+    detailsEl.innerHTML = '';
+  }
+
+  const bs = (
+    window as unknown as {
+      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };
+    }
+  ).bootstrap;
+  bs?.Modal?.getOrCreateInstance(modalEl).show();
+}
+
 export function olympiadStatusBadge(status: OlympiadStatus): string {
   const map: Record<OlympiadStatus, { cls: string; label: string }> = {
     ACTIVE: { cls: 'text-bg-success', label: 'Activa' },
