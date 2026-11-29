@@ -65,6 +65,29 @@ describe('Shared utilities & README generator', () => {
     assert.ok(rendered.includes('GNU GPL v3.0'));
   });
 
+  it('renders extra members cleanly when maxMembers > 4', () => {
+    const rendered = renderReadmeTemplate(DEFAULT_README_TEMPLATE, {
+      projectName: 'MacroApp',
+      teamName: 'HexaTeam',
+      description: 'Equipo de 6 personas.',
+      members: [
+        { name: 'U1', github: 'u1' },
+        { name: 'U2', github: 'u2' },
+        { name: 'U3', github: 'u3' },
+        { name: 'U4', github: 'u4' },
+        { name: 'U5', github: 'u5' },
+        { name: 'U6', github: 'u6' },
+      ],
+      repoUrl: 'https://github.com/UPTPC/olimpiada-2026-hexateam',
+      repoSlug: 'olimpiada-2026-hexateam',
+      olympiadName: 'Olimpiada 2026',
+    });
+
+    assert.ok(rendered.includes('- U4 (@u4)'));
+    assert.ok(rendered.includes('- U5 (@u5)'));
+    assert.ok(rendered.includes('- U6 (@u6)'));
+  });
+
   it('computes total score accurately', () => {
     assert.equal(computeTotalScore(75.5, 12.25), 87.75);
   });
@@ -415,6 +438,7 @@ describe('API router integration (in-memory libSQL)', () => {
         slug: 'olimpiada-2027',
         githubTopic: 'olimpiada-2027',
         category: 'Entrenamiento de Inteligencia Artificial',
+        maxMembers: 6,
         status: 'DRAFT',
         copyRubrics: true,
       }),
@@ -422,11 +446,26 @@ describe('API router integration (in-memory libSQL)', () => {
     });
     assert.equal(dupRes.status, 201);
     const dupData = dupRes.body as {
-      data: { olympiad: { id: number; category: string; status: string }; copiedRubricsCount: number };
+      data: {
+        olympiad: { id: number; category: string; maxMembers: number; status: string };
+        copiedRubricsCount: number;
+      };
     };
     assert.equal(dupData.data.olympiad.category, 'Entrenamiento de Inteligencia Artificial');
+    assert.equal(dupData.data.olympiad.maxMembers, 6);
     assert.equal(dupData.data.olympiad.status, 'DRAFT');
     assert.equal(dupData.data.copiedRubricsCount, 1);
+
+    // Check participant cookie & /my-teams matching + /auth/github/status
+    const ghStatusRes = await routeRequest({
+      method: 'GET',
+      route: '/auth/github/status',
+      query: {},
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(ghStatusRes.status, 200);
 
     const dupId = dupData.data.olympiad.id;
 

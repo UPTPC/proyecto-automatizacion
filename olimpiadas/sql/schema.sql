@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS olympiads (
   slug TEXT NOT NULL UNIQUE,
   github_topic TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'Desarrollo de Software',
+  max_members INTEGER NOT NULL DEFAULT 4,
   readme_template TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'ACTIVE', 'CLOSED')),
   created_by INTEGER REFERENCES olympiad_users(id),

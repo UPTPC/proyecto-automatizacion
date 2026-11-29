@@ -69,10 +69,11 @@ export function isValidGitHubUsername(username: string): boolean {
 }
 
 /**
- * Cleans and deduplicates team members up to MAX_TEAM_MEMBERS.
+ * Cleans and deduplicates team members up to `maxMembers`.
  */
-export function sanitizeMembers(raw: unknown): TeamMember[] {
+export function sanitizeMembers(raw: unknown, maxMembers = MAX_TEAM_MEMBERS): TeamMember[] {
   if (!Array.isArray(raw)) return [];
+  const limit = Math.max(1, Math.min(20, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
   const seen = new Set<string>();
   const cleaned: TeamMember[] = [];
 
@@ -86,7 +87,7 @@ export function sanitizeMembers(raw: unknown): TeamMember[] {
     if (seen.has(key)) continue;
     seen.add(key);
     cleaned.push({ name: name.slice(0, 80), github: githubRaw.slice(0, 39) });
-    if (cleaned.length >= MAX_TEAM_MEMBERS) break;
+    if (cleaned.length >= limit) break;
   }
 
   return cleaned;

@@ -24,10 +24,25 @@ export interface Olympiad {
   slug: string;
   githubTopic: string;
   category: string;
+  maxMembers: number;
   readmeTemplate: string;
   status: OlympiadStatus;
   createdBy: number | null;
   createdAt: string;
+}
+
+export interface ParticipantSession {
+  githubUsername: string;
+  displayName: string;
+  avatarUrl: string;
+  authMode: 'github_oauth' | 'team_registration';
+  teamId?: number;
+}
+
+export interface ParticipantTeamOverview extends LeaderboardEntry {
+  olympiadName: string;
+  olympiadCategory: string;
+  olympiadStatus: OlympiadStatus;
 }
 
 export interface OlympiadRubric {

@@ -64,6 +64,7 @@ async function runSchemaAndSeed(): Promise<void> {
       slug TEXT NOT NULL UNIQUE,
       github_topic TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'Desarrollo de Software',
+      max_members INTEGER NOT NULL DEFAULT 4,
       readme_template TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'ACTIVE', 'CLOSED')),
       created_by INTEGER REFERENCES olympiad_users(id),
@@ -125,6 +126,7 @@ async function runSchemaAndSeed(): Promise<void> {
 
   // Forward-safe migrations if tables already existed without optional helper columns
   await ensureColumn(client, 'olympiads', 'category', "TEXT NOT NULL DEFAULT 'Desarrollo de Software'");
+  await ensureColumn(client, 'olympiads', 'max_members', 'INTEGER NOT NULL DEFAULT 4');
   await ensureColumn(client, 'olympiad_teams', 'description', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(client, 'olympiad_teams', 'last_synced_at', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'external_id', 'TEXT');

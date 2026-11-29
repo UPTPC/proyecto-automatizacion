@@ -66,6 +66,8 @@ export async function handleOlimpiadasHttp(
     : '';
 
   const isHttps = headers['x-forwarded-proto'] === 'https';
+  const host = headers['x-forwarded-host'] || headers.host || 'localhost:3000';
+  const origin = `${isHttps ? 'https' : 'http'}://${host}`;
 
   const result = await routeRequest({
     method: req.method || 'GET',
@@ -74,13 +76,19 @@ export async function handleOlimpiadasHttp(
     headers,
     rawBody,
     isHttps,
+    origin,
   });
 
   res.statusCode = result.status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
   for (const [k, v] of Object.entries(result.headers)) {
     res.setHeader(k, v);
   }
+  if (result.redirectLocation) {
+    res.setHeader('Location', result.redirectLocation);
+    res.end();
+    return;
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(result.body));
 }

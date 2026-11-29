@@ -1,11 +1,17 @@
 import type { Client } from '@libsql/client';
-import type { AuthUser, UserRole } from '../shared/types.js';
+import type { AuthUser, ParticipantSession, UserRole } from '../shared/types.js';
 import { getServerConfig } from './config.js';
-import { signSessionToken, verifySessionToken } from './crypto.js';
+import {
+  signSessionToken,
+  signSignedPayload,
+  verifySessionToken,
+  verifySignedPayload,
+} from './crypto.js';
 import { mapUserRow } from './mappers.js';
 import { HttpError } from './validation.js';
 
 export const SESSION_COOKIE_NAME = 'uptpc_olimpiadas_session';
+export const PARTICIPANT_COOKIE_NAME = 'uptpc_participant_session';
 
 export function parseCookieHeader(cookieHeader: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
@@ -27,15 +33,14 @@ export function parseCookieHeader(cookieHeader: string | undefined): Record<stri
   return cookies;
 }
 
-export function buildSessionCookie(user: AuthUser, isHttps: boolean): string {
+function buildCookieString(name: string, value: string, maxAge: number, isHttps: boolean): string {
   const cfg = getServerConfig();
-  const token = signSessionToken(user, cfg.sessionSecret);
   const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(value)}`,
     'HttpOnly',
     'Path=/',
     'SameSite=Lax',
-    `Max-Age=${60 * 60 * 12}`,
+    `Max-Age=${maxAge}`,
   ];
   if (isHttps || cfg.isProduction) {
     parts.push('Secure');
@@ -43,19 +48,52 @@ export function buildSessionCookie(user: AuthUser, isHttps: boolean): string {
   return parts.join('; ');
 }
 
-export function buildClearSessionCookie(isHttps: boolean): string {
+export function buildSessionCookie(user: AuthUser, isHttps: boolean): string {
   const cfg = getServerConfig();
-  const parts = [
-    `${SESSION_COOKIE_NAME}=`,
-    'HttpOnly',
-    'Path=/',
-    'SameSite=Lax',
-    'Max-Age=0',
-  ];
-  if (isHttps || cfg.isProduction) {
-    parts.push('Secure');
-  }
-  return parts.join('; ');
+  const token = signSessionToken(user, cfg.sessionSecret);
+  return buildCookieString(SESSION_COOKIE_NAME, token, 60 * 60 * 12, isHttps);
+}
+
+export function buildClearSessionCookie(isHttps: boolean): string {
+  return buildCookieString(SESSION_COOKIE_NAME, '', 0, isHttps);
+}
+
+export function buildParticipantCookie(session: ParticipantSession, isHttps: boolean): string {
+  const cfg = getServerConfig();
+  const token = signSignedPayload(
+    {
+      githubUsername: session.githubUsername,
+      displayName: session.displayName,
+      avatarUrl: session.avatarUrl,
+      authMode: session.authMode,
+      ...(session.teamId ? { teamId: session.teamId } : {}),
+    },
+    cfg.sessionSecret,
+    60 * 60 * 24 * 7 // 7 days
+  );
+  return buildCookieString(PARTICIPANT_COOKIE_NAME, token, 60 * 60 * 24 * 7, isHttps);
+}
+
+export function buildClearParticipantCookie(isHttps: boolean): string {
+  return buildCookieString(PARTICIPANT_COOKIE_NAME, '', 0, isHttps);
+}
+
+export function resolveParticipantSession(cookieHeader: string | undefined): ParticipantSession | null {
+  const cookies = parseCookieHeader(cookieHeader);
+  const rawToken = cookies[PARTICIPANT_COOKIE_NAME];
+  if (!rawToken) return null;
+
+  const cfg = getServerConfig();
+  const parsed = verifySignedPayload<ParticipantSession & Record<string, unknown>>(rawToken, cfg.sessionSecret);
+  if (!parsed || typeof parsed.githubUsername !== 'string') return null;
+
+  return {
+    githubUsername: parsed.githubUsername,
+    displayName: typeof parsed.displayName === 'string' ? parsed.displayName : parsed.githubUsername,
+    avatarUrl: typeof parsed.avatarUrl === 'string' ? parsed.avatarUrl : '',
+    authMode: parsed.authMode === 'github_oauth' ? 'github_oauth' : 'team_registration',
+    ...(typeof parsed.teamId === 'number' ? { teamId: parsed.teamId } : {}),
+  };
 }
 
 export async function resolveSessionUser(

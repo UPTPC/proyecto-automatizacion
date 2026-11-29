@@ -29,6 +29,7 @@ export function mapOlympiadRow(row: Row): Olympiad {
     slug: String(row.slug),
     githubTopic: String(row.github_topic),
     category: String(row.category || 'Desarrollo de Software'),
+    maxMembers: Math.max(1, Number(row.max_members ?? 4)),
     readmeTemplate: String(row.readme_template),
     status: String(row.status) as OlympiadStatus,
     createdBy: row.created_by === null || row.created_by === undefined ? null : Number(row.created_by),

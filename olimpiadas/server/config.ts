@@ -6,6 +6,8 @@ export interface ServerConfig {
   tursoUrl: string;
   tursoAuthToken: string | undefined;
   githubToken: string | undefined;
+  githubClientId: string | undefined;
+  githubClientSecret: string | undefined;
   githubWebhookSecret: string | undefined;
   sessionSecret: string;
   isProduction: boolean;
@@ -19,6 +21,8 @@ export function getServerConfig(): ServerConfig {
     process.env.REPO_CREATOR_TOKEN?.trim() ||
     process.env.GH_TOKEN?.trim() ||
     undefined;
+  const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || undefined;
+  const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || undefined;
   const githubWebhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() || undefined;
 
   // Derive a deterministic fallback HMAC key from KEY_TURSO if SESSION_SECRET is unset
@@ -34,6 +38,8 @@ export function getServerConfig(): ServerConfig {
     tursoUrl,
     tursoAuthToken,
     githubToken,
+    githubClientId,
+    githubClientSecret,
     githubWebhookSecret,
     sessionSecret,
     isProduction: process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL),

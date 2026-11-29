@@ -286,3 +286,59 @@ export async function applyGitHubMainFreeze(
     warning: `Estado guardado en Turso. Nota GitHub branch protection: ${msg}`,
   };
 }
+
+export interface GitHubOAuthUser {
+  login: string;
+  name: string;
+  avatarUrl: string;
+}
+
+/**
+ * Exchanges GitHub OAuth `code` for access token and resolves the authenticated GitHub user profile.
+ */
+export async function exchangeOAuthCodeForUser(params: {
+  code: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}): Promise<GitHubOAuthUser> {
+  const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'UPTPC-Olimpiadas-System/1.0',
+    },
+    body: JSON.stringify({
+      client_id: params.clientId,
+      client_secret: params.clientSecret,
+      code: params.code,
+      redirect_uri: params.redirectUri,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    throw new HttpError(502, `Error intercambiando código OAuth con GitHub (HTTP ${tokenRes.status}).`);
+  }
+
+  const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string; error_description?: string };
+  if (!tokenData.access_token) {
+    throw new HttpError(401, tokenData.error_description || tokenData.error || 'GitHub OAuth no devolvió access_token.');
+  }
+
+  const userRes = await githubFetch('/user', { token: tokenData.access_token });
+  if (!userRes.ok) {
+    throw new HttpError(502, `No se pudo leer el perfil de GitHub (HTTP ${userRes.status}).`);
+  }
+
+  const user = (await userRes.json()) as { login?: string; name?: string | null; avatar_url?: string };
+  if (!user.login) {
+    throw new HttpError(502, 'GitHub no devolvió el nombre de usuario.');
+  }
+
+  return {
+    login: user.login,
+    name: user.name?.trim() || user.login,
+    avatarUrl: user.avatar_url || '',
+  };
+}

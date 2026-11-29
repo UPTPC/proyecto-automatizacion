@@ -4,6 +4,7 @@ import type {
   LeaderboardEntry,
   Olympiad,
   OlympiadStatus,
+  ParticipantTeamOverview,
   TeamActivitySummary,
   TeamRegistrationResponse,
   UserActivitySummary,
@@ -13,19 +14,29 @@ import {
   buildGitHubRepoName,
   DEFAULT_OLYMPIAD_CATEGORY,
   isValidGitHubUsername,
+  MAX_TEAM_MEMBERS,
   sanitizeMembers,
   slugify,
 } from '../shared/utils.js';
 import {
+  buildClearParticipantCookie,
   buildClearSessionCookie,
+  buildParticipantCookie,
   buildSessionCookie,
   requireRole,
+  resolveParticipantSession,
   resolveSessionUser,
 } from './auth.js';
 import { getServerConfig } from './config.js';
-import { hashPassword, verifyGitHubWebhookSignature, verifyPassword } from './crypto.js';
+import {
+  hashPassword,
+  signSignedPayload,
+  verifyGitHubWebhookSignature,
+  verifyPassword,
+  verifySignedPayload,
+} from './crypto.js';
 import { ensureDatabaseReady, SEED_SUPER_ADMIN_USER } from './db.js';
-import { applyGitHubMainFreeze, createOlympiadRepository } from './github.js';
+import { applyGitHubMainFreeze, createOlympiadRepository, exchangeOAuthCodeForUser } from './github.js';
 import {
   mapActivityLogRow,
   mapOlympiadRow,
@@ -50,12 +61,14 @@ export interface InternalRequest {
   headers: Record<string, string | undefined>;
   rawBody: string;
   isHttps: boolean;
+  origin?: string;
 }
 
 export interface InternalResponse {
   status: number;
   headers: Record<string, string>;
   body: unknown;
+  redirectLocation?: string;
 }
 
 function parseBody(rawBody: string): Record<string, unknown> {
@@ -107,6 +120,7 @@ async function createOlympiadRecord(
     slug: unknown;
     githubTopic: unknown;
     category: unknown;
+    maxMembers: unknown;
     status: unknown;
     readmeTemplate: unknown;
   },
@@ -128,6 +142,11 @@ async function createOlympiadRecord(
       ? input.category.trim().slice(0, 80)
       : DEFAULT_OLYMPIAD_CATEGORY;
 
+  const maxMembersRaw = input.maxMembers !== undefined ? Number(input.maxMembers) : MAX_TEAM_MEMBERS;
+  if (!Number.isInteger(maxMembersRaw) || maxMembersRaw < 1 || maxMembersRaw > 20) {
+    throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
+  }
+
   const status = (typeof input.status === 'string' ? input.status : 'DRAFT') as OlympiadStatus;
   if (!['DRAFT', 'ACTIVE', 'CLOSED'].includes(status)) {
     throw new HttpError(400, 'Estado inválido. Usa DRAFT, ACTIVE o CLOSED.');
@@ -147,9 +166,9 @@ async function createOlympiadRecord(
   }
 
   const ins = await client.execute({
-    sql: `INSERT INTO olympiads (name, slug, github_topic, category, readme_template, status, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    args: [name, slug, githubTopic, category, readmeTemplate, status, userId],
+    sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, readme_template, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [name, slug, githubTopic, category, maxMembersRaw, readmeTemplate, status, userId],
   });
 
   return getOlympiadOrThrow(client, Number(ins.lastInsertRowid));
@@ -280,6 +299,146 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         args: [newHash, user.id],
       });
       return ok({ changed: true });
+    }
+
+    // ------------------------------------------------------------------
+    // PARTICIPANT GITHUB OAUTH & AUTO-SESSION
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/auth/github/status') {
+      const cfg = getServerConfig();
+      const participant = resolveParticipantSession(cookieHeader);
+      return ok({
+        oauthEnabled: Boolean(cfg.githubClientId && cfg.githubClientSecret),
+        participant,
+      });
+    }
+
+    if (method === 'GET' && route === '/auth/github/login') {
+      const cfg = getServerConfig();
+      if (!cfg.githubClientId || !cfg.githubClientSecret) {
+        return {
+          status: 302,
+          headers: {},
+          body: null,
+          redirectLocation: '/olimpiadas/?oauth=unconfigured',
+        };
+      }
+      const origin = req.origin || 'http://localhost:3000';
+      const callbackUrl = `${origin}/olimpiadas/api/auth/github/callback`;
+      const stateToken = signSignedPayload({ nonce: Date.now() }, cfg.sessionSecret, 600);
+      const authorizeUrl =
+        `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(cfg.githubClientId)}` +
+        `&redirect_uri=${encodeURIComponent(callbackUrl)}` +
+        `&scope=${encodeURIComponent('read:user')}` +
+        `&state=${encodeURIComponent(stateToken)}`;
+      return {
+        status: 302,
+        headers: {},
+        body: null,
+        redirectLocation: authorizeUrl,
+      };
+    }
+
+    if (method === 'GET' && route === '/auth/github/callback') {
+      const cfg = getServerConfig();
+      if (!cfg.githubClientId || !cfg.githubClientSecret) {
+        return { status: 302, headers: {}, body: null, redirectLocation: '/olimpiadas/?oauth=unconfigured' };
+      }
+      const code = req.query.code || '';
+      const stateToken = req.query.state || '';
+      if (!code || !stateToken || !verifySignedPayload(stateToken, cfg.sessionSecret)) {
+        return { status: 302, headers: {}, body: null, redirectLocation: '/olimpiadas/?oauth=error' };
+      }
+
+      const origin = req.origin || 'http://localhost:3000';
+      const callbackUrl = `${origin}/olimpiadas/api/auth/github/callback`;
+      const ghUser = await exchangeOAuthCodeForUser({
+        code,
+        clientId: cfg.githubClientId,
+        clientSecret: cfg.githubClientSecret,
+        redirectUri: callbackUrl,
+      });
+
+      const cookie = buildParticipantCookie(
+        {
+          githubUsername: ghUser.login,
+          displayName: ghUser.name,
+          avatarUrl: ghUser.avatarUrl,
+          authMode: 'github_oauth',
+        },
+        req.isHttps
+      );
+
+      return {
+        status: 302,
+        headers: { 'Set-Cookie': cookie },
+        body: null,
+        redirectLocation: '/olimpiadas/?oauth=ok',
+      };
+    }
+
+    if (method === 'POST' && route === '/auth/github/logout') {
+      return ok(
+        { loggedOut: true },
+        200,
+        { 'Set-Cookie': buildClearParticipantCookie(req.isHttps) }
+      );
+    }
+
+    if (method === 'GET' && route === '/my-teams') {
+      const participant = resolveParticipantSession(cookieHeader);
+      if (!participant) {
+        return ok({ participant: null, teams: [] as ParticipantTeamOverview[] });
+      }
+
+      const [teamsRes, countsRes] = await Promise.all([
+        client.execute({
+          sql: `SELECT t.*, o.name AS olympiad_name, o.category AS olympiad_category, o.status AS olympiad_status
+                FROM olympiad_teams t
+                INNER JOIN olympiads o ON o.id = t.olympiad_id
+                ORDER BY t.created_at DESC`,
+          args: [],
+        }),
+        client.execute({
+          sql: `SELECT team_id,
+                       SUM(CASE WHEN activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
+                       SUM(CASE WHEN activity_type = 'BRANCH' THEN 1 ELSE 0 END) AS branches,
+                       SUM(CASE WHEN activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges
+                FROM olympiad_activity_logs
+                GROUP BY team_id`,
+          args: [],
+        }),
+      ]);
+
+      const countsMap = new Map<number, TeamActivitySummary>();
+      for (const row of countsRes.rows) {
+        countsMap.set(Number(row.team_id), {
+          commits: Number(row.commits ?? 0),
+          branches: Number(row.branches ?? 0),
+          merges: Number(row.merges ?? 0),
+        });
+      }
+
+      const targetUserLower = participant.githubUsername.toLowerCase();
+      const myTeams: ParticipantTeamOverview[] = [];
+
+      for (const row of teamsRes.rows) {
+        const mapped = mapTeamRow(row);
+        const matchesMember = mapped.members.some((m) => m.github.toLowerCase() === targetUserLower);
+        const matchesRegisteredTeam = participant.teamId !== undefined && mapped.id === participant.teamId;
+        if (!matchesMember && !matchesRegisteredTeam) continue;
+
+        myTeams.push({
+          ...mapped,
+          rank: 0,
+          activity: countsMap.get(mapped.id) ?? { commits: 0, branches: 0, merges: 0 },
+          olympiadName: String(row.olympiad_name),
+          olympiadCategory: String(row.olympiad_category || 'Desarrollo de Software'),
+          olympiadStatus: String(row.olympiad_status) as OlympiadStatus,
+        });
+      }
+
+      return ok({ participant, teams: myTeams });
     }
 
     // ------------------------------------------------------------------
@@ -429,6 +588,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         slug: body.slug,
         githubTopic: body.githubTopic,
         category: body.category,
+        maxMembers: body.maxMembers,
         status: body.status,
         readmeTemplate: body.readmeTemplate,
       });
@@ -450,6 +610,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           slug: body.slug,
           githubTopic: body.githubTopic,
           category: body.category ?? source.category,
+          maxMembers: body.maxMembers ?? source.maxMembers,
           status: body.status ?? 'DRAFT',
           readmeTemplate: body.readmeTemplate ?? source.readmeTemplate,
         },
@@ -514,6 +675,11 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           body.category !== undefined
             ? requireNonEmptyString(body.category, 'categoría', 80)
             : current.category;
+        const maxMembers =
+          body.maxMembers !== undefined ? Number(body.maxMembers) : current.maxMembers;
+        if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 20) {
+          throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
+        }
         const status =
           body.status !== undefined
             ? (requireNonEmptyString(body.status, 'estado', 12) as OlympiadStatus)
@@ -524,9 +690,9 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
         await client.execute({
           sql: `UPDATE olympiads
-                SET name = ?, slug = ?, github_topic = ?, category = ?, readme_template = ?, status = ?
+                SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, readme_template = ?, status = ?
                 WHERE id = ?`,
-          args: [name, slug, githubTopic, category, readmeTemplate, status, olympiadId],
+          args: [name, slug, githubTopic, category, maxMembers, readmeTemplate, status, olympiadId],
         });
       }
 
@@ -647,7 +813,13 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const projectName = requireNonEmptyString(body.projectName, 'nombre del proyecto', 100);
       const teamName = requireNonEmptyString(body.teamName, 'nombre del equipo', 80);
       const description = optionalString(body.description, 1200);
-      const members = sanitizeMembers(body.members);
+      if (Array.isArray(body.members) && body.members.length > olympiad.maxMembers) {
+        throw new HttpError(
+          400,
+          `Esta olimpiada permite un máximo de ${olympiad.maxMembers} integrante(s) por equipo.`
+        );
+      }
+      const members = sanitizeMembers(body.members, olympiad.maxMembers);
 
       if (members.length === 0) {
         throw new HttpError(400, 'Debes registrar al menos 1 integrante con nombre y usuario de GitHub.');
@@ -745,13 +917,29 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
         args: [teamId],
       });
+      const createdTeam = mapTeamRow(createdRow.rows[0]!);
+      const existingParticipant = resolveParticipantSession(cookieHeader);
+      const responseHeaders: Record<string, string> = {};
+      if (!existingParticipant) {
+        responseHeaders['Set-Cookie'] = buildParticipantCookie(
+          {
+            githubUsername: leadUser,
+            displayName: members[0]?.name || leadUser,
+            avatarUrl: '',
+            authMode: 'team_registration',
+            teamId: createdTeam.id,
+          },
+          req.isHttps
+        );
+      }
+
       const responseData: TeamRegistrationResponse = {
-        team: mapTeamRow(createdRow.rows[0]!),
+        team: createdTeam,
         invitationsUrl: ghResult.invitationsUrl,
         collaborators: ghResult.collaborators,
         readmeGenerated: ghResult.readmeCommitted,
       };
-      return ok(responseData, 201);
+      return ok(responseData, 201, responseHeaders);
     }
 
     const teamMatch = matchPath(route, /^\/teams\/(\d+)$/);

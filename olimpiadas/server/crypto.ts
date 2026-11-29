@@ -39,29 +39,26 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 }
 
 /**
- * Signs a session payload into `<base64url>.<hmac-sha256-base64url>`.
+ * Generic HMAC-SHA256 signed payload signer with expiration.
  */
-export function signSessionToken(
-  user: { id: number; username: string; role: UserRole; displayName: string },
+export function signSignedPayload<T extends Record<string, unknown>>(
+  payload: T,
   secret: string,
   ttlSeconds = SESSION_TTL_SECONDS
 ): string {
-  const payload: SessionPayload = {
-    uid: user.id,
-    username: user.username,
-    role: user.role,
-    displayName: user.displayName,
-    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const wrapped = { ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
+  const encoded = Buffer.from(JSON.stringify(wrapped), 'utf8').toString('base64url');
   const signature = createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${signature}`;
 }
 
 /**
- * Verifies signature and expiration of a session token.
+ * Verifies generic HMAC-SHA256 signature and expiration.
  */
-export function verifySessionToken(token: string, secret: string): SessionPayload | null {
+export function verifySignedPayload<T extends Record<string, unknown>>(
+  token: string,
+  secret: string
+): (T & { exp: number }) | null {
   const dotIndex = token.indexOf('.');
   if (dotIndex <= 0) return null;
 
@@ -77,17 +74,42 @@ export function verifySessionToken(token: string, secret: string): SessionPayloa
   }
 
   try {
-    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
-    if (!parsed || typeof parsed.uid !== 'number' || typeof parsed.exp !== 'number') {
-      return null;
-    }
-    if (parsed.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T & { exp: number };
+    if (!parsed || typeof parsed.exp !== 'number') return null;
+    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
     return parsed;
   } catch {
     return null;
   }
+}
+
+/**
+ * Signs a staff session payload into `<base64url>.<hmac-sha256-base64url>`.
+ */
+export function signSessionToken(
+  user: { id: number; username: string; role: UserRole; displayName: string },
+  secret: string,
+  ttlSeconds = SESSION_TTL_SECONDS
+): string {
+  return signSignedPayload(
+    {
+      uid: user.id,
+      username: user.username,
+      role: user.role,
+      displayName: user.displayName,
+    },
+    secret,
+    ttlSeconds
+  );
+}
+
+/**
+ * Verifies signature and expiration of a staff session token.
+ */
+export function verifySessionToken(token: string, secret: string): SessionPayload | null {
+  const parsed = verifySignedPayload<Omit<SessionPayload, 'exp'>>(token, secret);
+  if (!parsed || typeof parsed.uid !== 'number') return null;
+  return parsed;
 }
 
 /**

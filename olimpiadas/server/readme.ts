@@ -88,23 +88,40 @@ export interface ReadmeTemplateVars {
 }
 
 /**
- * Renders the olympiad README.md template with team fields, omitting unused member bullet lines cleanly.
+ * Renders the olympiad README.md template with team fields, omitting unused member bullet lines cleanly
+ * and appending extra members if maxMembers > 4.
  */
 export function renderReadmeTemplate(template: string, vars: ReadmeTemplateVars): string {
   const source = template.trim() ? template : DEFAULT_README_TEMPLATE;
   let rendered = source;
+  const maxSlot = Math.max(4, vars.members.length);
+  const appendedLines: string[] = [];
 
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= maxSlot; i++) {
     const placeholder = `{{INTEGRANTE_${i}}}`;
     const member = vars.members[i - 1];
     if (member) {
       const formatted = `${member.name} (@${member.github})`;
-      rendered = rendered.split(placeholder).join(formatted);
-    } else {
-      // Remove empty list item lines like "- {{INTEGRANTE_3}}" cleanly
+      if (rendered.includes(placeholder)) {
+        rendered = rendered.split(placeholder).join(formatted);
+      } else {
+        appendedLines.push(`- ${formatted}`);
+      }
+    } else if (rendered.includes(placeholder)) {
       const lineRegex = new RegExp(`^[ \\t]*[-*][ \\t]*\\{\\{INTEGRANTE_${i}\\}\\}[ \\t]*\\r?\\n?`, 'gm');
       rendered = rendered.replace(lineRegex, '');
       rendered = rendered.split(placeholder).join('');
+    }
+  }
+
+  if (appendedLines.length > 0) {
+    const extraBlock = `\n${appendedLines.join('\n')}`;
+    if (rendered.includes('# Descripción del Proyecto')) {
+      rendered = rendered.replace('# Descripción del Proyecto', `${appendedLines.join('\n')}\n\n# Descripción del Proyecto`);
+    } else if (rendered.includes('# Integrantes')) {
+      rendered = rendered.replace(/^(# Integrantes[^\n]*\n(?:[ \t]*[-*][^\n]*\n)*)/m, `$1${appendedLines.join('\n')}\n`);
+    } else {
+      rendered += extraBlock;
     }
   }
 
