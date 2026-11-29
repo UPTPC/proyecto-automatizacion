@@ -862,20 +862,22 @@ async function initAdmin(): Promise<void> {
     }
   });
 
-  byId('edit-oly-max-members').addEventListener('change', () => {
-    const val = Number(byId<HTMLInputElement>('edit-oly-max-members').value);
-    if (!Number.isInteger(val) || val < 1 || val > 20) return;
-    const area = byId<HTMLTextAreaElement>('edit-oly-template');
-    area.value = syncReadmeTemplateMembers(area.value, val);
-    updateTemplateMembersHint(val);
-  });
+  const bindMaxMembersLiveSync = (
+    inputId: string,
+    textareaId: string,
+    updateHint = false
+  ): void => {
+    byId(inputId).addEventListener('input', () => {
+      const val = Number(byId<HTMLInputElement>(inputId).value);
+      if (!Number.isInteger(val) || val < 1 || val > 20) return;
+      const area = byId<HTMLTextAreaElement>(textareaId);
+      area.value = syncReadmeTemplateMembers(area.value, val);
+      if (updateHint) updateTemplateMembersHint(val);
+    });
+  };
 
-  byId('dup-oly-max-members').addEventListener('change', () => {
-    const val = Number(byId<HTMLInputElement>('dup-oly-max-members').value);
-    if (!Number.isInteger(val) || val < 1 || val > 20) return;
-    const area = byId<HTMLTextAreaElement>('dup-oly-template');
-    area.value = syncReadmeTemplateMembers(area.value, val);
-  });
+  bindMaxMembersLiveSync('edit-oly-max-members', 'edit-oly-template', true);
+  bindMaxMembersLiveSync('dup-oly-max-members', 'dup-oly-template', false);
 
   byId('btn-preview-readme').addEventListener('click', () => {
     const current = getSelectedOlympiad();
