@@ -17,14 +17,14 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 ## Endpoints `/olimpiadas/api/*`
 - `GET /health`: Verifica conexión e inicialización de esquema.
 - `GET /auth/me`, `POST /auth/login`, `POST /auth/logout`: Sesión cookie `HttpOnly` (`uptpc_olimpiadas_session`).
-- `GET /users`, `POST /users`, `PATCH /users/:id`: Solo `SUPER_ADMIN` (crea/edita `ADMIN` y `EVALUADOR`, protege `CIENCIA_TECNOLOGIA`).
+- `PATCH /auth/password`: Cambio de contraseña propio para cualquier usuario autenticado (`SUPER_ADMIN`, `ADMIN`, `EVALUADOR`).
+- `GET /users`, `POST /users`, `PATCH /users/:id`, `DELETE /users/:id`: Solo `SUPER_ADMIN` (CRUD total de `ADMIN`/`EVALUADOR`, protege eliminación/alteración de `CIENCIA_TECNOLOGIA`).
 - `GET /olympiads` (`?scope=all` si autenticado): Lista olimpiadas (incluye `category`).
 - `GET /olympiads/default-template`: Devuelve borrador oficial (`SUPER_ADMIN`/`ADMIN`).
-- `POST /olympiads`: Crea olimpiada con categoría (`SUPER_ADMIN`).
-- `POST /olympiads/:id/duplicate`: Duplica olimpiada (ej. 2026 → 2027) incluyendo plantilla `README.md` y rúbricas (`SUPER_ADMIN`).
-- `PATCH /olympiads/:id`: `SUPER_ADMIN` edita todo (`status`, `category`, etc.); `ADMIN` solo `readmeTemplate`.
+- `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`).
 - `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Gestión de rúbricas (`SUPER_ADMIN`/`ADMIN`).
 - `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M`.
+- `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).
 - `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso.
 - `GET /teams/:id/scores`: Detalle de rúbricas y puntajes del equipo (staff).
 - `PUT /teams/:id/rubric-scores`: Guarda puntajes de rúbrica y recalcula `rubric_score` (`SUPER_ADMIN`/`ADMIN`).

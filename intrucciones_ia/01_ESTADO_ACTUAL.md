@@ -6,7 +6,9 @@
 ## Qué está implementado y verificado
 - [x] Integración visual unificada en `index.html`, `lista.html`, `lista/index.html`, `olimpiadas/index.html` y `olimpiadas/admin/index.html` con efectos de brillo fugaz en botones, enlaces directos a `/olimpiadas/` y logos locales (`LOGO_UPTPC.png`, `cyt.png`, `educacion.png`, `mincyt.png`).
 - [x] En `/olimpiadas/`, si no hay olimpiadas `ACTIVE`, se oculta el formulario de inscripción y se muestran directamente los resultados de ediciones anteriores (`CLOSED`).
-- [x] En `/olimpiadas/admin/`: categorización de olimpiadas (presets + personalizada), botones rápidos Abrir/Cerrar (`ACTIVE`/`CLOSED`) en 1 clic y duplicación intuitiva de ediciones (ej. 2026 → 2027) copiando plantilla y rúbricas.
+- [x] Botones de navegación unificados (`Portal Olimpiadas`, `Panel Admin / Evaluador`, `Catálogo` `/lista`, `Inicio` `/`) con `cleanUrls: true` en Vercel (`/lista` sin `.html`).
+- [x] En `/lista`: tarjetas KPI corregidas con contraste legible, carga completa paginada desde GitHub API y paginador frontend para > 30 proyectos.
+- [x] En `/olimpiadas/admin/`: CRUD total para `SUPER_ADMIN` (olimpiadas, usuarios, equipos, rúbricas y cambio de contraseña propio con ojitos para mostrar/ocultar contraseñas en todos los campos password) y acceso directo destacado para crear olimpiadas.
 - [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
 - [x] `npm run build`, `npm test` (13/13) y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
 
