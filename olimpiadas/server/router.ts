@@ -255,6 +255,33 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       );
     }
 
+    if (method === 'PATCH' && route === '/auth/password') {
+      const user = await requireRole(client, cookieHeader);
+      const body = parseBody(req.rawBody);
+      const currentPassword = requireNonEmptyString(body.currentPassword, 'contraseña actual', 128);
+      const newPassword = requireNonEmptyString(body.newPassword, 'nueva contraseña', 128);
+
+      if (newPassword.length < 6) {
+        throw new HttpError(400, 'La nueva contraseña debe tener al menos 6 caracteres.');
+      }
+
+      const rowRes = await client.execute({
+        sql: 'SELECT password_hash FROM olympiad_users WHERE id = ? LIMIT 1',
+        args: [user.id],
+      });
+      const row = rowRes.rows[0];
+      if (!row || !(await verifyPassword(currentPassword, String(row.password_hash)))) {
+        throw new HttpError(401, 'La contraseña actual es incorrecta.');
+      }
+
+      const newHash = await hashPassword(newPassword);
+      await client.execute({
+        sql: 'UPDATE olympiad_users SET password_hash = ? WHERE id = ?',
+        args: [newHash, user.id],
+      });
+      return ok({ changed: true });
+    }
+
     // ------------------------------------------------------------------
     // USERS (SUPER_ADMIN ONLY)
     // ------------------------------------------------------------------
@@ -355,6 +382,25 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         args: [targetId],
       });
       return ok({ user: mapUserRow(updated.rows[0]!) });
+    }
+
+    if (method === 'DELETE' && userMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const targetId = parsePositiveInt(userMatch[0], 'id');
+      const existingRes = await client.execute({
+        sql: 'SELECT id, username, role FROM olympiad_users WHERE id = ? LIMIT 1',
+        args: [targetId],
+      });
+      const existingRow = existingRes.rows[0];
+      if (!existingRow) throw new HttpError(404, 'Usuario no encontrado.');
+      if (
+        String(existingRow.username).toUpperCase() === SEED_SUPER_ADMIN_USER ||
+        String(existingRow.role) === 'SUPER_ADMIN'
+      ) {
+        throw new HttpError(403, 'La cuenta raíz CIENCIA_TECNOLOGIA (SUPER_ADMIN) no puede eliminarse.');
+      }
+      await client.execute({ sql: 'DELETE FROM olympiad_users WHERE id = ?', args: [targetId] });
+      return ok({ deleted: true });
     }
 
     // ------------------------------------------------------------------
@@ -486,6 +532,14 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
       const updated = await getOlympiadOrThrow(client, olympiadId);
       return ok({ olympiad: updated });
+    }
+
+    if (method === 'DELETE' && olympiadMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const olympiadId = parsePositiveInt(olympiadMatch[0], 'olympiadId');
+      await getOlympiadOrThrow(client, olympiadId);
+      await client.execute({ sql: 'DELETE FROM olympiads WHERE id = ?', args: [olympiadId] });
+      return ok({ deleted: true });
     }
 
     // ------------------------------------------------------------------
@@ -698,6 +752,67 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         readmeGenerated: ghResult.readmeCommitted,
       };
       return ok(responseData, 201);
+    }
+
+    const teamMatch = matchPath(route, /^\/teams\/(\d+)$/);
+    if (method === 'PATCH' && teamMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const teamId = parsePositiveInt(teamMatch[0], 'teamId');
+      const curRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      const curRow = curRes.rows[0];
+      if (!curRow) throw new HttpError(404, 'Equipo no encontrado.');
+      const cur = mapTeamRow(curRow);
+
+      const body = parseBody(req.rawBody);
+      const projectName =
+        body.projectName !== undefined
+          ? requireNonEmptyString(body.projectName, 'nombre del proyecto', 100)
+          : cur.projectName;
+      const teamName =
+        body.teamName !== undefined
+          ? requireNonEmptyString(body.teamName, 'nombre del equipo', 80)
+          : cur.teamName;
+      const description =
+        body.description !== undefined ? optionalString(body.description, 1200) : cur.description;
+
+      let members = cur.members;
+      if (body.members !== undefined) {
+        const sanitized = sanitizeMembers(body.members);
+        if (sanitized.length === 0) {
+          throw new HttpError(400, 'Debe permanecer al menos 1 integrante válido.');
+        }
+        for (const m of sanitized) {
+          if (!isValidGitHubUsername(m.github)) {
+            throw new HttpError(400, `Usuario GitHub "${m.github}" inválido.`);
+          }
+        }
+        members = sanitized;
+      }
+
+      await client.execute({
+        sql: `UPDATE olympiad_teams
+              SET project_name = ?, team_name = ?, description = ?, members_json = ?
+              WHERE id = ?`,
+        args: [projectName, teamName, description, JSON.stringify(members), teamId],
+      });
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      return ok({ team: mapTeamRow(updatedRes.rows[0]!) });
+    }
+
+    if (method === 'DELETE' && teamMatch) {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      const teamId = parsePositiveInt(teamMatch[0], 'teamId');
+      const del = await client.execute({ sql: 'DELETE FROM olympiad_teams WHERE id = ?', args: [teamId] });
+      if (Number(del.rowsAffected ?? 0) === 0) {
+        throw new HttpError(404, 'Equipo no encontrado.');
+      }
+      return ok({ deleted: true });
     }
 
     // ------------------------------------------------------------------

@@ -427,5 +427,62 @@ describe('API router integration (in-memory libSQL)', () => {
     assert.equal(dupData.data.olympiad.category, 'Entrenamiento de Inteligencia Artificial');
     assert.equal(dupData.data.olympiad.status, 'DRAFT');
     assert.equal(dupData.data.copiedRubricsCount, 1);
+
+    const dupId = dupData.data.olympiad.id;
+
+    // SUPER_ADMIN can edit & delete team, delete user, change own password, and delete olympiad
+    const editTeamRes = await routeRequest({
+      method: 'PATCH',
+      route: `/teams/${teamId}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ projectName: 'Proyecto Alpha v2', teamName: 'Alpha v2' }),
+      isHttps: false,
+    });
+    assert.equal(editTeamRes.status, 200);
+    assert.equal(
+      (editTeamRes.body as { data: { team: { projectName: string } } }).data.team.projectName,
+      'Proyecto Alpha v2'
+    );
+
+    const changePwRes = await routeRequest({
+      method: 'PATCH',
+      route: '/auth/password',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({ currentPassword: 'CYT01012023', newPassword: 'nuevaClave123' }),
+      isHttps: false,
+    });
+    assert.equal(changePwRes.status, 200);
+
+    const reLogin = await routeRequest({
+      method: 'POST',
+      route: '/auth/login',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'nuevaClave123' }),
+      isHttps: false,
+    });
+    assert.equal(reLogin.status, 200);
+
+    const delTeamRes = await routeRequest({
+      method: 'DELETE',
+      route: `/teams/${teamId}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(delTeamRes.status, 200);
+
+    const delDupOlyRes = await routeRequest({
+      method: 'DELETE',
+      route: `/olympiads/${dupId}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(delDupOlyRes.status, 200);
   });
 });
