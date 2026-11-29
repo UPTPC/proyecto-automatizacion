@@ -1,4 +1,4 @@
-import type { ActivityType, OlympiadStatus, UserRole } from '../../shared/types.js';
+import type { ActivitySubtype, ActivityType, OlympiadStatus, UserRole } from '../../shared/types.js';
 
 export function esc(value: unknown): string {
   return String(value ?? '')
@@ -182,10 +182,18 @@ export function roleBadge(role: UserRole): string {
   return `<span class="badge ${map[role] ?? 'bg-secondary'}">${esc(role)}</span>`;
 }
 
-export function activityBadge(type: ActivityType): string {
-  const map: Record<ActivityType, { cls: string; icon: string; label: string }> = {
+export function activityBadge(type: ActivityType, subtype?: ActivitySubtype): string {
+  if (type === 'BRANCH') {
+    if (subtype === 'DELETED') {
+      return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-trash me-1"></i>RAMA ELIMINADA</span>';
+    }
+    if (subtype === 'UPDATED') {
+      return '<span class="badge bg-indigo-subtle text-primary border border-primary-subtle" style="background-color:#EEF2FF;"><i class="bi bi-arrow-up-circle me-1"></i>RAMA ACTUALIZADA</span>';
+    }
+    return '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-diagram-2 me-1"></i>RAMA CREADA</span>';
+  }
+  const map: Record<'COMMIT' | 'MERGE', { cls: string; icon: string; label: string }> = {
     COMMIT: { cls: 'bg-primary-subtle text-primary border border-primary-subtle', icon: 'bi-git', label: 'COMMIT' },
-    BRANCH: { cls: 'bg-info-subtle text-info-emphasis border border-info-subtle', icon: 'bi-diagram-2', label: 'RAMA' },
     MERGE: { cls: 'bg-success-subtle text-success border border-success-subtle', icon: 'bi-sign-merge-left', label: 'MERGE' },
   };
   const cfg = map[type] ?? { cls: 'bg-secondary', icon: 'bi-circle', label: type };

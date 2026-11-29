@@ -10,7 +10,7 @@
 - [x] En `/lista`: tarjetas KPI corregidas con contraste legible, carga completa paginada desde GitHub API y paginador frontend para > 30 proyectos.
 - [x] En `/olimpiadas/admin/`: CRUD total para `SUPER_ADMIN` (olimpiadas, usuarios, equipos, rúbricas y cambio de contraseña propio con ojitos para mostrar/ocultar contraseñas en todos los campos password) y acceso directo destacado para crear olimpiadas.
 - [x] Máximo de participantes por equipo (`max_members`) configurable por olimpiada desde `SUPER_ADMIN` (Crear, Editar, Duplicar) y aplicado dinámicamente en `/olimpiadas/`.
-- [x] Inicio de sesión de participantes en `/olimpiadas/` mediante **GitHub OAuth** (`/olimpiadas/api/auth/github/login` + `callback`) y **auto-sesión inmediata al inscribir equipo** para visualizar sus repositorios y commits en `/olimpiadas/` (`GET /my-teams`).
+- [x] Portal `/olimpiadas/` bloqueado hasta iniciar sesión con GitHub (`#participant-login-gate`); al autenticarse desbloquea pestañas y muestra línea de tiempo visual de commits/merges, ramas creadas/actualizadas/eliminadas/más activa y conteo individual por usuario.
 - [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas y migradas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
 - [x] `npm run build`, `npm test` y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
 

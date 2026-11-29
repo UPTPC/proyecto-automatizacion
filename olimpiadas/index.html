@@ -27,7 +27,7 @@
             consulta tus avances sincronizados en Turso y revisa la tabla de posiciones.
           </p>
         </div>
-        <div class="col-lg-5">
+        <div class="col-lg-5 d-none" id="hero-olympiad-selector">
           <div class="uptpc-card p-3">
             <label for="olympiad-select" class="form-label fw-bold small mb-1" style="color: var(--uptpc-blue);">
               <i class="bi bi-award me-1"></i>Olimpiada Seleccionada
@@ -46,50 +46,84 @@
   <main class="container my-4">
     <div id="portal-alert"></div>
 
-    <!-- SESIÓN DE PARTICIPANTE (GITHUB OAUTH / AUTO-SESIÓN) -->
-    <div id="participant-session-card" class="uptpc-card p-3 mb-4">
-      <div id="participant-logged-out" class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="small">
-          <strong style="color: var(--uptpc-blue);"><i class="bi bi-github me-1"></i>Acceso de Participante con GitHub</strong>
-          <div class="text-muted">Inicia sesión con tu cuenta de GitHub (o registra tu equipo) para ver automáticamente los commits, ramas y avances de tu repositorio en esta olimpiada.</div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <a id="btn-github-oauth-login" href="/olimpiadas/api/auth/github/login" class="btn btn-sm btn-dark btn-shimmer">
-            <i class="bi bi-github me-1"></i>Iniciar sesión con GitHub
+    <!-- PANTALLA DE BLOQUEO ANTES DE INICIAR SESIÓN CON GITHUB -->
+    <section id="participant-login-gate" class="row justify-content-center my-4">
+      <div class="col-lg-8">
+        <div class="login-gate-card p-4 p-md-5 text-center">
+          <div class="mb-3">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-white shadow-sm" style="width: 68px; height: 68px; background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%); font-size: 2rem;">
+              <i class="bi bi-github"></i>
+            </span>
+          </div>
+          <h2 class="h4 fw-bold mb-2" style="color: var(--uptpc-blue);">
+            Inicia sesión con GitHub para acceder a las Olimpiadas
+          </h2>
+          <p class="text-muted small mx-auto mb-4" style="max-width: 560px;">
+            Conéctate con tu cuenta oficial de GitHub para inscribir tu equipo en <strong>UPTPC</strong>, consultar las reglas y guía Git,
+            seguir la línea de tiempo visual de tus commits/ramas/merges y revisar la clasificación oficial.
+          </p>
+          <div class="row g-2 text-start small mb-4">
+            <div class="col-md-4">
+              <div class="p-3 bg-white rounded border h-100">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-rocket-takeoff me-1"></i>Inscripción Rápida</div>
+                <div class="text-muted">Crea tu repositorio oficial en <code>UPTPC/</code> con licencia GPL v3.0 y permisos automáticos.</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="p-3 bg-white rounded border h-100">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-activity me-1"></i>Línea de Tiempo</div>
+                <div class="text-muted">Visualiza commits individuales por integrante, merges y ramas creadas, actualizadas o eliminadas.</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="p-3 bg-white rounded border h-100">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-trophy me-1"></i>Clasificación</div>
+                <div class="text-muted">Consulta puntajes de rúbrica, evaluación y posición oficial en la olimpiada.</div>
+              </div>
+            </div>
+          </div>
+          <a id="btn-github-oauth-login" href="/olimpiadas/api/auth/github/login" class="btn btn-dark btn-lg btn-shimmer px-4">
+            <i class="bi bi-github me-2"></i>Iniciar sesión con GitHub
           </a>
+          <div id="oauth-unconfigured-hint" class="small text-warning-emphasis mt-3 d-none">
+            <i class="bi bi-exclamation-triangle me-1"></i>Requiere configurar <code>GITHUB_CLIENT_ID</code> y <code>GITHUB_CLIENT_SECRET</code> en Vercel.
+          </div>
         </div>
       </div>
+    </section>
 
-      <div id="participant-logged-in" class="d-none">
+    <!-- ESPACIO COMPLETO DESBLOQUEADO TRAS INICIAR SESIÓN EN GITHUB -->
+    <section id="portal-workspace" class="d-none">
+      <!-- BARRA DE SESIÓN PARTICIPANTE (GITHUB) -->
+      <div id="participant-session-card" class="uptpc-card p-3 mb-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <div class="d-flex align-items-center gap-2">
-            <img id="participant-avatar" src="/img/cyt.png" alt="Avatar GitHub" class="rounded-circle border d-none" width="32" height="32">
+            <img id="participant-avatar" src="/img/cyt.png" alt="Avatar GitHub" class="rounded-circle border d-none" width="38" height="38">
             <div>
               <div class="fw-bold small" style="color: var(--uptpc-blue);" id="participant-identity"></div>
               <div class="small text-muted" id="participant-auth-mode"></div>
             </div>
           </div>
-          <div class="d-flex gap-2">
+          <div class="d-flex flex-wrap gap-2">
             <button type="button" id="btn-sync-my-teams" class="btn btn-sm btn-uptpc">
               <i class="bi bi-arrow-repeat me-1"></i>Sincronizar Mis Commits
             </button>
             <button type="button" id="btn-participant-logout" class="btn btn-sm btn-outline-secondary">
-              Cerrar sesión
+              Cerrar sesión GitHub
             </button>
           </div>
         </div>
         <div id="my-teams-list" class="row g-2"></div>
       </div>
-    </div>
 
-    <div id="no-active-banner" class="alert alert-info border-primary-subtle d-none align-items-center gap-2 small mb-4" style="background-color: var(--uptpc-blue-light); color: var(--uptpc-blue);">
-      <i class="bi bi-info-circle-fill fs-5"></i>
-      <div>
-        <strong>Inscripciones cerradas actualmente:</strong> No existen olimpiadas abiertas en este momento. Estás consultando los resultados oficiales y avances de ediciones anteriores.
+      <div id="no-active-banner" class="alert alert-info border-primary-subtle d-none align-items-center gap-2 small mb-4" style="background-color: var(--uptpc-blue-light); color: var(--uptpc-blue);">
+        <i class="bi bi-info-circle-fill fs-5"></i>
+        <div>
+          <strong>Inscripciones cerradas actualmente:</strong> No existen olimpiadas abiertas en este momento. Estás consultando los resultados oficiales y avances de ediciones anteriores.
+        </div>
       </div>
-    </div>
 
-    <ul class="nav nav-pills gap-2 mb-4" id="portal-tabs" role="tablist">
+      <ul class="nav nav-pills gap-2 mb-4" id="portal-tabs" role="tablist">
       <li class="nav-item" id="tab-btn-register-li" role="presentation">
         <button class="nav-link active" id="tab-btn-register" data-bs-toggle="pill" data-bs-target="#tab-register" type="button" role="tab">
           <i class="bi bi-rocket-takeoff me-1"></i>Registrar Equipo
@@ -282,15 +316,15 @@ git push origin main</div>
         </div>
       </div>
 
-      <!-- TAB 3: TABLA DE AVANCES -->
+      <!-- TAB 3: TABLA DE AVANCES VISUAL Y LÍNEA DE TIEMPO -->
       <div class="tab-pane fade" id="tab-progress" role="tabpanel">
         <div class="uptpc-card p-4">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
               <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
-                Tabla de Avances por Usuario y Equipo
+                Avances del Proyecto, Ramas y Línea de Tiempo
               </h2>
-              <div class="small text-muted">Commits, ramas creadas y fusiones (merges) respaldados en Turso.</div>
+              <div class="small text-muted">Conteo individual por integrante, estado de ramas (creadas, actualizadas, eliminadas, más activa) y cronología de commits y merges.</div>
             </div>
             <div class="d-flex flex-wrap gap-2">
               <select id="progress-team-filter" class="form-select form-select-sm" style="min-width: 210px;">
@@ -303,39 +337,39 @@ git push origin main</div>
             </div>
           </div>
 
-          <h3 class="h6 fw-bold mb-2">Resumen por Integrante y Equipo</h3>
-          <div class="table-responsive mb-4">
-            <table class="table table-hover align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>Usuario GitHub</th>
-                  <th>Equipo / Proyecto</th>
-                  <th class="text-center">Commits</th>
-                  <th class="text-center">Ramas Creadas</th>
-                  <th class="text-center">Fusiones (Merges)</th>
-                  <th>Última Actividad</th>
-                </tr>
-              </thead>
-              <tbody id="progress-summary-body"></tbody>
-            </table>
-          </div>
+          <!-- KPIs de actividad -->
+          <div class="row g-2 mb-4" id="progress-kpis"></div>
 
-          <h3 class="h6 fw-bold mb-2">Historial Reciente de Actividad</h3>
-          <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>Tipo</th>
-                  <th>Usuario</th>
-                  <th>Equipo / Repo</th>
-                  <th>Rama</th>
-                  <th>Detalle</th>
-                  <th>Fecha</th>
-                </tr>
-              </thead>
-              <tbody id="progress-logs-body"></tbody>
-            </table>
+          <!-- Aportes Individuales por Integrante -->
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+              <i class="bi bi-people-fill me-1"></i>Conteo Individual de Commits por Integrante
+            </h3>
+            <button type="button" id="btn-clear-user-filter" class="btn btn-sm btn-outline-secondary d-none">
+              Mostrar todos los integrantes
+            </button>
           </div>
+          <div class="row g-3 mb-4" id="progress-members-cards"></div>
+
+          <!-- Ramas: Creadas, Actualizadas, Eliminadas y Más Activa -->
+          <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+            <i class="bi bi-diagram-3-fill me-1"></i>Actividad de Ramas (Creadas, Actualizadas, Eliminadas y Más Activa)
+          </h3>
+          <div class="row g-2 mb-4" id="progress-branches-cards"></div>
+
+          <!-- Línea de tiempo visual de Commits, Merges y Ramas -->
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+              <i class="bi bi-clock-history me-1"></i>Línea de Tiempo de Commits, Merges y Ramas
+            </h3>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar eventos">
+              <button type="button" class="btn btn-outline-primary active timeline-type-btn" data-type="ALL">Todos</button>
+              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="COMMIT">Commits</button>
+              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="MERGE">Merges</button>
+              <button type="button" class="btn btn-outline-primary timeline-type-btn" data-type="BRANCH">Ramas</button>
+            </div>
+          </div>
+          <div id="progress-timeline-container" class="uptpc-timeline mb-4"></div>
         </div>
       </div>
 
@@ -376,6 +410,7 @@ git push origin main</div>
         </div>
       </div>
     </div>
+    </section>
   </main>
 
   <footer id="uptpc-footer"></footer>
