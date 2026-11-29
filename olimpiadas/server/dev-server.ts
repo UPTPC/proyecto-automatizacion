@@ -30,6 +30,8 @@ const server = createServer(async (req, res) => {
 
   if (existsSync(filePath) && statSync(filePath).isDirectory()) {
     filePath = join(filePath, 'index.html');
+  } else if (!existsSync(filePath) && !extname(filePath) && existsSync(`${filePath}.html`)) {
+    filePath = `${filePath}.html`;
   }
 
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {

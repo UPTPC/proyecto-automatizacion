@@ -8,7 +8,6 @@ mkdirSync(DIST_DIR, { recursive: true });
 const entries: Array<[string, string]> = [
   ['index.html', `${DIST_DIR}/index.html`],
   ['lista.html', `${DIST_DIR}/lista.html`],
-  ['lista', `${DIST_DIR}/lista`],
   ['img', `${DIST_DIR}/img`],
   ['olimpiadas/index.html', `${DIST_DIR}/olimpiadas/index.html`],
   ['olimpiadas/admin/index.html', `${DIST_DIR}/olimpiadas/admin/index.html`],
