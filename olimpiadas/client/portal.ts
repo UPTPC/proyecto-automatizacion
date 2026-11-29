@@ -211,6 +211,7 @@ function renderOlympiadSelector(): void {
     showcaseCard.classList.toggle('d-none', !hasDesc && !hasImg);
     if (hasDesc || hasImg) {
       const imgCol = byId<HTMLDivElement>('olympiad-event-image-col');
+      const infoCol = byId<HTMLDivElement>('olympiad-event-info-col');
       const imgEl = byId<HTMLImageElement>('olympiad-event-image');
       const triggerBtn = byId<HTMLButtonElement>('olympiad-event-image-trigger');
       const zoomBtn = byId<HTMLButtonElement>('olympiad-event-image-zoom-btn');
@@ -228,6 +229,7 @@ function renderOlympiadSelector(): void {
         imgEl.src = imageUrl;
         imgEl.alt = `Imagen oficial de ${current.name}`;
         imgCol.classList.remove('d-none');
+        infoCol.className = 'col-md-8 col-lg-9';
         const openModal = (): void => {
           showImageModal({
             title: current.name,
@@ -242,6 +244,7 @@ function renderOlympiadSelector(): void {
         triggerBtn.onclick = null;
         zoomBtn.onclick = null;
         imgCol.classList.add('d-none');
+        infoCol.className = 'col-12';
       }
     }
 
