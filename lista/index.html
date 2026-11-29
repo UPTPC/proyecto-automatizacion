@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lista de Repositorios - Ciencia y Tecnología UPTPC</title>
-    
+    <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
     <!-- Bootstrap 5.3.3 & Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/olimpiadas/styles.css">
     
     <style>
         :root {
@@ -782,31 +783,6 @@
         .otro-wrapper { display: none; margin-top: 0.35rem; }
         .otro-wrapper.visible { display: block; }
         .tutor-fields.collapsed { opacity: 0.35; pointer-events: none; }
-
-        /* Footer */
-        footer {
-            background-color: #ffffff;
-            border-top: 1px solid var(--slate-200);
-            color: var(--slate-500);
-            padding: 2rem 0;
-            font-size: 0.75rem;
-            margin-top: auto;
-        }
-
-        .footer-logos {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin-bottom: 1rem;
-        }
-
-        .logo-footer {
-            max-height: 44px;
-            width: auto;
-            object-fit: contain;
-        }
     </style>
 </head>
 <body>
@@ -814,26 +790,43 @@
     <!-- NAVBAR SUPERIOR -->
     <nav class="navbar navbar-custom sticky-top">
         <div class="container-fluid px-3 px-md-4">
-            <a href="https://cyt.uptpc.edu.ve/" target="_blank" rel="noopener" class="navbar-brand-wrap">
-                <img src="https://i.ibb.co/ZzBd0nQ1/LOGO.png" alt="Logo UPTPC" class="navbar-logo">
+            <div class="d-flex align-items-center gap-3">
+                <div class="logo-header-pair">
+                    <a href="https://www.uptpc.edu.ve/" target="_blank" rel="noopener" title="Universidad Politécnica Territorial de Puerto Cabello">
+                        <img src="/img/LOGO_UPTPC.png" alt="Logo UPTPC" class="navbar-logo">
+                    </a>
+                    <a href="https://www.uptpc.edu.ve/ciencia-y-tecnolog%C3%ADa/ciencia-y-tecnolog%C3%ADa" target="_blank" rel="noopener" title="Unidad de Ciencia y Tecnología UPTPC">
+                        <img src="/img/cyt.png" alt="Logo Ciencia y Tecnología UPTPC" style="max-height: 38px; width: auto;">
+                    </a>
+                </div>
                 <div>
                     <h1 class="navbar-brand-title">UPTPC • Ciencia y Tecnología</h1>
                     <p class="navbar-brand-sub">Repositorio Institucional de Software e Investigación</p>
                 </div>
-            </a>
+            </div>
             
-            <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
-                <div class="live-status-pill d-none d-md-inline-flex" id="sync-status-indicator">
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-sm-0">
+                <div class="live-status-pill d-none d-xl-inline-flex" id="sync-status-indicator">
                     <span class="status-dot-pulse"></span>
                     <span id="sync-status-text">Sincronizado con GitHub</span>
                 </div>
+
+                <a href="/" class="btn btn-outline-secondary btn-sm btn-shimmer d-flex align-items-center gap-1">
+                    <i class="bi bi-house"></i>
+                    <span class="d-none d-md-inline">Inicio</span>
+                </a>
+
+                <a href="/olimpiadas/" class="btn btn-sm btn-olimpiadas-cta btn-shimmer d-flex align-items-center gap-1">
+                    <i class="bi bi-trophy-fill"></i>
+                    <span>Olimpiadas</span>
+                </a>
                 
-                <button type="button" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" onclick="fetchRepositories(true)" title="Actualizar repositorios ahora">
+                <button type="button" class="btn btn-outline-secondary btn-sm btn-shimmer d-flex align-items-center gap-1" onclick="fetchRepositories(true)" title="Actualizar repositorios ahora">
                     <i class="bi bi-arrow-clockwise" id="refresh-icon"></i>
                     <span class="d-none d-sm-inline">Actualizar</span>
                 </button>
 
-                <button type="button" class="btn btn-primary btn-sm fw-bold d-flex align-items-center gap-1.5" style="background-color: var(--uptpc-blue); border-color: var(--uptpc-blue);" data-bs-toggle="modal" data-bs-target="#modalCrearProyecto">
+                <button type="button" class="btn btn-uptpc btn-sm btn-shimmer fw-bold d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalCrearProyecto">
                     <i class="bi bi-plus-lg"></i>
                     <span>Crear Proyecto</span>
                 </button>
@@ -958,7 +951,7 @@
                 <!-- Encabezado del Modal -->
                 <div class="modal-header modal-header-custom">
                     <div class="d-flex align-items-center gap-2">
-                        <img src="https://i.ibb.co/ZzBd0nQ1/LOGO.png" alt="UPTPC" style="max-height: 38px; width: auto; background: white; border-radius: 6px; padding: 2px;">
+                        <img src="/img/LOGO_UPTPC.png" alt="UPTPC" style="max-height: 38px; width: auto; background: white; border-radius: 6px; padding: 2px;">
                         <div>
                             <h2 class="modal-title h6 fw-bold mb-0 text-white" id="modalCrearProyectoLabel">Registrar Nuevo Repositorio Institucional</h2>
                             <p class="small text-white-50 mb-0">Unidad de Ciencia y Tecnología (CyT) • UPTPC</p>
@@ -1175,20 +1168,29 @@
     </div>
 
     <!-- PIE DE PÁGINA -->
-    <footer class="text-center">
+    <footer class="uptpc-footer text-center">
         <div class="container">
             <div class="footer-logos">
-                <img src="https://i.ibb.co/bR55k8c1/EDUCACI-N-UNIVERSITARIA.png" alt="Ministerio de Educación Universitaria" class="img-fluid logo-footer">
-                <img src="https://i.ibb.co/sJN4WtQc/LOGO-CIENCIA-Y-TECNOLOGIA.png" alt="Ministerio de Ciencia y Tecnología" class="img-fluid logo-footer">
-                <img src="https://i.ibb.co/QFz2DhKH/22.png" alt="Ciencia y Tecnología" class="img-fluid logo-footer">
+                <img src="/img/educacion.png" alt="Ministerio del Poder Popular para la Educación Universitaria" class="img-fluid logo-footer">
+                <img src="/img/mincyt.png" alt="Ministerio del Poder Popular para la Ciencia y Tecnología" class="img-fluid logo-footer">
+                <a href="https://www.uptpc.edu.ve/" target="_blank" rel="noopener" title="UPTPC">
+                    <img src="/img/LOGO_UPTPC.png" alt="Universidad Politécnica Territorial de Puerto Cabello" class="img-fluid logo-footer">
+                </a>
+                <a href="https://www.uptpc.edu.ve/ciencia-y-tecnolog%C3%ADa/ciencia-y-tecnolog%C3%ADa" target="_blank" rel="noopener" title="Unidad de Ciencia y Tecnología UPTPC">
+                    <img src="/img/cyt.png" alt="Unidad de Ciencia y Tecnología UPTPC" class="img-fluid logo-footer">
+                </a>
             </div>
             <p class="mb-1">
-                <strong>Potenciado por la Unidad de Ciencia y Tecnología (CyT)</strong> • 
-                <a href="https://www.uptpc.edu.ve/ciencia-y-tecnolog%C3%ADa" class="text-decoration-none fw-semibold" target="_blank" rel="noopener" style="color: var(--uptpc-blue);">
+                <a href="https://www.uptpc.edu.ve/ciencia-y-tecnolog%C3%ADa/ciencia-y-tecnolog%C3%ADa" class="text-decoration-none fw-semibold" target="_blank" rel="noopener" style="color: var(--uptpc-blue);">
+                    Unidad de Ciencia y Tecnología (CyT) — UPTPC
+                </a>
+            </p>
+            <p class="mb-1">
+                <a href="https://www.uptpc.edu.ve/" class="text-decoration-none text-secondary fw-medium" target="_blank" rel="noopener">
                     Universidad Politécnica Territorial de Puerto Cabello (UPTPC)
                 </a>
             </p>
-            <p class="mb-0 text-muted">SEREINF • RIF: G-20005608-8 • <a href="mailto:cienciaytecnologia@uptpc.edu.ve" class="text-decoration-none text-muted">cienciaytecnologia@uptpc.edu.ve</a></p>
+            <p class="mb-0">SEREINF • RIF: G-20005608-8</p>
         </div>
     </footer>
 
