@@ -9,12 +9,15 @@
 - [x] Botones de navegación unificados (`Portal Olimpiadas`, `Panel Admin / Evaluador`, `Catálogo` `/lista`, `Inicio` `/`) con `cleanUrls: true` en Vercel (`/lista` sin `.html`).
 - [x] En `/lista`: tarjetas KPI corregidas con contraste legible, carga completa paginada desde GitHub API y paginador frontend para > 30 proyectos.
 - [x] En `/olimpiadas/admin/`: CRUD total para `SUPER_ADMIN` (olimpiadas, usuarios, equipos, rúbricas y cambio de contraseña propio con ojitos para mostrar/ocultar contraseñas en todos los campos password) y acceso directo destacado para crear olimpiadas.
-- [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
-- [x] `npm run build`, `npm test` (13/13) y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
+- [x] Máximo de participantes por equipo (`max_members`) configurable por olimpiada desde `SUPER_ADMIN` (Crear, Editar, Duplicar) y aplicado dinámicamente en `/olimpiadas/`.
+- [x] Inicio de sesión de participantes en `/olimpiadas/` mediante **GitHub OAuth** (`/olimpiadas/api/auth/github/login` + `callback`) y **auto-sesión inmediata al inscribir equipo** para visualizar sus repositorios y commits en `/olimpiadas/` (`GET /my-teams`).
+- [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas y migradas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
+- [x] `npm run build`, `npm test` y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
 
 ## Variables de Entorno Requeridas en Vercel (Producción)
 1. `KEY_TURSO`: Token de acceso de Turso (obligatorio).
 2. `TURSO_DATABASE_URL`: Opcional; por defecto `libsql://repositorio-repouptpc.aws-us-east-2.turso.io`.
 3. `GITHUB_TOKEN` (o `REPO_CREATOR_TOKEN`): Token PAT con `Administration (Read/Write)` y `Contents (Read/Write)` en `UPTPC`.
-4. `SESSION_SECRET`: Opcional; recomendado para firmar cookies de sesión.
-5. `GITHUB_WEBHOOK_SECRET`: Opcional; valida `X-Hub-Signature-256` en `/olimpiadas/api/github-webhook`.
+4. `GITHUB_CLIENT_ID` y `GITHUB_CLIENT_SECRET`: Opcional; habilitan el botón "Iniciar sesión con GitHub" (OAuth) en `/olimpiadas/`. Callback: `https://repositorio.uptpc.edu.ve/olimpiadas/api/auth/github/callback`.
+5. `SESSION_SECRET`: Opcional; recomendado para firmar cookies de sesión.
+6. `GITHUB_WEBHOOK_SECRET`: Opcional; valida `X-Hub-Signature-256` en `/olimpiadas/api/github-webhook`.
