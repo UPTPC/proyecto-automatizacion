@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import type { ActivityType, OlympiadTeam, SyncReport } from '../shared/types.js';
+import type { ActivitySubtype, ActivityType, OlympiadTeam, SyncReport } from '../shared/types.js';
 import { fetchRepoBranches, fetchRepoCommits } from './github.js';
 import { mapTeamRow } from './mappers.js';
 
@@ -7,6 +7,7 @@ interface InsertLogInput {
   teamId: number;
   githubUsername: string;
   activityType: ActivityType;
+  eventSubtype?: ActivitySubtype;
   refName: string;
   summary: string;
   externalId: string;
@@ -17,14 +18,18 @@ export async function insertActivityLogIdempotent(
   client: Client,
   entry: InsertLogInput
 ): Promise<boolean> {
+  const subtype: ActivitySubtype =
+    entry.eventSubtype ?? (entry.activityType === 'BRANCH' ? 'CREATED' : entry.activityType);
+
   const result = await client.execute({
     sql: `INSERT OR IGNORE INTO olympiad_activity_logs
-            (team_id, github_username, activity_type, ref_name, summary, external_id, recorded_at)
-          VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
+            (team_id, github_username, activity_type, event_subtype, ref_name, summary, external_id, recorded_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
     args: [
       entry.teamId,
       entry.githubUsername.slice(0, 80),
       entry.activityType,
+      subtype,
       entry.refName.slice(0, 120),
       entry.summary.slice(0, 240),
       entry.externalId,
@@ -35,7 +40,7 @@ export async function insertActivityLogIdempotent(
 }
 
 /**
- * Syncs branches, commits, and merges of one participating team repository into Turso.
+ * Syncs branches (created, updated, deleted), commits, and merges of one participating team repository into Turso.
  */
 export async function syncSingleTeam(
   client: Client,
@@ -47,28 +52,45 @@ export async function syncSingleTeam(
   const branches = await fetchRepoBranches(team.githubRepo, githubToken);
   const ownerFallback = team.members[0]?.github || team.teamSlug;
 
-  for (const branch of branches) {
-    const added = await insertActivityLogIdempotent(client, {
-      teamId: team.id,
-      githubUsername: ownerFallback,
-      activityType: 'BRANCH',
-      refName: branch.name,
-      summary: `Rama activa: ${branch.name}`,
-      externalId: `branch:${branch.name}`,
-    });
-    if (added) insertedCount++;
+  // Read existing branch lifecycle history to detect updates, recreations, and deletions
+  const existingBranchLogs = await client.execute({
+    sql: `SELECT ref_name, event_subtype, external_id
+          FROM olympiad_activity_logs
+          WHERE team_id = ? AND activity_type = 'BRANCH'
+          ORDER BY recorded_at ASC, id ASC`,
+    args: [team.id],
+  });
+
+  const branchState = new Map<string, { lastSubtype: string; hasInit: boolean; deleteCount: number }>();
+  for (const row of existingBranchLogs.rows) {
+    const refName = String(row.ref_name);
+    const subtype = String(row.event_subtype || 'CREATED');
+    const prev = branchState.get(refName) ?? { lastSubtype: '', hasInit: false, deleteCount: 0 };
+    prev.lastSubtype = subtype;
+    prev.hasInit = true;
+    if (subtype === 'DELETED') prev.deleteCount++;
+    branchState.set(refName, prev);
   }
 
-  // Prioritize main, avance, produccion, plus up to 4 additional branches
+  // Prioritize main, avance, produccion, plus up to 6 additional branches
   const priority = ['main', 'avance', 'produccion'];
   const orderedBranches = [
     ...branches.filter((b) => priority.includes(b.name)),
-    ...branches.filter((b) => !priority.includes(b.name)).slice(0, 4),
+    ...branches.filter((b) => !priority.includes(b.name)).slice(0, 6),
   ];
+
+  const liveNames = new Set(branches.map((b) => b.name));
+  const branchHeadInfo = new Map<string, { author: string; date: string }>();
 
   const seenCommitShas = new Set<string>();
   for (const branch of orderedBranches) {
     const commits = await fetchRepoCommits(team.githubRepo, branch.name, githubToken);
+    if (commits[0]) {
+      branchHeadInfo.set(branch.name, {
+        author: commits[0].authorUsername,
+        date: commits[0].date,
+      });
+    }
     for (const commit of commits) {
       if (seenCommitShas.has(`${branch.name}:${commit.sha}`)) continue;
       seenCommitShas.add(`${branch.name}:${commit.sha}`);
@@ -78,12 +100,65 @@ export async function syncSingleTeam(
         teamId: team.id,
         githubUsername: commit.authorUsername,
         activityType,
+        eventSubtype: activityType,
         refName: branch.name,
         summary: commit.message,
         externalId: `${activityType.toLowerCase()}:${branch.name}:${commit.sha}`,
         recordedAt: commit.date,
       });
       if (added) insertedCount++;
+    }
+  }
+
+  for (const branch of branches) {
+    const head = branchHeadInfo.get(branch.name);
+    const actor = head?.author || ownerFallback;
+    const shortSha = branch.headSha ? branch.headSha.slice(0, 7) : '';
+    const existing = branchState.get(branch.name);
+
+    if (!existing || existing.lastSubtype === 'DELETED') {
+      const extId = existing
+        ? `branch-recreate:${branch.name}:${branch.headSha || existing.deleteCount}`
+        : `branch:${branch.name}`;
+      const added = await insertActivityLogIdempotent(client, {
+        teamId: team.id,
+        githubUsername: actor,
+        activityType: 'BRANCH',
+        eventSubtype: 'CREATED',
+        refName: branch.name,
+        summary: shortSha ? `Rama creada: ${branch.name} (${shortSha})` : `Rama creada: ${branch.name}`,
+        externalId: extId,
+        recordedAt: head?.date,
+      });
+      if (added) insertedCount++;
+    } else if (branch.headSha) {
+      const addedUpdate = await insertActivityLogIdempotent(client, {
+        teamId: team.id,
+        githubUsername: actor,
+        activityType: 'BRANCH',
+        eventSubtype: 'UPDATED',
+        refName: branch.name,
+        summary: `Rama actualizada: ${branch.name} (${shortSha})`,
+        externalId: `branch-upd:${branch.name}:${branch.headSha}`,
+        recordedAt: head?.date,
+      });
+      if (addedUpdate) insertedCount++;
+    }
+  }
+
+  // Detect branches previously tracked in Turso that were deleted on GitHub
+  for (const [refName, st] of branchState.entries()) {
+    if (!liveNames.has(refName) && st.lastSubtype !== 'DELETED') {
+      const addedDel = await insertActivityLogIdempotent(client, {
+        teamId: team.id,
+        githubUsername: ownerFallback,
+        activityType: 'BRANCH',
+        eventSubtype: 'DELETED',
+        refName,
+        summary: `Rama eliminada: ${refName}`,
+        externalId: `branch-del:${refName}:${st.deleteCount + 1}`,
+      });
+      if (addedDel) insertedCount++;
     }
   }
 
@@ -136,7 +211,7 @@ export async function syncTeamsForOlympiad(
 }
 
 /**
- * Processes GitHub `push` or `create` webhook events for registered olympiad repos.
+ * Processes GitHub `push`, `create`, or `delete` webhook events for registered olympiad repos.
  */
 export async function handleGitHubWebhookEvent(
   client: Client,
@@ -164,20 +239,49 @@ export async function handleGitHubWebhookEvent(
       teamId,
       githubUsername: fallbackUser,
       activityType: 'BRANCH',
+      eventSubtype: 'CREATED',
       refName: payload.ref,
       summary: `Rama creada: ${payload.ref}`,
       externalId: `branch:${payload.ref}`,
     });
     if (added) newLogs++;
+  } else if (eventName === 'delete' && payload.ref_type === 'branch' && typeof payload.ref === 'string') {
+    const added = await insertActivityLogIdempotent(client, {
+      teamId,
+      githubUsername: fallbackUser,
+      activityType: 'BRANCH',
+      eventSubtype: 'DELETED',
+      refName: payload.ref,
+      summary: `Rama eliminada: ${payload.ref}`,
+      externalId: `branch-del:${payload.ref}:${Date.now()}`,
+    });
+    if (added) newLogs++;
   } else if (eventName === 'push' && typeof payload.ref === 'string') {
     const branchName = payload.ref.replace(/^refs\/heads\//, '');
+    const afterSha = typeof payload.after === 'string' ? payload.after : '';
+    const isDeleted = payload.deleted === true;
+    const isCreated = payload.created === true;
+
+    const branchSubtype: ActivitySubtype = isDeleted ? 'DELETED' : isCreated ? 'CREATED' : 'UPDATED';
+    const branchExternalId = isDeleted
+      ? `branch-del:${branchName}:${Date.now()}`
+      : isCreated
+        ? `branch:${branchName}`
+        : `branch-upd:${branchName}:${afterSha || Date.now()}`;
+    const branchSummary = isDeleted
+      ? `Rama eliminada: ${branchName}`
+      : isCreated
+        ? `Rama creada: ${branchName}`
+        : `Rama actualizada: ${branchName}`;
+
     const addedBranch = await insertActivityLogIdempotent(client, {
       teamId,
       githubUsername: fallbackUser,
       activityType: 'BRANCH',
+      eventSubtype: branchSubtype,
       refName: branchName,
-      summary: `Rama activa: ${branchName}`,
-      externalId: `branch:${branchName}`,
+      summary: branchSummary,
+      externalId: branchExternalId,
     });
     if (addedBranch) newLogs++;
 
@@ -201,6 +305,7 @@ export async function handleGitHubWebhookEvent(
           teamId,
           githubUsername: username,
           activityType,
+          eventSubtype: activityType,
           refName: branchName,
           summary: msg,
           externalId: `${activityType.toLowerCase()}:${branchName}:${sha}`,

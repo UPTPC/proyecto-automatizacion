@@ -3,6 +3,7 @@ export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'EVALUADOR';
 export type OlympiadStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
 
 export type ActivityType = 'COMMIT' | 'BRANCH' | 'MERGE';
+export type ActivitySubtype = 'COMMIT' | 'MERGE' | 'CREATED' | 'UPDATED' | 'DELETED' | '';
 
 export interface AuthUser {
   id: number;
@@ -99,6 +100,7 @@ export interface ActivityLog {
   githubRepo?: string;
   githubUsername: string;
   activityType: ActivityType;
+  eventSubtype: ActivitySubtype;
   refName: string;
   summary: string;
   recordedAt: string;
@@ -113,7 +115,28 @@ export interface UserActivitySummary {
   commits: number;
   branches: number;
   merges: number;
+  sharePercent: number;
   lastActivityAt: string | null;
+}
+
+export interface BranchInsight {
+  refName: string;
+  status: 'ACTIVE' | 'UPDATED' | 'DELETED';
+  commits: number;
+  merges: number;
+  updates: number;
+  isMostActive: boolean;
+  lastAuthor: string;
+  lastActivityAt: string;
+}
+
+export interface ProgressTotals {
+  totalCommits: number;
+  totalMerges: number;
+  activeBranches: number;
+  updatedBranches: number;
+  deletedBranches: number;
+  mostActiveBranch: string | null;
 }
 
 export interface CollaboratorInviteResult {

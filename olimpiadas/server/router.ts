@@ -1,10 +1,12 @@
 import type { Client } from '@libsql/client';
 import type {
   AuthUser,
+  BranchInsight,
   LeaderboardEntry,
   Olympiad,
   OlympiadStatus,
   ParticipantTeamOverview,
+  ProgressTotals,
   TeamActivitySummary,
   TeamRegistrationResponse,
   UserActivitySummary,
@@ -1204,27 +1206,141 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         INNER JOIN olympiad_teams t ON t.id = l.team_id
         WHERE ${summaryWhere.join(' AND ')}
         ORDER BY l.recorded_at DESC, l.id DESC
-        LIMIT 120`;
+        LIMIT 150`;
 
-      const [summaryRes, logsRes] = await Promise.all([
+      const branchStatsWhere: string[] = ['t.olympiad_id = ?'];
+      const branchStatsArgs: Array<string | number> = [olympiadId];
+      if (teamId) {
+        branchStatsWhere.push('t.id = ?');
+        branchStatsArgs.push(teamId);
+      }
+
+      const branchStatsSql = `
+        SELECT l.ref_name,
+               l.activity_type,
+               l.event_subtype,
+               l.github_username,
+               l.recorded_at
+        FROM olympiad_activity_logs l
+        INNER JOIN olympiad_teams t ON t.id = l.team_id
+        WHERE ${branchStatsWhere.join(' AND ')}
+        ORDER BY l.recorded_at ASC, l.id ASC`;
+
+      const [summaryRes, logsRes, branchStatsRes] = await Promise.all([
         client.execute({ sql: summarySql, args: summaryArgs }),
         client.execute({ sql: logsSql, args: summaryArgs }),
+        client.execute({ sql: branchStatsSql, args: branchStatsArgs }),
       ]);
 
-      const userSummaries: UserActivitySummary[] = summaryRes.rows.map((r) => ({
-        githubUsername: String(r.github_username),
-        teamId: Number(r.team_id),
-        teamName: String(r.team_name),
-        projectName: String(r.project_name),
-        githubRepo: String(r.github_repo),
-        commits: Number(r.commits ?? 0),
-        branches: Number(r.branches ?? 0),
-        merges: Number(r.merges ?? 0),
-        lastActivityAt: r.last_activity_at ? String(r.last_activity_at) : null,
-      }));
+      const totalCommitsForShare = summaryRes.rows.reduce(
+        (acc, r) => acc + Number(r.commits ?? 0) + Number(r.merges ?? 0),
+        0
+      );
+
+      const userSummaries: UserActivitySummary[] = summaryRes.rows.map((r) => {
+        const commits = Number(r.commits ?? 0);
+        const merges = Number(r.merges ?? 0);
+        const contrib = commits + merges;
+        return {
+          githubUsername: String(r.github_username),
+          teamId: Number(r.team_id),
+          teamName: String(r.team_name),
+          projectName: String(r.project_name),
+          githubRepo: String(r.github_repo),
+          commits,
+          branches: Number(r.branches ?? 0),
+          merges,
+          sharePercent: totalCommitsForShare > 0 ? Math.round((contrib / totalCommitsForShare) * 100) : 0,
+          lastActivityAt: r.last_activity_at ? String(r.last_activity_at) : null,
+        };
+      });
+
+      const branchMap = new Map<
+        string,
+        {
+          status: 'ACTIVE' | 'UPDATED' | 'DELETED';
+          commits: number;
+          merges: number;
+          updates: number;
+          lastAuthor: string;
+          lastActivityAt: string;
+        }
+      >();
+
+      for (const row of branchStatsRes.rows) {
+        const refName = String(row.ref_name);
+        const activityType = String(row.activity_type);
+        const subtype = String(row.event_subtype || '');
+        const author = String(row.github_username);
+        const recordedAt = String(row.recorded_at);
+
+        const cur = branchMap.get(refName) ?? {
+          status: 'ACTIVE',
+          commits: 0,
+          merges: 0,
+          updates: 0,
+          lastAuthor: author,
+          lastActivityAt: recordedAt,
+        };
+
+        if (activityType === 'COMMIT') cur.commits++;
+        else if (activityType === 'MERGE') cur.merges++;
+        else if (activityType === 'BRANCH') {
+          if (subtype === 'DELETED') cur.status = 'DELETED';
+          else if (subtype === 'UPDATED') {
+            cur.status = 'UPDATED';
+            cur.updates++;
+          } else {
+            cur.status = 'ACTIVE';
+          }
+        }
+
+        cur.lastAuthor = author;
+        cur.lastActivityAt = recordedAt;
+        branchMap.set(refName, cur);
+      }
+
+      let topBranchName: string | null = null;
+      let topBranchScore = -1;
+      for (const [refName, info] of branchMap.entries()) {
+        if (info.status === 'DELETED') continue;
+        const score = info.commits + info.merges + info.updates;
+        if (score > topBranchScore) {
+          topBranchScore = score;
+          topBranchName = refName;
+        }
+      }
+
+      const branchInsights: BranchInsight[] = Array.from(branchMap.entries())
+        .map(([refName, info]) => ({
+          refName,
+          status: info.status,
+          commits: info.commits,
+          merges: info.merges,
+          updates: info.updates,
+          isMostActive: topBranchName !== null && refName === topBranchName,
+          lastAuthor: info.lastAuthor,
+          lastActivityAt: info.lastActivityAt,
+        }))
+        .sort((a, b) => {
+          if (a.status === 'DELETED' && b.status !== 'DELETED') return 1;
+          if (a.status !== 'DELETED' && b.status === 'DELETED') return -1;
+          return b.commits + b.merges + b.updates - (a.commits + a.merges + a.updates);
+        });
+
+      const totals: ProgressTotals = {
+        totalCommits: branchInsights.reduce((s, b) => s + b.commits, 0),
+        totalMerges: branchInsights.reduce((s, b) => s + b.merges, 0),
+        activeBranches: branchInsights.filter((b) => b.status !== 'DELETED').length,
+        updatedBranches: branchInsights.filter((b) => b.updates > 0 && b.status !== 'DELETED').length,
+        deletedBranches: branchInsights.filter((b) => b.status === 'DELETED').length,
+        mostActiveBranch: topBranchName,
+      };
 
       return ok({
         userSummaries,
+        branchInsights,
+        totals,
         logs: logsRes.rows.map(mapActivityLogRow),
       });
     }

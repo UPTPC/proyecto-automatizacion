@@ -344,6 +344,7 @@ describe('API router integration (in-memory libSQL)', () => {
       headers: { 'x-github-event': 'push' },
       rawBody: JSON.stringify({
         ref: 'refs/heads/avance',
+        created: true,
         repository: { name: 'olimpiada-2026-alpha' },
         sender: { login: 'juandev' },
         commits: [{ id: 'sha-2', message: 'Merge pull request #1', author: { username: 'juandev' } }],
@@ -351,6 +352,38 @@ describe('API router integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(webhookRes.status, 200);
+
+    // Simulate branch update and deleted branch event via webhook
+    const updPushRes = await routeRequest({
+      method: 'POST',
+      route: '/github-webhook',
+      query: {},
+      headers: { 'x-github-event': 'push' },
+      rawBody: JSON.stringify({
+        ref: 'refs/heads/avance',
+        after: 'sha-3',
+        repository: { name: 'olimpiada-2026-alpha' },
+        sender: { login: 'mariadev' },
+        commits: [{ id: 'sha-3', message: 'feat: endpoint avances', author: { username: 'mariadev' } }],
+      }),
+      isHttps: false,
+    });
+    assert.equal(updPushRes.status, 200);
+
+    const delBranchRes = await routeRequest({
+      method: 'POST',
+      route: '/github-webhook',
+      query: {},
+      headers: { 'x-github-event': 'delete' },
+      rawBody: JSON.stringify({
+        ref: 'rama-vieja',
+        ref_type: 'branch',
+        repository: { name: 'olimpiada-2026-alpha' },
+        sender: { login: 'juandev' },
+      }),
+      isHttps: false,
+    });
+    assert.equal(delBranchRes.status, 200);
 
     const progressRes = await routeRequest({
       method: 'GET',
@@ -361,10 +394,24 @@ describe('API router integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(progressRes.status, 200);
-    const summaries = (progressRes.body as { data: { userSummaries: Array<{ commits: number; branches: number; merges: number }> } }).data.userSummaries;
-    assert.equal(summaries[0]?.commits, 1);
-    assert.equal(summaries[0]?.branches, 1);
-    assert.equal(summaries[0]?.merges, 1);
+    const progressData = (
+      progressRes.body as {
+        data: {
+          userSummaries: Array<{ githubUsername: string; commits: number; branches: number; merges: number; sharePercent: number }>;
+          branchInsights: Array<{ refName: string; status: string; isMostActive: boolean }>;
+          totals: { totalCommits: number; totalMerges: number; activeBranches: number; deletedBranches: number; mostActiveBranch: string | null };
+        };
+      }
+    ).data;
+    const juan = progressData.userSummaries.find((u) => u.githubUsername === 'juandev');
+    const maria = progressData.userSummaries.find((u) => u.githubUsername === 'mariadev');
+    assert.equal(juan?.commits, 1);
+    assert.equal(juan?.branches, 2); // 1 CREATED (avance) + 1 DELETED (rama-vieja)
+    assert.equal(juan?.merges, 1);
+    assert.equal(maria?.commits, 1);
+    assert.equal(progressData.totals.mostActiveBranch, 'avance');
+    assert.equal(progressData.totals.deletedBranches, 1);
+    assert.ok(progressData.branchInsights.some((b) => b.refName === 'rama-vieja' && b.status === 'DELETED'));
 
     const boardRes = await routeRequest({
       method: 'GET',

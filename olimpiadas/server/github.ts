@@ -183,6 +183,7 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
 
 export interface GitHubBranchInfo {
   name: string;
+  headSha: string;
 }
 
 export interface GitHubCommitInfo {
@@ -199,8 +200,8 @@ export async function fetchRepoBranches(repoName: string, token?: string): Promi
     const msg = await readGitHubErrorMessage(res);
     throw new Error(`Error leyendo ramas de ${repoName}: ${msg}`);
   }
-  const data = (await res.json()) as Array<{ name: string }>;
-  return data.map((b) => ({ name: b.name }));
+  const data = (await res.json()) as Array<{ name: string; commit?: { sha?: string } }>;
+  return data.map((b) => ({ name: b.name, headSha: b.commit?.sha || '' }));
 }
 
 export async function fetchRepoCommits(

@@ -1,6 +1,7 @@
 import type { Row } from '@libsql/client';
 import type {
   ActivityLog,
+  ActivitySubtype,
   ActivityType,
   AuthUser,
   Olympiad,
@@ -72,6 +73,9 @@ export function mapTeamRow(row: Row): OlympiadTeam {
 }
 
 export function mapActivityLogRow(row: Row): ActivityLog {
+  const activityType = String(row.activity_type) as ActivityType;
+  const rawSubtype = row.event_subtype ? String(row.event_subtype) : '';
+  const eventSubtype = (rawSubtype || (activityType === 'BRANCH' ? 'CREATED' : activityType)) as ActivitySubtype;
   return {
     id: Number(row.id),
     teamId: Number(row.team_id),
@@ -79,7 +83,8 @@ export function mapActivityLogRow(row: Row): ActivityLog {
     projectName: row.project_name !== undefined ? String(row.project_name) : undefined,
     githubRepo: row.github_repo !== undefined ? String(row.github_repo) : undefined,
     githubUsername: String(row.github_username),
-    activityType: String(row.activity_type) as ActivityType,
+    activityType,
+    eventSubtype,
     refName: String(row.ref_name),
     summary: String(row.summary),
     recordedAt: String(row.recorded_at),

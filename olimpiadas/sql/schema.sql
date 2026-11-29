@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS olympiad_activity_logs (
   team_id INTEGER NOT NULL REFERENCES olympiad_teams(id) ON DELETE CASCADE,
   github_username TEXT NOT NULL,
   activity_type TEXT NOT NULL CHECK (activity_type IN ('COMMIT', 'BRANCH', 'MERGE')),
+  event_subtype TEXT NOT NULL DEFAULT '',
   ref_name TEXT NOT NULL,
   summary TEXT NOT NULL,
   external_id TEXT,
