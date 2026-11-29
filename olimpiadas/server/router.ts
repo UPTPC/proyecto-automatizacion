@@ -17,6 +17,7 @@ import {
   MAX_TEAM_MEMBERS,
   sanitizeMembers,
   slugify,
+  syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import {
   buildClearParticipantCookie,
@@ -152,10 +153,11 @@ async function createOlympiadRecord(
     throw new HttpError(400, 'Estado inválido. Usa DRAFT, ACTIVE o CLOSED.');
   }
 
-  const readmeTemplate =
+  const rawTemplate =
     typeof input.readmeTemplate === 'string' && input.readmeTemplate.trim()
       ? input.readmeTemplate
       : fallbackTemplate;
+  const readmeTemplate = syncReadmeTemplateMembers(rawTemplate, maxMembersRaw);
 
   const dup = await client.execute({
     sql: 'SELECT id FROM olympiads WHERE slug = ? LIMIT 1',
@@ -567,7 +569,11 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     // ------------------------------------------------------------------
     if (method === 'GET' && route === '/olympiads/default-template') {
       await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
-      return ok({ template: DEFAULT_README_TEMPLATE });
+      const maxMembersParam = req.query.maxMembers ? Number(req.query.maxMembers) : MAX_TEAM_MEMBERS;
+      const safeMax = Number.isInteger(maxMembersParam) && maxMembersParam >= 1 && maxMembersParam <= 20
+        ? maxMembersParam
+        : MAX_TEAM_MEMBERS;
+      return ok({ template: syncReadmeTemplateMembers(DEFAULT_README_TEMPLATE, safeMax) });
     }
 
     if (method === 'GET' && route === '/olympiads') {
@@ -688,11 +694,16 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           throw new HttpError(400, 'Estado inválido.');
         }
 
+        const finalTemplate =
+          body.maxMembers !== undefined && maxMembers !== current.maxMembers
+            ? syncReadmeTemplateMembers(readmeTemplate, maxMembers)
+            : readmeTemplate;
+
         await client.execute({
           sql: `UPDATE olympiads
                 SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, readme_template = ?, status = ?
                 WHERE id = ?`,
-          args: [name, slug, githubTopic, category, maxMembers, readmeTemplate, status, olympiadId],
+          args: [name, slug, githubTopic, category, maxMembers, finalTemplate, status, olympiadId],
         });
       }
 

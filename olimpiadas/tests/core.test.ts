@@ -7,6 +7,7 @@ import {
   sanitizeMembers,
   slugify,
   suggestNextEdition,
+  syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import {
   hashPassword,
@@ -86,6 +87,61 @@ describe('Shared utilities & README generator', () => {
     assert.ok(rendered.includes('- U4 (@u4)'));
     assert.ok(rendered.includes('- U5 (@u5)'));
     assert.ok(rendered.includes('- U6 (@u6)'));
+  });
+
+  it('syncs template placeholders to 10 members and omits unused 4..10 when group has 3', () => {
+    const template10 = syncReadmeTemplateMembers(DEFAULT_README_TEMPLATE, 10);
+    for (let i = 1; i <= 10; i++) {
+      assert.ok(template10.includes(`- {{INTEGRANTE_${i}}}`), `Falta INTEGRANTE_${i}`);
+    }
+    assert.ok(!template10.includes('{{INTEGRANTE_11}}'));
+
+    // Group with 3 members on a 10-slot template
+    const rendered3 = renderReadmeTemplate(template10, {
+      projectName: 'Proyecto Tres',
+      teamName: 'TrioDev',
+      description: 'Prueba con 3 de 10.',
+      members: [
+        { name: 'Ana', github: 'ana' },
+        { name: 'Luis', github: 'luis' },
+        { name: 'Sol', github: 'sol' },
+      ],
+      repoUrl: 'https://github.com/UPTPC/olimpiada-2026-triodev',
+      repoSlug: 'olimpiada-2026-triodev',
+      olympiadName: 'Olimpiada 2026',
+    });
+
+    assert.ok(rendered3.includes('# Nombre del Proyecto\nProyecto Tres'));
+    assert.ok(rendered3.includes('# Nombre del Equipo\nTrioDev'));
+    assert.ok(rendered3.includes('- Ana (@ana)'));
+    assert.ok(rendered3.includes('- Luis (@luis)'));
+    assert.ok(rendered3.includes('- Sol (@sol)'));
+    assert.ok(!rendered3.includes('{{INTEGRANTE_'));
+
+    // Group with all 10 members on a 10-slot template
+    const members10 = Array.from({ length: 10 }, (_, idx) => ({
+      name: `Persona ${idx + 1}`,
+      github: `dev${idx + 1}`,
+    }));
+    const rendered10 = renderReadmeTemplate(template10, {
+      projectName: 'Proyecto Diez',
+      teamName: 'DecaTeam',
+      description: 'Equipo completo de 10.',
+      members: members10,
+      repoUrl: 'https://github.com/UPTPC/olimpiada-2026-decateam',
+      repoSlug: 'olimpiada-2026-decateam',
+      olympiadName: 'Olimpiada 2026',
+    });
+
+    for (let i = 1; i <= 10; i++) {
+      assert.ok(rendered10.includes(`- Persona ${i} (@dev${i})`));
+    }
+    assert.ok(!rendered10.includes('{{INTEGRANTE_'));
+
+    // Shrinking back to 2 works cleanly too
+    const template2 = syncReadmeTemplateMembers(template10, 2);
+    assert.ok(template2.includes('- {{INTEGRANTE_2}}'));
+    assert.ok(!template2.includes('{{INTEGRANTE_3}}'));
   });
 
   it('computes total score accurately', () => {
@@ -523,5 +579,47 @@ describe('API router integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(delDupOlyRes.status, 200);
+
+    // Updating olympiad maxMembers to 10 (with official template) automatically updates readmeTemplate to 10 member placeholders
+    const patch10Res = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${olympiadId}`,
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        maxMembers: 10,
+        readmeTemplate: DEFAULT_README_TEMPLATE,
+      }),
+      isHttps: false,
+    });
+    assert.equal(patch10Res.status, 200);
+    const patchedOly = (
+      patch10Res.body as { data: { olympiad: { maxMembers: number; readmeTemplate: string } } }
+    ).data.olympiad;
+    assert.equal(patchedOly.maxMembers, 10);
+    assert.ok(patchedOly.readmeTemplate.includes('- {{INTEGRANTE_10}}'));
+
+    // Creating a new olympiad directly with maxMembers: 8 generates 8 slots automatically
+    const create8Res = await routeRequest({
+      method: 'POST',
+      route: '/olympiads',
+      query: {},
+      headers: { cookie: superCookie },
+      rawBody: JSON.stringify({
+        name: 'Olimpiada Octo 2027',
+        slug: 'olimpiada-octo-2027',
+        githubTopic: 'octo-2027',
+        maxMembers: 8,
+        status: 'ACTIVE',
+      }),
+      isHttps: false,
+    });
+    assert.equal(create8Res.status, 201);
+    const created8 = (
+      create8Res.body as { data: { olympiad: { maxMembers: number; readmeTemplate: string } } }
+    ).data.olympiad;
+    assert.equal(created8.maxMembers, 8);
+    assert.ok(created8.readmeTemplate.includes('- {{INTEGRANTE_8}}'));
+    assert.ok(!created8.readmeTemplate.includes('{{INTEGRANTE_9}}'));
   });
 });

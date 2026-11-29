@@ -158,3 +158,25 @@ export function formatDateTime(value: string | null | undefined): string {
     timeStyle: 'short',
   }).format(date);
 }
+
+/**
+ * Updates the `# Integrantes` bullet placeholders (`- {{INTEGRANTE_1}} ... - {{INTEGRANTE_N}}`)
+ * in a README template so it matches the configured `maxMembers` (1..20).
+ */
+export function syncReadmeTemplateMembers(template: string, maxMembers: number): string {
+  const count = Math.max(1, Math.min(20, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
+  const normalized = template.replace(/\r\n/g, '\n');
+  const memberLines = Array.from({ length: count }, (_, i) => `- {{INTEGRANTE_${i + 1}}}`).join('\n');
+
+  const blockPattern = '(?:^[ \\t]*[-*][ \\t]*\\{\\{\\s*INTEGRANTE_\\d+\\s*\\}\\}[ \\t]*(?:\\n|$))+';
+  if (new RegExp(blockPattern, 'm').test(normalized)) {
+    return normalized.replace(new RegExp(blockPattern, 'gm'), `${memberLines}\n`);
+  }
+
+  const headingRegex = /^(#[ \t]*Integrantes[^\n]*\n)/im;
+  if (headingRegex.test(normalized)) {
+    return normalized.replace(headingRegex, `$1${memberLines}\n`);
+  }
+
+  return normalized;
+}
