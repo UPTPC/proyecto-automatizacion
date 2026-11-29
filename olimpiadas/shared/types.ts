@@ -139,6 +139,19 @@ export interface ProgressTotals {
   mostActiveBranch: string | null;
 }
 
+export interface TeamProgressSummaryRow {
+  teamId: number;
+  teamName: string;
+  projectName: string;
+  githubRepo: string;
+  githubUrl: string;
+  totalCommits: number;
+  totalMerges: number;
+  activeBranches: number;
+  deletedBranches: number;
+  mostActiveBranch: string | null;
+}
+
 export interface CollaboratorInviteResult {
   username: string;
   status: 'invited' | 'already_collaborator' | 'not_found' | 'error';

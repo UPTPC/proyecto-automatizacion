@@ -288,12 +288,18 @@ describe('API router integration (in-memory libSQL)', () => {
     });
     assert.equal(forbiddenUser.status, 403);
 
-    // Insert team directly for local DB test without live GitHub call
+    // Insert team directly for local DB test without live GitHub call (with 2 members: juandev active, inactivedev 0 commits)
     const ins = await memClient.execute({
       sql: `INSERT INTO olympiad_teams
               (olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description)
             VALUES (?, 'Proyecto Alpha', 'Alpha', 'alpha', 'olimpiada-2026-alpha', 'https://github.com/UPTPC/olimpiada-2026-alpha', ?, 'Desc')`,
-      args: [olympiadId, JSON.stringify([{ name: 'Juan', github: 'juandev' }])],
+      args: [
+        olympiadId,
+        JSON.stringify([
+          { name: 'Juan', github: 'juandev' },
+          { name: 'Inactivo', github: 'inactivedev' },
+        ]),
+      ],
     });
     teamId = Number(ins.lastInsertRowid);
 
@@ -388,7 +394,7 @@ describe('API router integration (in-memory libSQL)', () => {
     const progressRes = await routeRequest({
       method: 'GET',
       route: '/progress',
-      query: { olympiadId: String(olympiadId) },
+      query: { olympiadId: String(olympiadId), teamId: String(teamId) },
       headers: {},
       rawBody: '',
       isHttps: false,
@@ -399,18 +405,24 @@ describe('API router integration (in-memory libSQL)', () => {
         data: {
           userSummaries: Array<{ githubUsername: string; commits: number; branches: number; merges: number; sharePercent: number }>;
           branchInsights: Array<{ refName: string; status: string; isMostActive: boolean }>;
+          teamSummaries: Array<{ teamId: number; teamName: string; totalCommits: number; totalMerges: number; activeBranches: number; deletedBranches: number; mostActiveBranch: string | null }>;
           totals: { totalCommits: number; totalMerges: number; activeBranches: number; deletedBranches: number; mostActiveBranch: string | null };
         };
       }
     ).data;
     const juan = progressData.userSummaries.find((u) => u.githubUsername === 'juandev');
     const maria = progressData.userSummaries.find((u) => u.githubUsername === 'mariadev');
+    const inactive = progressData.userSummaries.find((u) => u.githubUsername === 'inactivedev');
     assert.equal(juan?.commits, 1);
     assert.equal(juan?.branches, 2); // 1 CREATED (avance) + 1 DELETED (rama-vieja)
     assert.equal(juan?.merges, 1);
     assert.equal(maria?.commits, 1);
+    assert.equal(inactive?.commits, 0);
     assert.equal(progressData.totals.mostActiveBranch, 'avance');
     assert.equal(progressData.totals.deletedBranches, 1);
+    assert.equal(progressData.teamSummaries.length, 1);
+    assert.equal(progressData.teamSummaries[0]?.teamName, 'Alpha');
+    assert.equal(progressData.teamSummaries[0]?.mostActiveBranch, 'avance');
     assert.ok(progressData.branchInsights.some((b) => b.refName === 'rama-vieja' && b.status === 'DELETED'));
 
     const boardRes = await routeRequest({
