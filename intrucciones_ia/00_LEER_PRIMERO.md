@@ -28,17 +28,18 @@
 - `olimpiadas/shared/readme.ts`: Plantilla oficial `DEFAULT_README_TEMPLATE` y `renderReadmeTemplate` (compartido entre servidor y vista previa del admin).
 - `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `SESSION_SECRET` y credenciales Cloudflare R2 (`R2_*`).
 - `olimpiadas/server/r2.ts`: Cliente AWS SigV4 sin dependencias externas para subir imágenes de eventos a Cloudflare R2.
-- `olimpiadas/server/db.ts`: Cliente `@libsql/client`, DDL idempotente (6 tablas) y semilla `CIENCIA_TECNOLOGIA`.
-- `olimpiadas/server/crypto.ts`: `scrypt` + `timingSafeEqual` y firma HMAC-SHA256 de cookies/webhooks.
-- `olimpiadas/server/auth.ts`: Cookies `HttpOnly`, `resolveSessionUser`, `requireRole`.
+- `olimpiadas/server/db.ts`: Cliente `@libsql/client`, DDL idempotente (7 tablas: 6 de olimpiadas + `institutional_repositories`) y semilla `CIENCIA_TECNOLOGIA`.
+- `olimpiadas/server/crypto.ts`: `scrypt` + `timingSafeEqual`, firma HMAC-SHA256 de cookies/webhooks y cifrado AES-256-GCM para tokens OAuth en cookies.
+- `olimpiadas/server/auth.ts`: Cookies `HttpOnly`, `resolveSessionUser`, `resolveParticipantSession`, `resolveParticipantOAuthToken`, `requireRole`.
 - `olimpiadas/server/readme.ts`: Plantilla oficial `DEFAULT_README_TEMPLATE` y `renderReadmeTemplate`.
-- `olimpiadas/server/github.ts`: API REST GitHub (`UPTPC` org, GPL-3.0, topics, README, colaboradores `push`, ramas/commits, freeze `main`).
+- `olimpiadas/server/github.ts`: API REST GitHub (`UPTPC` org, GPL-3.0, topics, README, colaboradores `push`, auto-aceptación de invitaciones OAuth, ramas/commits, freeze `main`).
 - `olimpiadas/server/sync.ts`: Sincronización idempotente (`COMMIT`, `BRANCH`, `MERGE`) hacia Turso + webhooks.
 - `olimpiadas/server/router.ts`: Enrutador de toda la API `/olimpiadas/api/*`.
 - `olimpiadas/server/handler.ts` y `dev-server.ts`: Adaptador HTTP Vercel/Node y servidor local.
-- `olimpiadas/index.html` + `olimpiadas/client/portal.ts`: Portal de participantes (registro, reglas, avances, clasificación).
+- `index.html` + `olimpiadas/client/institutional.ts`: Flujo OAuth `public_repo` + creación directa de repositorios institucionales (`UPTPC/<usuario>-<proyecto>`) en Turso/GitHub + subida directa navegador → `api.github.com`.
+- `olimpiadas/index.html` + `olimpiadas/client/portal.ts`: Portal de participantes (registro, reglas/PDF en modal, avances, clasificación).
 - `olimpiadas/admin/index.html` + `olimpiadas/client/admin.ts`: Consola `SUPER_ADMIN` / `ADMIN` / `EVALUADOR` con polling en vivo (10s).
-- `olimpiadas/assets/`: JS compilado (`portal.js`, `admin.js`) generado por `npm run build`.
+- `olimpiadas/assets/`: JS compilado (`portal.js`, `admin.js`, `institutional.js`) generado por `npm run build`.
 - `olimpiadas/tests/core.test.ts`: Suite de pruebas unitarias e integración (libSQL en memoria).
 
 ## Comandos Útiles

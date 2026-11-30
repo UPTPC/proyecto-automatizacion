@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { UserRole } from '../shared/types.js';
 
@@ -125,4 +125,35 @@ export function verifyGitHubWebhookSignature(
   const a = Buffer.from(signatureHeader, 'utf8');
   const b = Buffer.from(expected, 'utf8');
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Encrypts short sensitive strings (such as temporary OAuth access tokens inside HttpOnly cookies)
+ * using AES-256-GCM derived from server session secret.
+ */
+export function encryptSecretText(plainText: string, secret: string): string {
+  const key = createHash('sha256').update(`uptpc-aes-v1:${secret}`).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+export function decryptSecretText(cipherPayload: string, secret: string): string | null {
+  const parts = cipherPayload.split('.');
+  if (parts.length !== 3) return null;
+  const [ivB64, tagB64, encB64] = parts;
+  if (!ivB64 || !tagB64 || !encB64) return null;
+  try {
+    const key = createHash('sha256').update(`uptpc-aes-v1:${secret}`).digest();
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const encrypted = Buffer.from(encB64, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
 }

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createClient } from '@libsql/client';
 import {
+  buildInstitutionalRepoName,
   computeTotalScore,
   isValidGitHubUsername,
+  renderInstitutionalReadme,
   RUBRIC_PRESET_CRITERIA,
   sanitizeMembers,
   slugify,
@@ -11,6 +13,8 @@ import {
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import {
+  decryptSecretText,
+  encryptSecretText,
   hashPassword,
   signSessionToken,
   verifyGitHubWebhookSignature,
@@ -18,7 +22,11 @@ import {
   verifySessionToken,
 } from '../server/crypto.js';
 import { setDbClientForTests } from '../server/db.js';
-import { buildParticipantCookie } from '../server/auth.js';
+import {
+  buildParticipantCookie,
+  resolveParticipantOAuthToken,
+  resolveParticipantSession,
+} from '../server/auth.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
@@ -946,6 +954,216 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       assert.match(dlRes.headers['Content-Disposition'] ?? '', /^attachment; filename="Hoja-de-Referencia-GitHub-Git\.pdf"/);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('builds institutional repo names, READMEs, encrypts OAuth tokens & handles /institutional/repos', async () => {
+    const repoSlug = buildInstitutionalRepoName('Juan_Perez', 'Sistema de Control de Inventario UPTPC!');
+    assert.equal(repoSlug, 'juan-perez-sistema-de-control-de-inventario-uptpc');
+    assert.ok(repoSlug.length <= 80);
+
+    const instReadme = renderInstitutionalReadme({
+      projectName: 'Sistema Inventario',
+      projectDescription: 'Automatización de inventario de materia prima.',
+      repoName: repoSlug,
+      repoUrl: `https://github.com/UPTPC/${repoSlug}`,
+      githubUsername: 'Juan_Perez',
+      rol: 'Estudiante',
+      programa: 'PNF en Informática',
+      tipoTitulo: 'Ingeniería',
+      areas: ['Sistemas y Software', 'Inteligencia Artificial'],
+      authorsFormatted: ['JUAN PEREZ (V-12345678)'],
+      tutorMetodologico: 'MARIA LOPEZ (V-9876543)',
+      tutorEmpresarial: 'NO APLICA',
+    });
+    assert.ok(instReadme.includes('GNU GPL v3.0'));
+    assert.ok(instReadme.includes('PNF en Informática'));
+    assert.ok(instReadme.includes('JUAN PEREZ (V-12345678)'));
+
+    const cipher = encryptSecretText('gho_test_secret_token_123', 'my-secret-key');
+    assert.ok(!cipher.includes('gho_test_secret_token_123'));
+    assert.equal(decryptSecretText(cipher, 'my-secret-key'), 'gho_test_secret_token_123');
+    assert.equal(decryptSecretText(cipher, 'wrong-key'), null);
+
+    const cookieHeader = buildParticipantCookie(
+      {
+        githubUsername: 'jperez',
+        displayName: 'Juan Perez',
+        avatarUrl: '',
+        authMode: 'github_oauth',
+        hasRepoWriteScope: true,
+        oauthToken: 'gho_demo_write_token',
+      },
+      false
+    ).split(';')[0]!;
+
+    const parsedSession = resolveParticipantSession(cookieHeader);
+    assert.equal(parsedSession?.githubUsername, 'jperez');
+    assert.equal(parsedSession?.hasRepoWriteScope, true);
+    assert.equal(resolveParticipantOAuthToken(cookieHeader), 'gho_demo_write_token');
+
+    // Test OAuth login preserves ?next=/ and public_repo scope cleanly
+    const prevId = process.env.GITHUB_CLIENT_ID;
+    const prevSec = process.env.GITHUB_CLIENT_SECRET;
+    const prevGhToken = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_CLIENT_ID = 'client-id-demo';
+    process.env.GITHUB_CLIENT_SECRET = 'client-sec-demo';
+    process.env.GITHUB_TOKEN = 'ghp_org_pat_demo';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    try {
+      const loginRedirect = await routeRequest({
+        method: 'GET',
+        route: '/auth/github/login',
+        query: { next: '/', scope: 'public_repo' },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+        origin: 'https://repositorio.uptpc.edu.ve',
+      });
+      assert.equal(loginRedirect.status, 302);
+      assert.ok(loginRedirect.redirectLocation?.includes('public_repo'));
+
+      // Block 403 when session lacks public_repo
+      const readOnlyCookie = buildParticipantCookie(
+        {
+          githubUsername: 'jperez',
+          displayName: 'Juan Perez',
+          avatarUrl: '',
+          authMode: 'github_oauth',
+          hasRepoWriteScope: false,
+        },
+        false
+      ).split(';')[0]!;
+
+      const forbiddenRes = await routeRequest({
+        method: 'POST',
+        route: '/institutional/repos/create',
+        query: {},
+        headers: { cookie: readOnlyCookie },
+        rawBody: JSON.stringify({}),
+        isHttps: false,
+      });
+      assert.equal(forbiddenRes.status, 403);
+
+      // Mock GitHub REST API calls for institutional repo creation + auto invitation acceptance
+      let seenLicense = '';
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const method = init?.method || 'GET';
+
+        if (url.endsWith('/repos/UPTPC/jperez-control-inventario') && method === 'GET') {
+          return new Response('', { status: 404 });
+        }
+        if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { license_template?: string };
+          seenLicense = bodyObj.license_template || '';
+          return new Response(
+            JSON.stringify({
+              name: 'jperez-control-inventario',
+              html_url: 'https://github.com/UPTPC/jperez-control-inventario',
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.includes('/topics') && method === 'PUT') {
+          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md') && method === 'GET') {
+          return new Response(JSON.stringify({ sha: 'sha-init-readme' }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md') && method === 'PUT') {
+          return new Response(JSON.stringify({ content: {} }), { status: 200 });
+        }
+        if (url.includes('/collaborators/jperez') && method === 'PUT') {
+          return new Response('', { status: 201 });
+        }
+        if (url.includes('/user/repository_invitations') && method === 'GET') {
+          return new Response(
+            JSON.stringify([
+              { id: 777, repository: { full_name: 'UPTPC/jperez-control-inventario' } },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/user/repository_invitations/777') && method === 'PATCH') {
+          return new Response(null, { status: 204 });
+        }
+        return new Response('Unhandled mock URL: ' + url, { status: 500 });
+      }) as typeof fetch;
+
+      const createInstRes = await routeRequest({
+        method: 'POST',
+        route: '/institutional/repos/create',
+        query: {},
+        headers: { cookie: cookieHeader },
+        rawBody: JSON.stringify({
+          rol: 'Estudiante',
+          programa: 'PNF en Informática',
+          tipoTitulo: 'Ingeniería',
+          areas: ['Sistemas y Software', 'Inteligencia Artificial'],
+          authors: [{ name: 'JUAN PEREZ', ciType: 'V', cedula: '12345678' }],
+          tutorMetodologico: 'MARIA GOMEZ C.I.: V-8765432',
+          tutorEmpresarial: 'NO APLICA',
+          projectName: 'Control Inventario',
+          projectDescription: 'Sistema institucional de control de inventario para la UPTPC.',
+        }),
+        isHttps: false,
+      });
+
+      assert.equal(createInstRes.status, 201);
+      assert.equal(seenLicense, 'gpl-3.0');
+      const createdPayload = (
+        createInstRes.body as {
+          data: {
+            repository: { id: number; repoName: string; licenseKey: string; invitationAccepted: boolean };
+            uploadToken: string;
+            invitationAccepted: boolean;
+          };
+        }
+      ).data;
+      assert.equal(createdPayload.repository.repoName, 'jperez-control-inventario');
+      assert.equal(createdPayload.repository.licenseKey, 'gpl-3.0');
+      assert.equal(createdPayload.invitationAccepted, true);
+      assert.equal(createdPayload.uploadToken, 'gho_demo_write_token');
+
+      // Update file count after browser direct upload
+      const patchFilesRes = await routeRequest({
+        method: 'PATCH',
+        route: `/institutional/repos/${createdPayload.repository.id}/files`,
+        query: {},
+        headers: { cookie: cookieHeader },
+        rawBody: JSON.stringify({ filesCount: 6 }),
+        isHttps: false,
+      });
+      assert.equal(patchFilesRes.status, 200);
+
+      const listInstRes = await routeRequest({
+        method: 'GET',
+        route: '/institutional/repos',
+        query: {},
+        headers: { cookie: cookieHeader },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(listInstRes.status, 200);
+      const listData = (
+        listInstRes.body as { data: { repositories: Array<{ filesCount: number; repoName: string }> } }
+      ).data;
+      assert.equal(listData.repositories.length, 1);
+      assert.equal(listData.repositories[0]?.filesCount, 6);
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
+      if (prevId === undefined) delete process.env.GITHUB_CLIENT_ID;
+      else process.env.GITHUB_CLIENT_ID = prevId;
+      if (prevSec === undefined) delete process.env.GITHUB_CLIENT_SECRET;
+      else process.env.GITHUB_CLIENT_SECRET = prevSec;
+      if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGhToken;
     }
   });
 });

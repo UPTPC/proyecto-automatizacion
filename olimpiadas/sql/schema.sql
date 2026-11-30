@@ -81,3 +81,26 @@ CREATE INDEX IF NOT EXISTS idx_logs_team ON olympiad_activity_logs(team_id, reco
 CREATE UNIQUE INDEX IF NOT EXISTS idx_logs_dedup
   ON olympiad_activity_logs(team_id, activity_type, external_id)
   WHERE external_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS institutional_repositories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_name TEXT NOT NULL UNIQUE,
+  repo_url TEXT NOT NULL,
+  github_username TEXT NOT NULL,
+  rol TEXT NOT NULL,
+  programa TEXT NOT NULL,
+  tipo_titulo TEXT NOT NULL DEFAULT '',
+  areas_json TEXT NOT NULL,
+  authors_json TEXT NOT NULL,
+  tutor_metodologico TEXT NOT NULL DEFAULT 'NO APLICA',
+  tutor_empresarial TEXT NOT NULL DEFAULT 'NO APLICA',
+  project_name TEXT NOT NULL,
+  project_description TEXT NOT NULL,
+  license_key TEXT NOT NULL DEFAULT 'gpl-3.0',
+  files_count INTEGER NOT NULL DEFAULT 0,
+  readme_committed INTEGER NOT NULL DEFAULT 1,
+  invitation_accepted INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_inst_repos_user ON institutional_repositories(github_username, created_at DESC);

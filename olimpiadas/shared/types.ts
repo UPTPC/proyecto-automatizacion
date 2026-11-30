@@ -40,6 +40,46 @@ export interface ParticipantSession {
   avatarUrl: string;
   authMode: 'github_oauth' | 'team_registration';
   teamId?: number;
+  hasRepoWriteScope?: boolean;
+}
+
+export interface InstitutionalAuthor {
+  name: string;
+  ciType: 'V' | 'E';
+  cedula: string;
+  formatted: string;
+}
+
+export interface InstitutionalRepoRecord {
+  id: number;
+  repoName: string;
+  repoUrl: string;
+  githubUsername: string;
+  rol: string;
+  programa: string;
+  tipoTitulo: string;
+  areas: string[];
+  authors: InstitutionalAuthor[];
+  tutorMetodologico: string;
+  tutorEmpresarial: string;
+  projectName: string;
+  projectDescription: string;
+  licenseKey: string;
+  filesCount: number;
+  readmeCommitted: boolean;
+  invitationAccepted: boolean;
+  createdAt: string;
+}
+
+export interface CreateInstitutionalRepoResponse {
+  repository: InstitutionalRepoRecord;
+  invitationsUrl: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  uploadToken: string | null;
+  invitationAccepted: boolean;
+  invitationWarning?: string;
 }
 
 export interface ParticipantTeamOverview extends LeaderboardEntry {

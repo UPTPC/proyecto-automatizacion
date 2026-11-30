@@ -4,6 +4,8 @@ import type {
   ActivitySubtype,
   ActivityType,
   AuthUser,
+  InstitutionalAuthor,
+  InstitutionalRepoRecord,
   Olympiad,
   OlympiadRubric,
   OlympiadStatus,
@@ -90,5 +92,37 @@ export function mapActivityLogRow(row: Row): ActivityLog {
     refName: String(row.ref_name),
     summary: String(row.summary),
     recordedAt: String(row.recorded_at),
+  };
+}
+
+function safeParseJsonArray<T>(raw: string): T[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function mapInstitutionalRepoRow(row: Row): InstitutionalRepoRecord {
+  return {
+    id: Number(row.id),
+    repoName: String(row.repo_name),
+    repoUrl: String(row.repo_url),
+    githubUsername: String(row.github_username),
+    rol: String(row.rol),
+    programa: String(row.programa),
+    tipoTitulo: String(row.tipo_titulo ?? ''),
+    areas: safeParseJsonArray<string>(String(row.areas_json ?? '[]')),
+    authors: safeParseJsonArray<InstitutionalAuthor>(String(row.authors_json ?? '[]')),
+    tutorMetodologico: String(row.tutor_metodologico ?? 'NO APLICA'),
+    tutorEmpresarial: String(row.tutor_empresarial ?? 'NO APLICA'),
+    projectName: String(row.project_name),
+    projectDescription: String(row.project_description),
+    licenseKey: String(row.license_key ?? 'gpl-3.0'),
+    filesCount: Number(row.files_count ?? 0),
+    readmeCommitted: Number(row.readme_committed ?? 1) === 1,
+    invitationAccepted: Number(row.invitation_accepted ?? 0) === 1,
+    createdAt: String(row.created_at),
   };
 }

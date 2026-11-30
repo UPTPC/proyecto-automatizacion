@@ -2,6 +2,8 @@ import type { Client } from '@libsql/client';
 import type { AuthUser, ParticipantSession, UserRole } from '../shared/types.js';
 import { getServerConfig } from './config.js';
 import {
+  decryptSecretText,
+  encryptSecretText,
   signSessionToken,
   signSignedPayload,
   verifySessionToken,
@@ -58,8 +60,14 @@ export function buildClearSessionCookie(isHttps: boolean): string {
   return buildCookieString(SESSION_COOKIE_NAME, '', 0, isHttps);
 }
 
-export function buildParticipantCookie(session: ParticipantSession, isHttps: boolean): string {
+export function buildParticipantCookie(
+  session: ParticipantSession & { oauthToken?: string },
+  isHttps: boolean
+): string {
   const cfg = getServerConfig();
+  const sealedToken = session.oauthToken
+    ? encryptSecretText(session.oauthToken, cfg.sessionSecret)
+    : undefined;
   const token = signSignedPayload(
     {
       githubUsername: session.githubUsername,
@@ -67,6 +75,8 @@ export function buildParticipantCookie(session: ParticipantSession, isHttps: boo
       avatarUrl: session.avatarUrl,
       authMode: session.authMode,
       ...(session.teamId ? { teamId: session.teamId } : {}),
+      ...(session.hasRepoWriteScope ? { hasRepoWriteScope: true } : {}),
+      ...(sealedToken ? { sealedToken } : {}),
     },
     cfg.sessionSecret,
     60 * 60 * 24 * 7 // 7 days
@@ -84,7 +94,10 @@ export function resolveParticipantSession(cookieHeader: string | undefined): Par
   if (!rawToken) return null;
 
   const cfg = getServerConfig();
-  const parsed = verifySignedPayload<ParticipantSession & Record<string, unknown>>(rawToken, cfg.sessionSecret);
+  const parsed = verifySignedPayload<ParticipantSession & { sealedToken?: string } & Record<string, unknown>>(
+    rawToken,
+    cfg.sessionSecret
+  );
   if (!parsed || typeof parsed.githubUsername !== 'string') return null;
 
   return {
@@ -93,7 +106,22 @@ export function resolveParticipantSession(cookieHeader: string | undefined): Par
     avatarUrl: typeof parsed.avatarUrl === 'string' ? parsed.avatarUrl : '',
     authMode: parsed.authMode === 'github_oauth' ? 'github_oauth' : 'team_registration',
     ...(typeof parsed.teamId === 'number' ? { teamId: parsed.teamId } : {}),
+    ...(parsed.hasRepoWriteScope === true ? { hasRepoWriteScope: true } : {}),
   };
+}
+
+export function resolveParticipantOAuthToken(cookieHeader: string | undefined): string | null {
+  const cookies = parseCookieHeader(cookieHeader);
+  const rawToken = cookies[PARTICIPANT_COOKIE_NAME];
+  if (!rawToken) return null;
+
+  const cfg = getServerConfig();
+  const parsed = verifySignedPayload<{ sealedToken?: string } & Record<string, unknown>>(
+    rawToken,
+    cfg.sessionSecret
+  );
+  if (!parsed || typeof parsed.sealedToken !== 'string') return null;
+  return decryptSecretText(parsed.sealedToken, cfg.sessionSecret);
 }
 
 export async function resolveSessionUser(

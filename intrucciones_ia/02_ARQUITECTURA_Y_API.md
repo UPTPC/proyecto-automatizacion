@@ -13,12 +13,14 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 4. `olympiad_teams`: `id, olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description, rubric_score, manual_bonus_score, evaluator_notes, main_frozen, last_synced_at, created_at`
 5. `olympiad_team_scores`: `id, team_id, rubric_id, score, updated_by, updated_at`
 6. `olympiad_activity_logs`: `id, team_id, github_username, activity_type ('COMMIT'|'BRANCH'|'MERGE'), event_subtype ('COMMIT'|'MERGE'|'CREATED'|'UPDATED'|'DELETED'), ref_name, summary, external_id, recorded_at`
+7. `institutional_repositories`: `id, repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json, tutor_metodologico, tutor_empresarial, project_name, project_description, license_key ('gpl-3.0'), files_count, readme_committed, invitation_accepted, created_at`
 
 ## Endpoints `/olimpiadas/api/*`
 - `GET /health`: Verifica conexión e inicialización de esquema.
 - `GET /auth/me`, `POST /auth/login`, `POST /auth/logout`: Sesión cookie `HttpOnly` (`uptpc_olimpiadas_session`).
 - `PATCH /auth/password`: Cambio de contraseña propio para cualquier usuario autenticado (`SUPER_ADMIN`, `ADMIN`, `EVALUADOR`).
-- `GET /auth/github/status`, `GET /auth/github/login`, `GET /auth/github/callback`, `POST /auth/github/logout`: Sesión de participante con GitHub OAuth (`uptpc_participant_session`).
+- `GET /auth/github/status`, `GET /auth/github/login` (`?next=/|'/olimpiadas/'&scope=public_repo`), `GET /auth/github/callback`, `POST /auth/github/logout`: Sesión de participante/usuario con GitHub OAuth (`uptpc_participant_session`, con token AES-256-GCM cifrado cuando se autoriza `public_repo`).
+- `GET /institutional/repos`, `POST /institutional/repos/create`, `PATCH /institutional/repos/:id/files`: Registro en Turso y creación automática en `UPTPC/<usuario>-<proyecto>` con GNU GPL v3.0, `README.md`, auto-aceptación de invitación y subida directa navegador → `api.github.com`.
 - `GET /my-teams`: Equipos y conteo de commits/ramas/merges asociados al usuario participante autenticado.
 - `GET /users`, `POST /users`, `PATCH /users/:id`, `DELETE /users/:id`: Solo `SUPER_ADMIN` (CRUD total de `ADMIN`/`EVALUADOR`, protege eliminación/alteración de `CIENCIA_TECNOLOGIA`).
 - `GET /olympiads` (`?scope=all` si autenticado): Lista olimpiadas (incluye `category`).

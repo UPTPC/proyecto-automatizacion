@@ -47,6 +47,7 @@ export interface CreateOrgRepoParams {
   readmeContent: string;
   members: TeamMember[];
   token: string;
+  commitMessage?: string;
 }
 
 export interface CreateOrgRepoResult {
@@ -137,7 +138,7 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
     method: 'PUT',
     token,
     body: {
-      message: 'docs: inicializar README oficial de Olimpiadas UPTPC',
+      message: params.commitMessage || 'docs: inicializar README oficial de Olimpiadas UPTPC',
       content: Buffer.from(readmeContent, 'utf8').toString('base64'),
       branch: 'main',
       ...(existingSha ? { sha: existingSha } : {}),
@@ -292,6 +293,8 @@ export interface GitHubOAuthUser {
   login: string;
   name: string;
   avatarUrl: string;
+  accessToken: string;
+  scopes: string[];
 }
 
 /**
@@ -322,7 +325,12 @@ export async function exchangeOAuthCodeForUser(params: {
     throw new HttpError(502, `Error intercambiando código OAuth con GitHub (HTTP ${tokenRes.status}).`);
   }
 
-  const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string; error_description?: string };
+  const tokenData = (await tokenRes.json()) as {
+    access_token?: string;
+    scope?: string;
+    error?: string;
+    error_description?: string;
+  };
   if (!tokenData.access_token) {
     throw new HttpError(401, tokenData.error_description || tokenData.error || 'GitHub OAuth no devolvió access_token.');
   }
@@ -337,9 +345,72 @@ export async function exchangeOAuthCodeForUser(params: {
     throw new HttpError(502, 'GitHub no devolvió el nombre de usuario.');
   }
 
+  const rawScopeHeader = userRes.headers.get('x-oauth-scopes') || tokenData.scope || '';
+  const scopes = rawScopeHeader
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   return {
     login: user.login,
     name: user.name?.trim() || user.login,
     avatarUrl: user.avatar_url || '',
+    accessToken: tokenData.access_token,
+    scopes,
+  };
+}
+
+/**
+ * Accepts the pending collaborator invitation on `UPTPC/<repoName>` using the user's own OAuth token
+ * (requires `public_repo` scope) so the browser can immediately commit files directly to GitHub API.
+ */
+export async function acceptRepositoryInvitationAsUser(
+  repoName: string,
+  userOAuthToken: string
+): Promise<{ accepted: boolean; warning?: string }> {
+  const fullTarget = `${GITHUB_ORG}/${repoName}`.toLowerCase();
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const listRes = await githubFetch('/user/repository_invitations?per_page=50', {
+      token: userOAuthToken,
+    });
+    if (listRes.ok) {
+      const invites = (await listRes.json()) as Array<{
+        id: number;
+        repository?: { full_name?: string };
+      }>;
+      const match = invites.find(
+        (inv) => (inv.repository?.full_name || '').toLowerCase() === fullTarget
+      );
+      if (match) {
+        const acceptRes = await githubFetch(`/user/repository_invitations/${match.id}`, {
+          method: 'PATCH',
+          token: userOAuthToken,
+        });
+        if (acceptRes.status === 204 || acceptRes.ok) {
+          return { accepted: true };
+        }
+        const msg = await readGitHubErrorMessage(acceptRes);
+        return {
+          accepted: false,
+          warning: `No se pudo auto-aceptar la invitación (${msg}). Acepta manualmente en GitHub.`,
+        };
+      }
+    } else if (listRes.status === 403 || listRes.status === 401) {
+      const msg = await readGitHubErrorMessage(listRes);
+      return {
+        accepted: false,
+        warning: `Permiso OAuth insuficiente o bloqueado por la organización (${msg}).`,
+      };
+    }
+
+    if (attempt < 2) {
+      await sleep(450);
+    }
+  }
+
+  return {
+    accepted: false,
+    warning: 'La invitación quedó pendiente de aceptar manualmente antes de subir archivos.',
   };
 }

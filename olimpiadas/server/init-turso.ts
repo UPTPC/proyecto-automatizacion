@@ -7,7 +7,7 @@ async function main(): Promise<void> {
   const client = await ensureDatabaseReady();
 
   const tablesRes = await client.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'olympiad%' ORDER BY name"
+    "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'olympiad%' OR name = 'institutional_repositories') ORDER BY name"
   );
   const tableNames = tablesRes.rows.map((r) => String(r.name));
   console.log('Tablas verificadas:', tableNames.join(', '));

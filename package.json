@@ -6,7 +6,7 @@
   "description": "Sistema de Automatización de Repositorios UPTPC y Subsistema de Olimpiadas de Programación",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build:client": "esbuild olimpiadas/client/portal.ts olimpiadas/client/admin.ts --bundle --outdir=olimpiadas/assets --format=esm --target=es2020 --sourcemap --minify",
+    "build:client": "esbuild olimpiadas/client/portal.ts olimpiadas/client/admin.ts olimpiadas/client/institutional.ts --bundle --outdir=olimpiadas/assets --format=esm --target=es2020 --sourcemap --minify",
     "build:static": "node --experimental-strip-types olimpiadas/scripts/build-static.ts",
     "build": "npm run typecheck && npm run build:client && npm run build:static",
     "test": "esbuild olimpiadas/tests/core.test.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-olimpiadas.test.mjs && node --test .cache/uptpc-olimpiadas.test.mjs",

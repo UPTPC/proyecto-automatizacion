@@ -2,6 +2,7 @@ import type { Client } from '@libsql/client';
 import type {
   AuthUser,
   BranchInsight,
+  InstitutionalAuthor,
   LeaderboardEntry,
   Olympiad,
   OlympiadStatus,
@@ -15,10 +16,12 @@ import type {
 } from '../shared/types.js';
 import {
   buildGitHubRepoName,
+  buildInstitutionalRepoName,
   DEFAULT_OLYMPIAD_CATEGORY,
   isValidGitHubUsername,
   MAX_TEAM_MEMBERS,
   parseMembersJson,
+  renderInstitutionalReadme,
   sanitizeMembers,
   slugify,
   syncReadmeTemplateMembers,
@@ -29,6 +32,7 @@ import {
   buildParticipantCookie,
   buildSessionCookie,
   requireRole,
+  resolveParticipantOAuthToken,
   resolveParticipantSession,
   resolveSessionUser,
 } from './auth.js';
@@ -41,9 +45,15 @@ import {
   verifySignedPayload,
 } from './crypto.js';
 import { ensureDatabaseReady, SEED_SUPER_ADMIN_USER } from './db.js';
-import { applyGitHubMainFreeze, createOlympiadRepository, exchangeOAuthCodeForUser } from './github.js';
+import {
+  acceptRepositoryInvitationAsUser,
+  applyGitHubMainFreeze,
+  createOlympiadRepository,
+  exchangeOAuthCodeForUser,
+} from './github.js';
 import {
   mapActivityLogRow,
+  mapInstitutionalRepoRow,
   mapOlympiadRow,
   mapRubricRow,
   mapTeamRow,
@@ -481,23 +491,36 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       });
     }
 
+    const sanitizeOAuthNextPath = (raw: string | undefined): string => {
+      if (raw === '/' || raw === '/index.html') return '/';
+      if (raw === '/olimpiadas' || raw === '/olimpiadas/') return '/olimpiadas/';
+      return '/olimpiadas/';
+    };
+
     if (method === 'GET' && route === '/auth/github/login') {
       const cfg = getServerConfig();
+      const nextPath = sanitizeOAuthNextPath(req.query.next);
       if (!cfg.githubClientId || !cfg.githubClientSecret) {
         return {
           status: 302,
           headers: {},
           body: null,
-          redirectLocation: '/olimpiadas/?oauth=unconfigured',
+          redirectLocation: `${nextPath}?oauth=unconfigured`,
         };
       }
+      const requestedScope =
+        req.query.scope === 'public_repo' ? 'read:user public_repo' : 'read:user';
       const origin = req.origin || 'http://localhost:3000';
       const callbackUrl = `${origin}/olimpiadas/api/auth/github/callback`;
-      const stateToken = signSignedPayload({ nonce: Date.now() }, cfg.sessionSecret, 600);
+      const stateToken = signSignedPayload(
+        { nonce: Date.now(), next: nextPath, requestedScope },
+        cfg.sessionSecret,
+        600
+      );
       const authorizeUrl =
         `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(cfg.githubClientId)}` +
         `&redirect_uri=${encodeURIComponent(callbackUrl)}` +
-        `&scope=${encodeURIComponent('read:user')}` +
+        `&scope=${encodeURIComponent(requestedScope)}` +
         `&state=${encodeURIComponent(stateToken)}`;
       return {
         status: 302,
@@ -509,13 +532,18 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
     if (method === 'GET' && route === '/auth/github/callback') {
       const cfg = getServerConfig();
-      if (!cfg.githubClientId || !cfg.githubClientSecret) {
-        return { status: 302, headers: {}, body: null, redirectLocation: '/olimpiadas/?oauth=unconfigured' };
-      }
       const code = req.query.code || '';
       const stateToken = req.query.state || '';
-      if (!code || !stateToken || !verifySignedPayload(stateToken, cfg.sessionSecret)) {
-        return { status: 302, headers: {}, body: null, redirectLocation: '/olimpiadas/?oauth=error' };
+      const verifiedState = stateToken
+        ? verifySignedPayload<{ next?: string } & Record<string, unknown>>(stateToken, cfg.sessionSecret)
+        : null;
+      const nextPath = sanitizeOAuthNextPath(verifiedState?.next);
+
+      if (!cfg.githubClientId || !cfg.githubClientSecret) {
+        return { status: 302, headers: {}, body: null, redirectLocation: `${nextPath}?oauth=unconfigured` };
+      }
+      if (!code || !verifiedState) {
+        return { status: 302, headers: {}, body: null, redirectLocation: `${nextPath}?oauth=error` };
       }
 
       const origin = req.origin || 'http://localhost:3000';
@@ -527,12 +555,17 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         redirectUri: callbackUrl,
       });
 
+      const hasRepoWriteScope =
+        ghUser.scopes.includes('public_repo') || ghUser.scopes.includes('repo');
+
       const cookie = buildParticipantCookie(
         {
           githubUsername: ghUser.login,
           displayName: ghUser.name,
           avatarUrl: ghUser.avatarUrl,
           authMode: 'github_oauth',
+          hasRepoWriteScope,
+          oauthToken: hasRepoWriteScope ? ghUser.accessToken : undefined,
         },
         req.isHttps
       );
@@ -541,7 +574,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         status: 302,
         headers: { 'Set-Cookie': cookie },
         body: null,
-        redirectLocation: '/olimpiadas/?oauth=ok',
+        redirectLocation: `${nextPath}?oauth=ok`,
       };
     }
 
@@ -1610,6 +1643,218 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const body = parseBody(req.rawBody);
       const result = await handleGitHubWebhookEvent(client, eventName, body);
       return ok(result);
+    }
+
+    // ------------------------------------------------------------------
+    // INSTITUTIONAL REPOSITORIES (Index `/` direct flow + Turso audit)
+    // ------------------------------------------------------------------
+    if (method === 'GET' && route === '/institutional/repos') {
+      const staff = await resolveSessionUser(client, cookieHeader);
+      if (req.query.scope === 'all' && staff) {
+        const allRes = await client.execute(
+          'SELECT * FROM institutional_repositories ORDER BY id DESC LIMIT 100'
+        );
+        return ok({ repositories: allRes.rows.map(mapInstitutionalRepoRow) });
+      }
+      const participant = resolveParticipantSession(cookieHeader);
+      if (!participant) {
+        throw new HttpError(401, 'Inicia sesión con GitHub para ver tus repositorios institucionales.');
+      }
+      const mineRes = await client.execute({
+        sql: 'SELECT * FROM institutional_repositories WHERE LOWER(github_username) = LOWER(?) ORDER BY id DESC LIMIT 50',
+        args: [participant.githubUsername],
+      });
+      return ok({ repositories: mineRes.rows.map(mapInstitutionalRepoRow) });
+    }
+
+    if (method === 'POST' && route === '/institutional/repos/create') {
+      const participant = resolveParticipantSession(cookieHeader);
+      if (!participant) {
+        throw new HttpError(401, 'Debes iniciar sesión con GitHub primero.');
+      }
+      const oauthToken = resolveParticipantOAuthToken(cookieHeader);
+      if (!oauthToken || !participant.hasRepoWriteScope) {
+        throw new HttpError(
+          403,
+          'Tu sesión actual no tiene permiso public_repo de GitHub. Vuelve a iniciar sesión para autorizar la creación y subida directa.'
+        );
+      }
+
+      const cfg = getServerConfig();
+      if (!cfg.githubToken) {
+        throw new HttpError(503, 'El servidor no tiene configurado GITHUB_TOKEN para crear repositorios en UPTPC.');
+      }
+
+      const body = parseBody(req.rawBody);
+      const rol = requireNonEmptyString(body.rol, 'rol del solicitante', 80);
+      const programa = requireNonEmptyString(body.programa, 'programa de formación', 120);
+      const tipoTitulo = optionalString(body.tipoTitulo, 120);
+      if (rol === 'Estudiante' && !tipoTitulo) {
+        throw new HttpError(400, 'Selecciona el tipo de título o producción intelectual.');
+      }
+
+      if (!Array.isArray(body.areas) || body.areas.length === 0) {
+        throw new HttpError(400, 'Selecciona al menos una línea de investigación o área temática.');
+      }
+      const areas = body.areas
+        .map((a) => (typeof a === 'string' ? a.trim().slice(0, 100) : ''))
+        .filter(Boolean)
+        .slice(0, 20);
+      if (areas.length === 0) {
+        throw new HttpError(400, 'Selecciona al menos una línea de investigación válida.');
+      }
+
+      if (!Array.isArray(body.authors) || body.authors.length === 0) {
+        throw new HttpError(400, 'Agrega al menos un autor con nombre completo y cédula.');
+      }
+      const authors: InstitutionalAuthor[] = [];
+      for (const rawAuthor of body.authors.slice(0, 20)) {
+        if (!rawAuthor || typeof rawAuthor !== 'object') continue;
+        const a = rawAuthor as Record<string, unknown>;
+        const name = requireNonEmptyString(a.name, 'nombre del autor', 80);
+        const ciType = a.ciType === 'E' ? 'E' : 'V';
+        const cedula = requireNonEmptyString(a.cedula, 'cédula', 12).replace(/\D/g, '');
+        if (!/^\d{5,10}$/.test(cedula)) {
+          throw new HttpError(400, `Cédula inválida para "${name}". Usa entre 5 y 10 dígitos.`);
+        }
+        authors.push({ name, ciType, cedula, formatted: `${name} (${ciType}-${cedula})` });
+      }
+      if (authors.length === 0) {
+        throw new HttpError(400, 'Agrega al menos un autor válido.');
+      }
+
+      const tutorMetodologico = optionalString(body.tutorMetodologico, 120) || 'NO APLICA';
+      const tutorEmpresarial = optionalString(body.tutorEmpresarial, 120) || 'NO APLICA';
+      const projectName = requireNonEmptyString(body.projectName, 'nombre del repositorio', 70);
+      const projectDescription = requireNonEmptyString(body.projectDescription, 'descripción del proyecto', 3000);
+      if (projectDescription.length < 10) {
+        throw new HttpError(400, 'La descripción del proyecto debe tener al menos 10 caracteres.');
+      }
+
+      const repoName = buildInstitutionalRepoName(participant.githubUsername, projectName);
+      const dupRes = await client.execute({
+        sql: 'SELECT id FROM institutional_repositories WHERE LOWER(repo_name) = LOWER(?) LIMIT 1',
+        args: [repoName],
+      });
+      if (dupRes.rows.length > 0) {
+        throw new HttpError(
+          409,
+          `Ya existe un repositorio institucional registrado con el nombre "UPTPC/${repoName}".`
+        );
+      }
+
+      const repoUrl = `https://github.com/UPTPC/${repoName}`;
+      const readmeContent = renderInstitutionalReadme({
+        projectName,
+        projectDescription,
+        repoName,
+        repoUrl,
+        githubUsername: participant.githubUsername,
+        rol,
+        programa,
+        tipoTitulo,
+        areas,
+        authorsFormatted: authors.map((a) => a.formatted),
+        tutorMetodologico: rol === 'Estudiante' ? tutorMetodologico : undefined,
+        tutorEmpresarial: rol === 'Estudiante' ? tutorEmpresarial : undefined,
+      });
+
+      const createdRepo = await createOlympiadRepository({
+        repoName,
+        description: projectDescription,
+        topics: ['institucional', 'sociotecnologico', programa, rol, ...areas],
+        readmeContent,
+        members: [{ name: participant.displayName, github: participant.githubUsername }],
+        token: cfg.githubToken,
+        commitMessage: 'docs: inicializar README oficial del repositorio institucional UPTPC',
+      });
+
+      const inviteAcceptance = await acceptRepositoryInvitationAsUser(
+        createdRepo.repoName,
+        oauthToken
+      );
+
+      const ins = await client.execute({
+        sql: `INSERT INTO institutional_repositories
+              (repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json,
+               tutor_metodologico, tutor_empresarial, project_name, project_description, license_key,
+               files_count, readme_committed, invitation_accepted)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gpl-3.0', 0, ?, ?)`,
+        args: [
+          createdRepo.repoName,
+          createdRepo.htmlUrl,
+          participant.githubUsername,
+          rol,
+          programa,
+          tipoTitulo,
+          JSON.stringify(areas),
+          JSON.stringify(authors),
+          tutorMetodologico,
+          tutorEmpresarial,
+          projectName,
+          projectDescription,
+          createdRepo.readmeCommitted ? 1 : 0,
+          inviteAcceptance.accepted ? 1 : 0,
+        ],
+      });
+
+      const savedRes = await client.execute({
+        sql: 'SELECT * FROM institutional_repositories WHERE id = ? LIMIT 1',
+        args: [Number(ins.lastInsertRowid)],
+      });
+
+      return ok(
+        {
+          repository: mapInstitutionalRepoRow(savedRes.rows[0]!),
+          invitationsUrl: createdRepo.invitationsUrl,
+          owner: 'UPTPC',
+          repo: createdRepo.repoName,
+          branch: 'main',
+          uploadToken: oauthToken,
+          invitationAccepted: inviteAcceptance.accepted,
+          ...(inviteAcceptance.warning ? { invitationWarning: inviteAcceptance.warning } : {}),
+        },
+        201
+      );
+    }
+
+    const instFilesMatch = matchPath(route, /^\/institutional\/repos\/(\d+)\/files$/);
+    if (method === 'PATCH' && instFilesMatch) {
+      const repoId = parsePositiveInt(instFilesMatch[0], 'repoId');
+      const [staff, participant] = await Promise.all([
+        resolveSessionUser(client, cookieHeader),
+        Promise.resolve(resolveParticipantSession(cookieHeader)),
+      ]);
+      if (!staff && !participant) {
+        throw new HttpError(401, 'Sesión no autenticada.');
+      }
+
+      const existingRes = await client.execute({
+        sql: 'SELECT * FROM institutional_repositories WHERE id = ? LIMIT 1',
+        args: [repoId],
+      });
+      const existingRow = existingRes.rows[0];
+      if (!existingRow) {
+        throw new HttpError(404, 'Repositorio institucional no encontrado.');
+      }
+      const isOwner =
+        Boolean(participant) &&
+        String(existingRow.github_username).toLowerCase() === participant!.githubUsername.toLowerCase();
+      if (!staff && !isOwner) {
+        throw new HttpError(403, 'Solo el creador del repositorio puede actualizar este contador.');
+      }
+
+      const body = parseBody(req.rawBody);
+      const filesCount = Math.trunc(requireFiniteNumber(body.filesCount, 'cantidad de archivos', 0, 10000));
+      await client.execute({
+        sql: 'UPDATE institutional_repositories SET files_count = ?, invitation_accepted = 1 WHERE id = ?',
+        args: [filesCount, repoId],
+      });
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM institutional_repositories WHERE id = ? LIMIT 1',
+        args: [repoId],
+      });
+      return ok({ repository: mapInstitutionalRepoRow(updatedRes.rows[0]!) });
     }
 
     throw new HttpError(404, `Ruta no encontrada: ${method} ${route}`);

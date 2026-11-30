@@ -285,6 +285,86 @@ export function buildGitHubRepoName(olympiadSlug: string, teamSlug: string): str
 }
 
 /**
+ * Builds institutional repository name matching UPTPC convention:
+ * `<github-username-lowercase>-<sanitized-project-name>` (max 80 chars).
+ */
+export function buildInstitutionalRepoName(githubUsername: string, projectName: string): string {
+  const cleanUser = githubUsername
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30) || 'usuario';
+  const projectSlug = slugify(projectName, 60) || 'proyecto';
+  const maxProjectLen = Math.max(8, 80 - cleanUser.length - 1);
+  return `${cleanUser}-${projectSlug.slice(0, maxProjectLen).replace(/-+$/g, '')}`;
+}
+
+export function renderInstitutionalReadme(input: {
+  projectName: string;
+  projectDescription: string;
+  repoName: string;
+  repoUrl: string;
+  githubUsername: string;
+  rol: string;
+  programa: string;
+  tipoTitulo?: string;
+  areas: string[];
+  authorsFormatted: string[];
+  tutorMetodologico?: string;
+  tutorEmpresarial?: string;
+}): string {
+  const lines: string[] = [
+    `# ${input.projectName}`,
+    '',
+    `> Repositorio institucional generado en **UPTPC • Unidad de Ciencia y Tecnología**`,
+    '',
+    '## 📋 Descripción del Proyecto',
+    input.projectDescription,
+    '',
+    '## 🏛️ Datos Académicos e Institucionales',
+    `- **Repositorio Oficial:** ${input.repoUrl}`,
+    `- **Usuario GitHub Registrante:** @${input.githubUsername}`,
+    `- **Rol del Solicitante:** ${input.rol}`,
+    `- **Programa de Formación:** ${input.programa}`,
+  ];
+
+  if (input.tipoTitulo) {
+    lines.push(`- **Para optar al título / producción:** ${input.tipoTitulo}`);
+  }
+
+  lines.push('', '## 🔬 Línea(s) de Investigación / Área(s) Temática(s)');
+  for (const area of input.areas) {
+    lines.push(`- ${area}`);
+  }
+
+  lines.push('', '## 👥 Autores / Participantes');
+  for (const author of input.authorsFormatted) {
+    lines.push(`- ${author}`);
+  }
+
+  if (input.tutorMetodologico || input.tutorEmpresarial) {
+    lines.push('', '## 🎓 Asesoría y Tutoría');
+    if (input.tutorMetodologico) {
+      lines.push(`- **Tutor Metodológico:** ${input.tutorMetodologico}`);
+    }
+    if (input.tutorEmpresarial) {
+      lines.push(`- **Tutor Empresarial o de Contenido:** ${input.tutorEmpresarial}`);
+    }
+  }
+
+  lines.push(
+    '',
+    '## ⚖️ Licencia',
+    'Este proyecto se publica bajo la **Licencia Pública General de GNU v3.0 (GNU GPL v3.0)** — consulta el archivo [`LICENSE`](./LICENSE).',
+    ''
+  );
+
+  return lines.join('\n');
+}
+
+/**
  * Role capability helpers (single source of truth).
  */
 export function canManageUsers(role: UserRole): boolean {
