@@ -137,6 +137,8 @@ async function runSchemaAndSeed(): Promise<void> {
       files_count INTEGER NOT NULL DEFAULT 0,
       readme_committed INTEGER NOT NULL DEFAULT 1,
       invitation_accepted INTEGER NOT NULL DEFAULT 0,
+      edition_branch TEXT NOT NULL DEFAULT 'edicion',
+      main_protected INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
     `CREATE INDEX IF NOT EXISTS idx_inst_repos_user ON institutional_repositories(github_username, created_at DESC)`,
@@ -155,6 +157,8 @@ async function runSchemaAndSeed(): Promise<void> {
   await ensureColumn(client, 'olympiad_teams', 'last_synced_at', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'external_id', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'event_subtype', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(client, 'institutional_repositories', 'edition_branch', "TEXT NOT NULL DEFAULT 'edicion'");
+  await ensureColumn(client, 'institutional_repositories', 'main_protected', 'INTEGER NOT NULL DEFAULT 0');
 
   // Seed mandatory SUPER_ADMIN if not yet present
   const existing = await client.execute({

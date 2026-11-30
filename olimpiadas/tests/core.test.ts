@@ -1049,22 +1049,29 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       });
       assert.equal(forbiddenRes.status, 403);
 
-      // Mock GitHub REST API calls for institutional repo creation + auto invitation acceptance
+      // Mock GitHub REST API calls for institutional repo creation, edicion branch & Ruleset protection
       let seenLicense = '';
+      const createdBranches: string[] = [];
+      const createdRulesets: Array<{ repo: string; name?: string; rules: string[]; includes: string[] }> = [];
+
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         const method = init?.method || 'GET';
 
-        if (url.endsWith('/repos/UPTPC/jperez-control-inventario') && method === 'GET') {
+        if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
           return new Response('', { status: 404 });
         }
         if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
-          const bodyObj = JSON.parse(String(init?.body || '{}')) as { license_template?: string };
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as {
+            name?: string;
+            license_template?: string;
+          };
           seenLicense = bodyObj.license_template || '';
+          const repo = bodyObj.name || 'repo-demo';
           return new Response(
             JSON.stringify({
-              name: 'jperez-control-inventario',
-              html_url: 'https://github.com/UPTPC/jperez-control-inventario',
+              name: repo,
+              html_url: `https://github.com/UPTPC/${repo}`,
             }),
             { status: 201 }
           );
@@ -1078,23 +1085,51 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
         if (url.includes('/contents/README.md') && method === 'PUT') {
           return new Response(JSON.stringify({ content: {} }), { status: 200 });
         }
-        if (url.includes('/collaborators/jperez') && method === 'PUT') {
+        if (url.includes('/collaborators/') && method === 'PUT') {
           return new Response('', { status: 201 });
         }
         if (url.includes('/user/repository_invitations') && method === 'GET') {
           return new Response(
             JSON.stringify([
               { id: 777, repository: { full_name: 'UPTPC/jperez-control-inventario' } },
+              { id: 778, repository: { full_name: 'UPTPC/jperez-guia-docente' } },
             ]),
             { status: 200 }
           );
         }
-        if (url.endsWith('/user/repository_invitations/777') && method === 'PATCH') {
+        if (/\/user\/repository_invitations\/\d+$/.test(url) && method === 'PATCH') {
           return new Response(null, { status: 204 });
+        }
+        if (url.endsWith('/git/ref/heads/main') && method === 'GET') {
+          return new Response(JSON.stringify({ object: { sha: 'sha-main-head-123' } }), { status: 200 });
+        }
+        if (url.endsWith('/git/refs') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { ref?: string; sha?: string };
+          if (bodyObj.ref) createdBranches.push(`${url}:${bodyObj.ref}:${bodyObj.sha}`);
+          return new Response(JSON.stringify({ ref: bodyObj.ref }), { status: 201 });
+        }
+        if (url.includes('/rulesets') && method === 'GET') {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.endsWith('/rulesets') && method === 'POST') {
+          const repoMatch = url.match(/\/repos\/UPTPC\/([^/]+)\/rulesets$/);
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as {
+            name?: string;
+            conditions?: { ref_name?: { include?: string[] } };
+            rules?: Array<{ type: string }>;
+          };
+          createdRulesets.push({
+            repo: repoMatch?.[1] || '',
+            name: bodyObj.name,
+            rules: (bodyObj.rules || []).map((r) => r.type),
+            includes: bodyObj.conditions?.ref_name?.include || [],
+          });
+          return new Response(JSON.stringify({ id: 99, name: bodyObj.name }), { status: 201 });
         }
         return new Response('Unhandled mock URL: ' + url, { status: 500 });
       }) as typeof fetch;
 
+      // Case 1: hasInitialFiles = true defers edicion + main Ruleset until PATCH /files completes
       const createInstRes = await routeRequest({
         method: 'POST',
         route: '/institutional/repos/create',
@@ -1110,6 +1145,7 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
           tutorEmpresarial: 'NO APLICA',
           projectName: 'Control Inventario',
           projectDescription: 'Sistema institucional de control de inventario para la UPTPC.',
+          hasInitialFiles: true,
         }),
         isHttps: false,
       });
@@ -1119,9 +1155,18 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       const createdPayload = (
         createInstRes.body as {
           data: {
-            repository: { id: number; repoName: string; licenseKey: string; invitationAccepted: boolean };
+            repository: {
+              id: number;
+              repoName: string;
+              licenseKey: string;
+              invitationAccepted: boolean;
+              mainProtected: boolean;
+              editionBranch: string;
+            };
             uploadToken: string;
             invitationAccepted: boolean;
+            editionBranchCreated: boolean;
+            rulesetApplied: boolean;
           };
         }
       ).data;
@@ -1129,17 +1174,100 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       assert.equal(createdPayload.repository.licenseKey, 'gpl-3.0');
       assert.equal(createdPayload.invitationAccepted, true);
       assert.equal(createdPayload.uploadToken, 'gho_demo_write_token');
+      assert.equal(createdPayload.editionBranchCreated, false);
+      assert.equal(createdPayload.rulesetApplied, false);
+      assert.equal(createdPayload.repository.mainProtected, false);
+      assert.equal(createdRulesets.length, 0);
 
-      // Update file count after browser direct upload
+      // Finalize direct upload -> creates `edicion` branch and protects `main` via Ruleset
       const patchFilesRes = await routeRequest({
         method: 'PATCH',
         route: `/institutional/repos/${createdPayload.repository.id}/files`,
         query: {},
         headers: { cookie: cookieHeader },
-        rawBody: JSON.stringify({ filesCount: 6 }),
+        rawBody: JSON.stringify({ filesCount: 6, finalizeProtection: true }),
         isHttps: false,
       });
       assert.equal(patchFilesRes.status, 200);
+      const patchData = (
+        patchFilesRes.body as {
+          data: {
+            repository: { mainProtected: boolean; filesCount: number };
+            editionBranchCreated: boolean;
+            rulesetApplied: boolean;
+          };
+        }
+      ).data;
+      assert.equal(patchData.editionBranchCreated, true);
+      assert.equal(patchData.rulesetApplied, true);
+      assert.equal(patchData.repository.mainProtected, true);
+      assert.equal(patchData.repository.filesCount, 6);
+
+      // Case 2: hasInitialFiles = false (any role, e.g. Profesor) applies edicion + Ruleset immediately
+      const createNoFilesRes = await routeRequest({
+        method: 'POST',
+        route: '/institutional/repos/create',
+        query: {},
+        headers: { cookie: cookieHeader },
+        rawBody: JSON.stringify({
+          rol: 'Profesor',
+          programa: 'PNF en Mecánica',
+          areas: ['Automatización y Control'],
+          authors: [{ name: 'JUAN PEREZ', ciType: 'V', cedula: '12345678' }],
+          projectName: 'Guia Docente',
+          projectDescription: 'Material institucional docente sobre automatización de procesos.',
+          hasInitialFiles: false,
+        }),
+        isHttps: false,
+      });
+      assert.equal(createNoFilesRes.status, 201);
+      const noFilesData = (
+        createNoFilesRes.body as {
+          data: {
+            repository: { repoName: string; mainProtected: boolean; rol: string };
+            editionBranchCreated: boolean;
+            rulesetApplied: boolean;
+          };
+        }
+      ).data;
+      assert.equal(noFilesData.repository.repoName, 'jperez-guia-docente');
+      assert.equal(noFilesData.repository.rol, 'Profesor');
+      assert.equal(noFilesData.editionBranchCreated, true);
+      assert.equal(noFilesData.rulesetApplied, true);
+      assert.equal(noFilesData.repository.mainProtected, true);
+
+      assert.equal(createdBranches.length, 2);
+      assert.ok(createdBranches[0]?.includes('/jperez-control-inventario/git/refs:refs/heads/edicion:'));
+      assert.ok(createdBranches[1]?.includes('/jperez-guia-docente/git/refs:refs/heads/edicion:'));
+      assert.equal(createdRulesets.length, 2);
+      for (const rs of createdRulesets) {
+        assert.deepEqual(rs.includes, ['refs/heads/main']);
+        assert.deepEqual(rs.rules, ['deletion', 'non_fast_forward', 'pull_request']);
+      }
+
+      // Case 3: Olympiad team registration MUST keep `main` open (no rulesets or `edicion` branch)
+      await memClient.execute({
+        sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, readme_template, status)
+              VALUES ('Olimpiada Prueba 2026', 'olimpiada-prueba-2026', 'olimpiada-2026', 'Software', 4, '# {{PROJECT_NAME}}', 'ACTIVE')`,
+        args: [],
+      });
+      const regTeamRes = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId: 1,
+          projectName: 'Proyecto Olimpiada Libre',
+          teamName: 'Equipo Alfa',
+          description: 'Participante de olimpiada con rama main abierta.',
+          members: [{ name: 'Juan Perez', github: 'jperez' }],
+        }),
+        isHttps: false,
+      });
+      assert.equal(regTeamRes.status, 201);
+      assert.equal(createdRulesets.length, 2);
+      assert.equal(createdBranches.length, 2);
 
       const listInstRes = await routeRequest({
         method: 'GET',
@@ -1151,10 +1279,10 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       });
       assert.equal(listInstRes.status, 200);
       const listData = (
-        listInstRes.body as { data: { repositories: Array<{ filesCount: number; repoName: string }> } }
+        listInstRes.body as { data: { repositories: Array<{ filesCount: number; mainProtected: boolean }> } }
       ).data;
-      assert.equal(listData.repositories.length, 1);
-      assert.equal(listData.repositories[0]?.filesCount, 6);
+      assert.equal(listData.repositories.length, 2);
+      assert.ok(listData.repositories.every((r) => r.mainProtected));
     } finally {
       globalThis.fetch = originalFetch;
       setDbClientForTests(null);

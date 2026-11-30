@@ -414,3 +414,160 @@ export async function acceptRepositoryInvitationAsUser(
     warning: 'La invitación quedó pendiente de aceptar manualmente antes de subir archivos.',
   };
 }
+
+const INSTITUTIONAL_EDITION_BRANCH = 'edicion';
+const INSTITUTIONAL_RULESET_NAME = 'Proteccion entrega inicial main (UPTPC)';
+
+export interface InstitutionalProtectionResult {
+  editionBranchCreated: boolean;
+  rulesetApplied: boolean;
+  warning?: string;
+}
+
+async function resolveMainBranchSha(repoName: string, token: string): Promise<string> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const refRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/ref/heads/main`, {
+      token,
+    });
+    if (refRes.ok) {
+      const refData = (await refRes.json()) as { object?: { sha?: string } };
+      if (refData.object?.sha) {
+        return refData.object.sha;
+      }
+    }
+    if (attempt < 2) {
+      await sleep(400);
+    }
+  }
+  return '';
+}
+
+function buildMainProtectionRulesetPayload(includeOrgAdmin: boolean) {
+  const bypassActors: Array<{
+    actor_id: number | null;
+    actor_type: string;
+    bypass_mode: string;
+  }> = [{ actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' }];
+
+  if (includeOrgAdmin) {
+    bypassActors.push({
+      actor_id: null,
+      actor_type: 'OrganizationAdmin',
+      bypass_mode: 'always',
+    });
+  }
+
+  return {
+    name: INSTITUTIONAL_RULESET_NAME,
+    target: 'branch',
+    enforcement: 'active',
+    bypass_actors: bypassActors,
+    conditions: {
+      ref_name: {
+        include: ['refs/heads/main'],
+        exclude: [],
+      },
+    },
+    rules: [
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+      {
+        type: 'pull_request',
+        parameters: {
+          dismiss_stale_reviews_on_push: false,
+          require_code_owner_review: false,
+          require_last_push_approval: false,
+          required_approving_review_count: 1,
+          required_review_thread_resolution: false,
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Option A post-initial-delivery protection for institutional `/` repositories:
+ * 1) Creates the `edicion` branch from the current `main` HEAD commit.
+ * 2) Applies a GitHub Repository Ruleset on `main` blocking deletion, blocking force-push,
+ *    and requiring a Pull Request (with 1 approval) to merge updates from `edicion` → `main`.
+ */
+export async function setupInstitutionalEditionAndMainRuleset(
+  repoName: string,
+  token?: string
+): Promise<InstitutionalProtectionResult> {
+  if (!token) {
+    return {
+      editionBranchCreated: false,
+      rulesetApplied: false,
+      warning: 'Sin GITHUB_TOKEN configurado para crear la rama edicion y proteger main.',
+    };
+  }
+
+  const warnings: string[] = [];
+  let editionBranchCreated = false;
+  let rulesetApplied = false;
+
+  const mainSha = await resolveMainBranchSha(repoName, token);
+  if (!mainSha) {
+    warnings.push('No se pudo obtener el SHA de la rama main para crear la rama edicion.');
+  } else {
+    const branchRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/refs`, {
+      method: 'POST',
+      token,
+      body: {
+        ref: `refs/heads/${INSTITUTIONAL_EDITION_BRANCH}`,
+        sha: mainSha,
+      },
+    });
+    if (branchRes.ok || branchRes.status === 201) {
+      editionBranchCreated = true;
+    } else {
+      const msg = await readGitHubErrorMessage(branchRes);
+      if (branchRes.status === 422 && /already exists/i.test(msg)) {
+        editionBranchCreated = true;
+      } else {
+        warnings.push(`Rama edicion: ${msg}`);
+      }
+    }
+  }
+
+  const listRulesetsRes = await githubFetch(
+    `/repos/${GITHUB_ORG}/${repoName}/rulesets?includes_parents=false`,
+    { token }
+  );
+  if (listRulesetsRes.ok) {
+    const existingRulesets = (await listRulesetsRes.json()) as Array<{ name?: string }>;
+    if (existingRulesets.some((rs) => rs.name === INSTITUTIONAL_RULESET_NAME)) {
+      rulesetApplied = true;
+    }
+  }
+
+  if (!rulesetApplied) {
+    let rulesetRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/rulesets`, {
+      method: 'POST',
+      token,
+      body: buildMainProtectionRulesetPayload(true),
+    });
+
+    if (!rulesetRes.ok && rulesetRes.status === 422) {
+      rulesetRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/rulesets`, {
+        method: 'POST',
+        token,
+        body: buildMainProtectionRulesetPayload(false),
+      });
+    }
+
+    if (rulesetRes.ok || rulesetRes.status === 201) {
+      rulesetApplied = true;
+    } else {
+      const msg = await readGitHubErrorMessage(rulesetRes);
+      warnings.push(`Ruleset en main: ${msg}`);
+    }
+  }
+
+  return {
+    editionBranchCreated,
+    rulesetApplied,
+    ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
+  };
+}

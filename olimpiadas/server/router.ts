@@ -50,6 +50,7 @@ import {
   applyGitHubMainFreeze,
   createOlympiadRepository,
   exchangeOAuthCodeForUser,
+  setupInstitutionalEditionAndMainRuleset,
 } from './github.js';
 import {
   mapActivityLogRow,
@@ -1738,6 +1739,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       if (projectDescription.length < 10) {
         throw new HttpError(400, 'La descripción del proyecto debe tener al menos 10 caracteres.');
       }
+      const hasInitialFiles = body.hasInitialFiles === true;
 
       const repoName = buildInstitutionalRepoName(participant.githubUsername, projectName);
       const dupRes = await client.execute({
@@ -1782,12 +1784,18 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         oauthToken
       );
 
+      // Activate Option A protection (`edicion` branch + `main` PR Ruleset) immediately when
+      // no browser file batch follows; otherwise defer until initial files land on `main`.
+      const protection = hasInitialFiles
+        ? { editionBranchCreated: false, rulesetApplied: false, warning: undefined }
+        : await setupInstitutionalEditionAndMainRuleset(createdRepo.repoName, cfg.githubToken);
+
       const ins = await client.execute({
         sql: `INSERT INTO institutional_repositories
               (repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json,
                tutor_metodologico, tutor_empresarial, project_name, project_description, license_key,
-               files_count, readme_committed, invitation_accepted)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gpl-3.0', 0, ?, ?)`,
+               files_count, readme_committed, invitation_accepted, edition_branch, main_protected)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gpl-3.0', 0, ?, ?, 'edicion', ?)`,
         args: [
           createdRepo.repoName,
           createdRepo.htmlUrl,
@@ -1803,6 +1811,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           projectDescription,
           createdRepo.readmeCommitted ? 1 : 0,
           inviteAcceptance.accepted ? 1 : 0,
+          protection.rulesetApplied ? 1 : 0,
         ],
       });
 
@@ -1821,6 +1830,9 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           uploadToken: oauthToken,
           invitationAccepted: inviteAcceptance.accepted,
           ...(inviteAcceptance.warning ? { invitationWarning: inviteAcceptance.warning } : {}),
+          editionBranchCreated: protection.editionBranchCreated,
+          rulesetApplied: protection.rulesetApplied,
+          ...(protection.warning ? { protectionWarning: protection.warning } : {}),
         },
         201
       );
@@ -1854,15 +1866,33 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
       const body = parseBody(req.rawBody);
       const filesCount = Math.trunc(requireFiniteNumber(body.filesCount, 'cantidad de archivos', 0, 10000));
+      const finalizeProtection = body.finalizeProtection !== false;
+      const alreadyProtected = Number(existingRow.main_protected ?? 0) === 1;
+      const cfg = getServerConfig();
+
+      const protection =
+        finalizeProtection && !alreadyProtected
+          ? await setupInstitutionalEditionAndMainRuleset(String(existingRow.repo_name), cfg.githubToken)
+          : { editionBranchCreated: alreadyProtected, rulesetApplied: alreadyProtected, warning: undefined };
+
       await client.execute({
-        sql: 'UPDATE institutional_repositories SET files_count = ?, invitation_accepted = 1 WHERE id = ?',
-        args: [filesCount, repoId],
+        sql: `UPDATE institutional_repositories
+              SET files_count = ?,
+                  invitation_accepted = 1,
+                  main_protected = CASE WHEN ? = 1 THEN 1 ELSE main_protected END
+              WHERE id = ?`,
+        args: [filesCount, protection.rulesetApplied ? 1 : 0, repoId],
       });
       const updatedRes = await client.execute({
         sql: 'SELECT * FROM institutional_repositories WHERE id = ? LIMIT 1',
         args: [repoId],
       });
-      return ok({ repository: mapInstitutionalRepoRow(updatedRes.rows[0]!) });
+      return ok({
+        repository: mapInstitutionalRepoRow(updatedRes.rows[0]!),
+        editionBranchCreated: protection.editionBranchCreated,
+        rulesetApplied: protection.rulesetApplied,
+        ...(protection.warning ? { protectionWarning: protection.warning } : {}),
+      });
     }
 
     throw new HttpError(404, `Ruta no encontrada: ${method} ${route}`);

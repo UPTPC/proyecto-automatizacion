@@ -68,6 +68,8 @@ export interface InstitutionalRepoRecord {
   filesCount: number;
   readmeCommitted: boolean;
   invitationAccepted: boolean;
+  editionBranch: string;
+  mainProtected: boolean;
   createdAt: string;
 }
 
@@ -80,6 +82,9 @@ export interface CreateInstitutionalRepoResponse {
   uploadToken: string | null;
   invitationAccepted: boolean;
   invitationWarning?: string;
+  editionBranchCreated: boolean;
+  rulesetApplied: boolean;
+  protectionWarning?: string;
 }
 
 export interface ParticipantTeamOverview extends LeaderboardEntry {

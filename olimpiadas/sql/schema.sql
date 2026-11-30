@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS institutional_repositories (
   files_count INTEGER NOT NULL DEFAULT 0,
   readme_committed INTEGER NOT NULL DEFAULT 1,
   invitation_accepted INTEGER NOT NULL DEFAULT 0,
+  edition_branch TEXT NOT NULL DEFAULT 'edicion',
+  main_protected INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

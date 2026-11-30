@@ -123,6 +123,8 @@ export function mapInstitutionalRepoRow(row: Row): InstitutionalRepoRecord {
     filesCount: Number(row.files_count ?? 0),
     readmeCommitted: Number(row.readme_committed ?? 1) === 1,
     invitationAccepted: Number(row.invitation_accepted ?? 0) === 1,
+    editionBranch: String(row.edition_branch ?? 'edicion'),
+    mainProtected: Number(row.main_protected ?? 0) === 1,
     createdAt: String(row.created_at),
   };
 }

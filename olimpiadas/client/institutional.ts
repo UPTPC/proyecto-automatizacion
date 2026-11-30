@@ -343,20 +343,26 @@ function renderMyInstitutionalRepos(): void {
 
   wrap.classList.remove('d-none');
   listEl.innerHTML = state.myRepos
-    .map(
-      (r) => `
+    .map((r) => {
+      const protectionBadge = r.mainProtected
+        ? `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;" title="Rama main protegida contra borrados; futuras ediciones en edicion"><i class="bi bi-shield-lock me-1"></i>main protegida · ${esc(r.editionBranch)}</span>`
+        : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.65rem;">main abierta</span>`;
+      return `
       <div class="col-md-6">
         <div class="p-2 rounded border bg-white h-100">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <a href="${esc(r.repoUrl)}" target="_blank" rel="noopener" class="fw-bold small text-decoration-none text-break" style="color: var(--uptpc-blue);">
               <i class="bi bi-github me-1"></i>UPTPC/${esc(r.repoName)}
             </a>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="font-size: 0.68rem;">${r.filesCount} arch.</span>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              ${protectionBadge}
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">${r.filesCount} arch.</span>
+            </div>
           </div>
-          <div class="text-muted text-break" style="font-size: 0.74rem;">${esc(r.programa)} • ${esc(formatDateTime(r.createdAt))}</div>
+          <div class="text-muted text-break mt-1" style="font-size: 0.72rem;">${esc(r.rol)} • ${esc(r.programa)} • ${esc(formatDateTime(r.createdAt))}</div>
         </div>
-      </div>`
-    )
+      </div>`;
+    })
     .join('');
 }
 
@@ -423,28 +429,73 @@ async function refreshSessionAndRepos(): Promise<void> {
 }
 
 function showResultPanel(params: {
+  repoId: number;
   repoName: string;
   repoUrl: string;
   invitationsUrl: string;
   uploadedCount: number;
   uploadError?: string;
+  editionBranchCreated: boolean;
+  rulesetApplied: boolean;
+  protectionWarning?: string;
 }): void {
   const box = byId('inst-result-box');
   box.classList.remove('d-none');
 
+  const protectionDetail =
+    params.rulesetApplied && params.editionBranchCreated
+      ? `<div class="mt-2 p-2 rounded bg-white border border-success-subtle text-dark" style="font-size: 0.78rem;">
+           <i class="bi bi-shield-lock-fill text-success me-1"></i>
+           <strong>Protección activada:</strong> la rama <code>main</code> quedó resguardada contra borrados o force-push y requiere Pull Request. Para futuras actualizaciones, usa automáticamente la rama <code>edicion</code>.
+         </div>`
+      : '';
+
+  const protectionWarnHtml = params.protectionWarning
+    ? `<div class="mt-2 small text-warning-emphasis"><i class="bi bi-info-circle me-1"></i>${esc(params.protectionWarning)}</div>`
+    : '';
+
+  const finalizeBtnHtml =
+    !params.rulesetApplied
+      ? `<button type="button" id="btn-inst-finalize-protection" class="btn btn-sm btn-outline-success">
+           <i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main
+         </button>`
+      : '';
+
   const uploadBanner = params.uploadError
     ? `<div class="alert alert-warning border-warning-subtle small mb-3">
-         <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>El repositorio fue creado, pero la subida automática desde el navegador no se completó:</div>
+         <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>El repositorio fue creado (con <code>main</code> temporalmente abierta), pero la subida automática desde el navegador no se completó:</div>
          <div class="mb-2">${esc(params.uploadError)}</div>
          <div>
            1) Acepta la invitación en <a href="${esc(params.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${esc(params.invitationsUrl)}</a><br>
-           2) Si aparece restricción de la organización UPTPC, el administrador debe aprobar la OAuth App en GitHub Org Settings → Third-party access, o puedes subir tus archivos directamente con estos comandos de terminal:
+           2) Sube tu entrega inicial por terminal y luego presiona <strong>"Crear rama edicion y proteger main"</strong> aquí abajo (o solicita aprobar la OAuth App en UPTPC → Third-party access).
          </div>
+         ${protectionWarnHtml}
        </div>`
     : `<div class="alert alert-success border-success-subtle small mb-3">
          <i class="bi bi-check-circle-fill me-1"></i>
          <strong>¡Proceso completado!</strong> Repositorio creado en <code>UPTPC/${esc(params.repoName)}</code> con licencia <strong>GNU GPL v3.0</strong>, <code>README.md</code> oficial, registro guardado en <strong>Turso</strong> y <strong>${params.uploadedCount} archivo(s)</strong> subidos directo a GitHub.
+         ${protectionDetail}
+         ${protectionWarnHtml}
        </div>`;
+
+  const gitCommands = params.editionBranchCreated
+    ? `git clone ${esc(params.repoUrl)}.git
+cd ${esc(params.repoName)}
+git checkout edicion
+git add .
+git commit -m "feat: actualización de proyecto"
+git push origin edicion`
+    : `git clone ${esc(params.repoUrl)}.git
+cd ${esc(params.repoName)}
+git add .
+git commit -m "feat: entrega inicial"
+git push origin main`;
+
+  const gitNote = params.editionBranchCreated
+    ? `<div class="text-muted mt-2" style="font-size: 0.74rem;">
+         <i class="bi bi-git me-1"></i>Cualquier edición posterior se guarda en la rama <code>edicion</code>; cuando esté lista, solicita un <strong>Pull Request</strong> hacia <code>main</code> para aprobación del tutor o administrador.
+       </div>`
+    : '';
 
   box.innerHTML = `
     <div class="uptpc-card p-3 p-md-4 mt-3">
@@ -456,17 +507,52 @@ function showResultPanel(params: {
         <a href="${esc(params.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-uptpc">
           <i class="bi bi-envelope-check me-1"></i>Ver Invitaciones
         </a>
+        ${finalizeBtnHtml}
       </div>
       <div class="small fw-semibold mb-1" style="color: var(--uptpc-blue);">
-        Comandos para seguir actualizando desde tu terminal sin límite de tamaño:
+        ${params.editionBranchCreated ? 'Comandos para futuras ediciones en la rama edicion (sin límite de tamaño):' : 'Comandos para completar la entrega inicial desde tu terminal:'}
       </div>
-      <div class="code-snippet mb-0">git clone ${esc(params.repoUrl)}.git
-cd ${esc(params.repoName)}
-git add .
-git commit -m "feat: actualización de proyecto"
-git push origin main</div>
+      <div class="code-snippet mb-0">${gitCommands}</div>
+      ${gitNote}
     </div>
   `;
+
+  const finalizeBtn = box.querySelector<HTMLButtonElement>('#btn-inst-finalize-protection');
+  finalizeBtn?.addEventListener('click', async () => {
+    finalizeBtn.disabled = true;
+    finalizeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Activando protección...';
+    try {
+      const res = await apiRequest<{
+        repository: InstitutionalRepoRecord;
+        editionBranchCreated: boolean;
+        rulesetApplied: boolean;
+        protectionWarning?: string;
+      }>(`/institutional/repos/${params.repoId}/files`, {
+        method: 'PATCH',
+        body: { filesCount: params.uploadedCount, finalizeProtection: true },
+      });
+      await refreshSessionAndRepos();
+      showResultPanel({
+        ...params,
+        uploadError: undefined,
+        editionBranchCreated: res.editionBranchCreated,
+        rulesetApplied: res.rulesetApplied,
+        protectionWarning: res.protectionWarning,
+      });
+    } catch (err) {
+      finalizeBtn.disabled = false;
+      finalizeBtn.innerHTML = '<i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main';
+      showFeedbackModal(
+        {
+          title: 'No se pudo activar la protección',
+          message: err instanceof Error ? err.message : 'Error creando rama edicion.',
+          variant: 'warning',
+        },
+        'inst-alert'
+      );
+    }
+  });
+
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -490,12 +576,18 @@ async function handleCreateSubmit(): Promise<void> {
   try {
     const created = await apiRequest<CreateInstitutionalRepoResponse>('/institutional/repos/create', {
       method: 'POST',
-      body: payload,
+      body: {
+        ...payload,
+        hasInitialFiles: state.files.length > 0,
+      },
     });
 
     progressBar.style.width = state.files.length > 0 ? '40%' : '100%';
     let uploadedCount = 0;
     let uploadError: string | undefined;
+    let editionBranchCreated = created.editionBranchCreated;
+    let rulesetApplied = created.rulesetApplied;
+    let protectionWarning = created.protectionWarning;
 
     if (state.files.length > 0) {
       if (!created.uploadToken) {
@@ -509,18 +601,26 @@ async function handleCreateSubmit(): Promise<void> {
             token: created.uploadToken,
             files: state.files,
             onProgress: (done, total, currentPath) => {
-              const pct = 40 + Math.round((done / total) * 55);
+              const pct = 40 + Math.round((done / total) * 50);
               progressBar.style.width = `${pct}%`;
               progressText.textContent = `Subiendo directo a GitHub (${done}/${total}): ${currentPath}`;
             },
           });
 
-          progressBar.style.width = '98%';
-          progressText.textContent = 'Actualizando conteo de archivos en Turso...';
-          await apiRequest(`/institutional/repos/${created.repository.id}/files`, {
+          progressBar.style.width = '95%';
+          progressText.textContent = 'Creando rama edicion, protegiendo main y guardando en Turso...';
+          const finalized = await apiRequest<{
+            repository: InstitutionalRepoRecord;
+            editionBranchCreated: boolean;
+            rulesetApplied: boolean;
+            protectionWarning?: string;
+          }>(`/institutional/repos/${created.repository.id}/files`, {
             method: 'PATCH',
-            body: { filesCount: uploadedCount },
+            body: { filesCount: uploadedCount, finalizeProtection: true },
           });
+          editionBranchCreated = finalized.editionBranchCreated;
+          rulesetApplied = finalized.rulesetApplied;
+          protectionWarning = finalized.protectionWarning;
         } catch (err) {
           uploadError = err instanceof Error ? err.message : 'Error subiendo archivos a api.github.com.';
         }
@@ -531,11 +631,15 @@ async function handleCreateSubmit(): Promise<void> {
     progressText.textContent = uploadError ? 'Repositorio creado (revisar aviso de archivos).' : '¡Completado!';
 
     showResultPanel({
+      repoId: created.repository.id,
       repoName: created.repo,
       repoUrl: created.repository.repoUrl,
       invitationsUrl: created.invitationsUrl,
       uploadedCount,
       uploadError,
+      editionBranchCreated,
+      rulesetApplied,
+      protectionWarning,
     });
 
     await refreshSessionAndRepos();
@@ -548,12 +652,16 @@ async function handleCreateSubmit(): Promise<void> {
       showFeedbackModal(
         {
           title: '¡Repositorio Institucional Creado!',
-          message: `Tu repositorio UPTPC/${created.repo} está listo con licencia GNU GPL v3.0, README.md y ${uploadedCount} archivo(s) subidos.`,
+          message:
+            rulesetApplied && editionBranchCreated
+              ? `Tu repositorio UPTPC/${created.repo} está listo con GNU GPL v3.0, README.md, ${uploadedCount} archivo(s) en main (protegida) y rama edicion para futuras actualizaciones.`
+              : `Tu repositorio UPTPC/${created.repo} está listo con licencia GNU GPL v3.0, README.md y ${uploadedCount} archivo(s) subidos.`,
           variant: 'success',
           details: [
             { label: 'Repositorio', value: `UPTPC/${created.repo}` },
             { label: 'Licencia', value: 'GNU GPL v3.0' },
             { label: 'Archivos subidos', value: String(uploadedCount) },
+            { label: 'Rama de edición', value: editionBranchCreated ? 'edicion (main protegida)' : 'Pendiente' },
             { label: 'Base de datos', value: 'Registrado en Turso' },
           ],
         },

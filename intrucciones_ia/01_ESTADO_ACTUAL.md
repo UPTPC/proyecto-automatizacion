@@ -12,7 +12,7 @@
 - [x] Máximo de participantes por equipo (`max_members`) configurable por olimpiada desde `SUPER_ADMIN` (Crear, Editar, Duplicar) y aplicado dinámicamente en `/olimpiadas/`.
 - [x] Portal `/olimpiadas/` bloqueado hasta iniciar sesión con GitHub (`#participant-login-gate`); al autenticarse desbloquea pestañas y muestra línea de tiempo visual de commits/merges, ramas creadas/actualizadas/eliminadas/más activa y conteo individual por usuario.
 - [x] Cada olimpiada admite `description` e `imageUrl` (imagen del evento subida a Cloudflare R2 desde `/olimpiadas/admin/` y mostrada en `/olimpiadas/`).
-- [x] En `/` (`index.html`): Login obligatorio con GitHub (`public_repo`), registro en Turso (`institutional_repositories`), creación automática en `UPTPC/<usuario>-<proyecto>` con licencia GNU GPL v3.0, generación de `README.md` y subida múltiple directa navegador → `api.github.com` sin límite de 3 MB de Vercel.
+- [x] En `/` (`index.html`): Login obligatorio con GitHub (`public_repo`), registro en Turso (`institutional_repositories`), creación automática en `UPTPC/<usuario>-<proyecto>` con licencia GNU GPL v3.0, generación de `README.md`, subida múltiple directa navegador → `api.github.com` sin límite de 3 MB de Vercel y **Opción A selectiva** (aplica a todo rol desde `/`: tras subir entrega inicial en `main`, crea rama `edicion` y aplica Ruleset en `main` bloqueando borrados, force-push y exigiendo Pull Request; los repositorios de `/olimpiadas/` mantienen `main` abierta).
 - [x] Tablas SQL (`olimpiadas/sql/schema.sql`) creadas y migradas en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`) y semilla `CIENCIA_TECNOLOGIA` verificada.
 - [x] `npm run build`, `npm test` y `npm run verify:live` (Turso + GitHub `UPTPC`) aprobados.
 
