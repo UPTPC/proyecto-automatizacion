@@ -1393,6 +1393,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const teamId = req.query.teamId ? parsePositiveInt(req.query.teamId, 'teamId') : undefined;
       const usernameFilter = req.query.githubUsername?.trim();
 
+      const staffUser = await resolveSessionUser(client, cookieHeader);
+      const participantSession = resolveParticipantSession(cookieHeader);
+      const isParticipantOnly = !staffUser && Boolean(participantSession);
+
       const summaryWhere: string[] = ['t.olympiad_id = ?'];
       const summaryArgs: Array<string | number> = [olympiadId];
       if (teamId) {
@@ -1452,6 +1456,20 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         client.execute({ sql: allOlyLogsSql, args: [olympiadId] }),
         client.execute({ sql: allOlyTeamsSql, args: [olympiadId] }),
       ]);
+
+      // Participants without staff privileges can only inspect detailed branches/timeline of their own team
+      if (isParticipantOnly && participantSession && teamId) {
+        const targetRow = allOlyTeamsRes.rows.find((r) => Number(r.id) === teamId);
+        const memberLogins = targetRow
+          ? parseMembersJson(String(targetRow.members_json ?? '[]')).map((m) => m.github.toLowerCase())
+          : [];
+        if (!memberLogins.includes(participantSession.githubUsername.toLowerCase())) {
+          throw new HttpError(
+            403,
+            'Solo puedes consultar las ramas y línea de tiempo detalladas de tu propio equipo.'
+          );
+        }
+      }
 
       const totalCommitsForShare = summaryRes.rows.reduce(
         (acc, r) => acc + Number(r.commits ?? 0) + Number(r.merges ?? 0),
@@ -1543,6 +1561,23 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           };
         })
         .sort((a, b) => b.totalCommits + b.totalMerges - (a.totalCommits + a.totalMerges));
+
+      if (isParticipantOnly && !teamId) {
+        return ok({
+          userSummaries: [],
+          branchInsights: [],
+          totals: {
+            totalCommits: 0,
+            totalMerges: 0,
+            activeBranches: 0,
+            updatedBranches: 0,
+            deletedBranches: 0,
+            mostActiveBranch: null,
+          },
+          teamSummaries,
+          logs: [],
+        });
+      }
 
       return ok({
         userSummaries,

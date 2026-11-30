@@ -10,7 +10,7 @@
 2. **Todo el subsistema de Olimpiadas vive aislado en `olimpiadas/`** (y su puente mínimo Vercel en `api/olimpiadas.ts` + `vercel.json`).
 3. **100% TypeScript estricto + cero duplicación (DRY):**
    - Tipos y utilidades compartidas entre cliente y servidor en `olimpiadas/shared/`.
-   - UI común (header, navegación, footer unificado, tabla de clasificación) en `olimpiadas/client/shared/`.
+   - UI común (header, navegación, footer unificado, tabla de clasificación, modal de progreso/ramas/línea de tiempo) en `olimpiadas/client/shared/`.
 4. **Seguridad y secretos:**
    - NUNCA exponer `KEY_TURSO`, `GITHUB_TOKEN`, `REPO_CREATOR_TOKEN` ni `SESSION_SECRET` en `olimpiadas/client/` ni HTML. Usar `.env` localmente (ignorado por Git).
 

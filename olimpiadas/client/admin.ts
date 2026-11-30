@@ -22,7 +22,8 @@ import {
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
-import { renderLeaderboardRows } from './shared/components.js';
+import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
+import { openTeamProgressModal } from './shared/progressModal.js';
 import {
   byId,
   esc,
@@ -499,7 +500,24 @@ function renderMonitor(): void {
     </div>
   `;
 
-  byId('monitor-teams-body').innerHTML = renderLeaderboardRows(state.teams, { showNotes: true });
+  const monitorBody = byId('monitor-teams-body');
+  monitorBody.innerHTML = renderLeaderboardRows(state.teams, {
+    showNotes: true,
+    inspectableTeamIds: 'ALL',
+  });
+  bindLeaderboardInspectClicks(monitorBody, state.teams, (team) => {
+    if (!state.selectedOlympiadId) return;
+    void openTeamProgressModal({
+      olympiadId: state.selectedOlympiadId,
+      teamId: team.id,
+      projectName: team.projectName,
+      teamName: team.teamName,
+      githubRepo: team.githubRepo,
+      githubUrl: team.githubUrl,
+      canSync: true,
+      onAfterSync: () => loadMonitorAndEvalData(false),
+    });
+  });
   byId('monitor-last-update').textContent = `Última lectura en vivo desde Turso: ${formatDateTime(new Date().toISOString())}`;
 }
 

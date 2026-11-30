@@ -413,9 +413,14 @@ git push origin main</div>
             <div class="row g-3 mb-4" id="progress-members-cards"></div>
 
             <!-- Ramas de ese equipo: Creadas, Actualizadas, Eliminadas y Más Activa -->
-            <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
-              <i class="bi bi-diagram-3-fill me-1"></i>Actividad de Ramas (Creadas, Actualizadas, Eliminadas y Más Activa)
-            </h3>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-diagram-3-fill me-1"></i>Actividad de Ramas (Creadas, Actualizadas, Eliminadas y Más Activa)
+              </h3>
+              <button type="button" id="btn-clear-branch-filter" class="btn btn-xs btn-outline-secondary d-none">
+                Todas las ramas
+              </button>
+            </div>
             <div class="row g-2 mb-4" id="progress-branches-cards"></div>
 
             <!-- Línea de tiempo visual de Commits, Merges y Ramas -->
@@ -471,7 +476,7 @@ git push origin main</div>
                 Clasificación de Proyectos Participantes
               </h2>
               <div class="small text-muted">
-                Exclusivo de equipos inscritos en la olimpiada seleccionada. Fórmula: <strong>Puntaje Total = Rúbrica + Puntaje Manual (Evaluador)</strong>.
+                Exclusivo de equipos inscritos en la olimpiada seleccionada. Fórmula: <strong>Puntaje Total = Rúbrica + Puntaje Manual (Evaluador)</strong>. Haz clic en <strong>tu equipo</strong> para abrir sus ramas y línea de tiempo en modal.
               </div>
             </div>
             <button type="button" id="btn-refresh-leaderboard" class="btn btn-sm btn-outline-uptpc">

@@ -1,22 +1,17 @@
 import type {
-  ActivityLog,
   ActivityType,
-  BranchInsight,
   LeaderboardEntry,
   Olympiad,
   ParticipantSession,
   ParticipantTeamOverview,
-  ProgressTotals,
   SyncReport,
   TeamProgressSummaryRow,
   TeamRegistrationResponse,
-  UserActivitySummary,
 } from '../shared/types.js';
-import { formatDateTime, MAX_TEAM_MEMBERS } from '../shared/utils.js';
+import { MAX_TEAM_MEMBERS } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
-import { renderLeaderboardRows } from './shared/components.js';
+import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
 import {
-  activityBadge,
   byId,
   esc,
   olympiadStatusBadge,
@@ -26,14 +21,14 @@ import {
   showPdfModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
-
-interface ProgressPayload {
-  userSummaries: UserActivitySummary[];
-  branchInsights: BranchInsight[];
-  totals: ProgressTotals;
-  teamSummaries: TeamProgressSummaryRow[];
-  logs: ActivityLog[];
-}
+import {
+  openTeamProgressModal,
+  type ProgressPayload,
+  renderBranchInsightsHtml,
+  renderMemberContribCardsHtml,
+  renderProgressKpisHtml,
+  renderTimelineItemsHtml,
+} from './shared/progressModal.js';
 
 interface PortalState {
   olympiads: Olympiad[];
@@ -46,6 +41,7 @@ interface PortalState {
   lastProgress: ProgressPayload | null;
   timelineTypeFilter: 'ALL' | ActivityType;
   timelineUserFilter: string;
+  timelineBranchFilter: string;
 }
 
 const state: PortalState = {
@@ -59,6 +55,7 @@ const state: PortalState = {
   lastProgress: null,
   timelineTypeFilter: 'ALL',
   timelineUserFilter: '',
+  timelineBranchFilter: '',
 };
 
 function getSelectedOlympiad(): Olympiad | undefined {
@@ -301,6 +298,7 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
 
   state.activeMyTeamId = teamId;
   state.timelineUserFilter = '';
+  state.timelineBranchFilter = '';
 
   if (syncFirst) {
     await apiRequest<SyncReport>('/sync', {
@@ -405,9 +403,10 @@ async function loadParticipantSession(): Promise<void> {
 }
 
 async function loadTeamsAndLeaderboard(): Promise<void> {
+  const tbody = byId('leaderboard-body');
   if (!state.selectedOlympiadId) {
     state.teams = [];
-    byId('leaderboard-body').innerHTML = renderLeaderboardRows([]);
+    tbody.innerHTML = renderLeaderboardRows([]);
     return;
   }
 
@@ -415,7 +414,25 @@ async function loadTeamsAndLeaderboard(): Promise<void> {
     `/teams?olympiadId=${state.selectedOlympiadId}`
   );
   state.teams = data.teams;
-  byId('leaderboard-body').innerHTML = renderLeaderboardRows(state.teams);
+
+  const myTeamIds = new Set(state.myTeams.map((t) => t.id));
+  tbody.innerHTML = renderLeaderboardRows(state.teams, {
+    inspectableTeamIds: myTeamIds,
+    highlightTeamIds: myTeamIds,
+  });
+  bindLeaderboardInspectClicks(tbody, state.teams, (team) => {
+    if (!state.selectedOlympiadId || !myTeamIds.has(team.id)) return;
+    void openTeamProgressModal({
+      olympiadId: state.selectedOlympiadId,
+      teamId: team.id,
+      projectName: team.projectName,
+      teamName: team.teamName,
+      githubRepo: team.githubRepo,
+      githubUrl: team.githubUrl,
+      canSync: true,
+      onAfterSync: () => refreshOlympiadData(),
+    });
+  });
 }
 
 function renderTimelineLogs(): void {
@@ -426,66 +443,11 @@ function renderTimelineLogs(): void {
     return;
   }
 
-  const filtered = payload.logs.filter((log) => {
-    if (state.timelineTypeFilter !== 'ALL' && log.activityType !== state.timelineTypeFilter) {
-      return false;
-    }
-    if (
-      state.timelineUserFilter &&
-      log.githubUsername.toLowerCase() !== state.timelineUserFilter.toLowerCase()
-    ) {
-      return false;
-    }
-    return true;
+  container.innerHTML = renderTimelineItemsHtml(payload.logs, {
+    typeFilter: state.timelineTypeFilter,
+    userFilter: state.timelineUserFilter,
+    branchFilter: state.timelineBranchFilter,
   });
-
-  if (filtered.length === 0) {
-    container.innerHTML = `
-      <div class="alert alert-light border small text-muted mb-0">
-        No hay eventos registrados para este filtro. Haz clic en <strong>Sincronizar desde GitHub</strong> para actualizar commits, merges y ramas de tu equipo.
-      </div>`;
-    return;
-  }
-
-  container.innerHTML = filtered
-    .map((log) => {
-      let dotCls = 'timeline-dot--commit';
-      let iconCls = 'bi-git';
-      if (log.activityType === 'MERGE') {
-        dotCls = 'timeline-dot--merge';
-        iconCls = 'bi-sign-merge-left-fill';
-      } else if (log.activityType === 'BRANCH') {
-        if (log.eventSubtype === 'DELETED') {
-          dotCls = 'timeline-dot--deleted';
-          iconCls = 'bi-trash-fill';
-        } else if (log.eventSubtype === 'UPDATED') {
-          dotCls = 'timeline-dot--updated';
-          iconCls = 'bi-arrow-up-circle-fill';
-        } else {
-          dotCls = 'timeline-dot--created';
-          iconCls = 'bi-diagram-2-fill';
-        }
-      }
-
-      return `
-        <div class="timeline-item">
-          <div class="timeline-dot ${dotCls}">
-            <i class="bi ${iconCls}"></i>
-          </div>
-          <div class="timeline-card">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-              <div class="d-flex flex-wrap align-items-center gap-2">
-                ${activityBadge(log.activityType, log.eventSubtype)}
-                <span class="fw-bold small" style="color: var(--uptpc-blue);">@${esc(log.githubUsername)}</span>
-                <code class="small">${esc(log.refName)}</code>
-              </div>
-              <span class="small text-muted">${esc(formatDateTime(log.recordedAt))}</span>
-            </div>
-            <div class="small text-dark fw-medium">${esc(log.summary)}</div>
-          </div>
-        </div>`;
-    })
-    .join('');
 }
 
 function renderAllTeamsSummaryTable(teamSummaries: TeamProgressSummaryRow[]): void {
@@ -493,7 +455,7 @@ function renderAllTeamsSummaryTable(teamSummaries: TeamProgressSummaryRow[]): vo
   if (teamSummaries.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="6" class="text-center text-muted py-3">
+        <td colspan="6" class="text-center text-muted py-3 small">
           Aún no hay grupos registrados en esta olimpiada.
         </td>
       </tr>`;
@@ -505,28 +467,51 @@ function renderAllTeamsSummaryTable(teamSummaries: TeamProgressSummaryRow[]): vo
     .map((row) => {
       const isMine = myIds.has(row.teamId);
       const mineBadge = isMine
-        ? '<span class="badge bg-primary ms-1">Tu equipo</span>'
+        ? '<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>'
+        : '';
+      const modalTrigger = isMine
+        ? ` <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-summary-open-modal" data-team-id="${row.teamId}">
+              <i class="bi bi-diagram-3 me-1"></i>Modal
+            </button>`
         : '';
 
       return `
         <tr class="${isMine ? 'table-primary bg-opacity-10' : ''}">
           <td>
-            <div class="fw-bold">${esc(row.teamName)}${mineBadge}</div>
-            <div class="small text-muted">
+            <div class="fw-bold text-break" style="font-size: 0.86rem;">${esc(row.teamName)}${mineBadge}${modalTrigger}</div>
+            <div class="text-muted text-break" style="font-size: 0.76rem;">
               ${esc(row.projectName)} •
               <a href="${esc(row.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">
                 UPTPC/${esc(row.githubRepo)}
               </a>
             </div>
           </td>
-          <td class="text-center"><span class="badge bg-primary-subtle text-primary fs-6">${row.totalCommits}</span></td>
-          <td class="text-center"><span class="badge bg-success-subtle text-success fs-6">${row.totalMerges}</span></td>
-          <td class="text-center"><span class="badge bg-info-subtle text-info-emphasis fs-6">${row.activeBranches}</span></td>
-          <td class="text-center"><span class="badge bg-danger-subtle text-danger fs-6">${row.deletedBranches}</span></td>
-          <td>${row.mostActiveBranch ? `<code>⭐ ${esc(row.mostActiveBranch)}</code>` : '<span class="text-muted small">—</span>'}</td>
+          <td class="text-center"><span class="badge bg-primary-subtle text-primary" style="font-size: 0.78rem;">${row.totalCommits}</span></td>
+          <td class="text-center"><span class="badge bg-success-subtle text-success" style="font-size: 0.78rem;">${row.totalMerges}</span></td>
+          <td class="text-center"><span class="badge bg-info-subtle text-info-emphasis" style="font-size: 0.78rem;">${row.activeBranches}</span></td>
+          <td class="text-center"><span class="badge bg-danger-subtle text-danger" style="font-size: 0.78rem;">${row.deletedBranches}</span></td>
+          <td class="text-break">${row.mostActiveBranch ? `<code style="font-size: 0.76rem;">⭐ ${esc(row.mostActiveBranch)}</code>` : '<span class="text-muted small">—</span>'}</td>
         </tr>`;
     })
     .join('');
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-summary-open-modal').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const teamId = Number(btn.dataset.teamId);
+      const row = teamSummaries.find((item) => item.teamId === teamId);
+      if (!row || !state.selectedOlympiadId || !myIds.has(teamId)) return;
+      void openTeamProgressModal({
+        olympiadId: state.selectedOlympiadId,
+        teamId: row.teamId,
+        projectName: row.projectName,
+        teamName: row.teamName,
+        githubRepo: row.githubRepo,
+        githubUrl: row.githubUrl,
+        canSync: true,
+        onAfterSync: () => refreshOlympiadData(),
+      });
+    });
+  });
 }
 
 function renderProgressDashboard(data: ProgressPayload, hasMyTeam: boolean): void {
@@ -534,135 +519,33 @@ function renderProgressDashboard(data: ProgressPayload, hasMyTeam: boolean): voi
   renderAllTeamsSummaryTable(data.teamSummaries);
   if (!hasMyTeam) return;
 
-  const totals = data.totals;
+  byId('progress-kpis').innerHTML = renderProgressKpisHtml(data.totals);
 
-  // 1. KPI strip of the selected team
-  byId('progress-kpis').innerHTML = `
-    <div class="col-6 col-md">
-      <div class="kpi-card">
-        <div class="kpi-value">${totals.totalCommits}</div>
-        <div class="kpi-label">Total Commits</div>
-      </div>
-    </div>
-    <div class="col-6 col-md">
-      <div class="kpi-card">
-        <div class="kpi-value text-success">${totals.totalMerges}</div>
-        <div class="kpi-label">Fusiones (Merges)</div>
-      </div>
-    </div>
-    <div class="col-6 col-md">
-      <div class="kpi-card">
-        <div class="kpi-value text-info">${totals.activeBranches}</div>
-        <div class="kpi-label">Ramas Activas</div>
-      </div>
-    </div>
-    <div class="col-6 col-md">
-      <div class="kpi-card">
-        <div class="kpi-value text-danger">${totals.deletedBranches}</div>
-        <div class="kpi-label">Ramas Eliminadas</div>
-      </div>
-    </div>
-    <div class="col-12 col-md">
-      <div class="kpi-card">
-        <div class="kpi-value fs-5 text-truncate" title="${esc(totals.mostActiveBranch || '—')}">
-          ${totals.mostActiveBranch ? `⭐ ${esc(totals.mostActiveBranch)}` : '—'}
-        </div>
-        <div class="kpi-label">Rama Más Activa</div>
-      </div>
-    </div>
-  `;
-
-  // 2. Per-user individual contribution cards (ONLY members of this team)
   const membersEl = byId('progress-members-cards');
   const clearUserBtn = byId('btn-clear-user-filter');
   clearUserBtn.classList.toggle('d-none', !state.timelineUserFilter);
-
-  if (data.userSummaries.length === 0) {
-    membersEl.innerHTML = `
-      <div class="col-12">
-        <div class="alert alert-light border small text-muted mb-0">
-          Sin aportes registrados todavía. Haz clic en <strong>Sincronizar desde GitHub</strong> para traer commits y ramas de tu equipo.
-        </div>
-      </div>`;
-  } else {
-    membersEl.innerHTML = data.userSummaries
-      .map((u) => {
-        const isSelected =
-          state.timelineUserFilter.toLowerCase() === u.githubUsername.toLowerCase();
-        return `
-          <div class="col-md-6 col-lg-4">
-            <div class="member-contrib-card ${isSelected ? 'active' : ''}" data-username="${esc(u.githubUsername)}" title="Haz clic para ver la línea de tiempo individual de @${esc(u.githubUsername)}">
-              <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                <div class="fw-bold" style="color: var(--uptpc-blue);">
-                  <i class="bi bi-person-circle me-1"></i>@${esc(u.githubUsername)}
-                </div>
-                <span class="badge bg-primary rounded-pill">${u.commits} commits</span>
-              </div>
-              <div class="progress mb-2" style="height: 7px;">
-                <div class="progress-bar" role="progressbar" style="width: ${u.sharePercent}%; background-color: var(--uptpc-blue);" aria-valuenow="${u.sharePercent}" aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-              <div class="d-flex justify-content-between small text-muted">
-                <span>${u.sharePercent}% aporte • ${u.merges} merges • ${u.branches} ramas</span>
-              </div>
-              <div class="small text-secondary mt-1">Última: ${esc(formatDateTime(u.lastActivityAt))}</div>
-            </div>
-          </div>`;
-      })
-      .join('');
-
-    membersEl.querySelectorAll('.member-contrib-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        const username = (card as HTMLElement).dataset.username || '';
-        state.timelineUserFilter =
-          state.timelineUserFilter.toLowerCase() === username.toLowerCase() ? '' : username;
-        renderProgressDashboard(data, true);
-      });
+  membersEl.innerHTML = renderMemberContribCardsHtml(data.userSummaries, state.timelineUserFilter);
+  membersEl.querySelectorAll('.member-contrib-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      const username = (card as HTMLElement).dataset.username || '';
+      state.timelineUserFilter =
+        state.timelineUserFilter.toLowerCase() === username.toLowerCase() ? '' : username;
+      renderProgressDashboard(data, true);
     });
-  }
+  });
 
-  // 3. Branch lifecycle cards (ONLY branches of this team)
   const branchesEl = byId('progress-branches-cards');
-  if (data.branchInsights.length === 0) {
-    branchesEl.innerHTML = '<div class="col-12 small text-muted">Sin ramas sincronizadas todavía.</div>';
-  } else {
-    branchesEl.innerHTML = data.branchInsights
-      .map((b) => {
-        const cardCls =
-          b.status === 'DELETED'
-            ? 'branch-card branch-deleted'
-            : b.isMostActive
-              ? 'branch-card branch-top'
-              : 'branch-card';
-        const statusBadge =
-          b.status === 'DELETED'
-            ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Eliminada</span>'
-            : b.status === 'UPDATED'
-              ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Actualizada</span>'
-              : '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Creada / Activa</span>';
-        const topBadge = b.isMostActive
-          ? '<span class="badge bg-warning text-dark ms-1">⭐ Más activa</span>'
-          : '';
+  const clearBranchBtn = byId('btn-clear-branch-filter');
+  clearBranchBtn.classList.toggle('d-none', !state.timelineBranchFilter);
+  branchesEl.innerHTML = renderBranchInsightsHtml(data.branchInsights, state.timelineBranchFilter);
+  branchesEl.querySelectorAll('.branch-card-clickable').forEach((card) => {
+    card.addEventListener('click', () => {
+      const branch = (card as HTMLElement).dataset.branch || '';
+      state.timelineBranchFilter = state.timelineBranchFilter === branch ? '' : branch;
+      renderProgressDashboard(data, true);
+    });
+  });
 
-        return `
-          <div class="col-md-6 col-lg-4">
-            <div class="${cardCls}">
-              <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                <code class="fw-bold text-dark">${esc(b.refName)}</code>
-                <div>${statusBadge}${topBadge}</div>
-              </div>
-              <div class="small text-muted mb-1">
-                <strong>${b.commits}</strong> commits • <strong>${b.merges}</strong> merges • <strong>${b.updates}</strong> actualizaciones
-              </div>
-              <div class="small text-secondary">
-                Último por <strong>@${esc(b.lastAuthor)}</strong> • ${esc(formatDateTime(b.lastActivityAt))}
-              </div>
-            </div>
-          </div>`;
-      })
-      .join('');
-  }
-
-  // 4. Visual Timeline (ONLY events of this team)
   renderTimelineLogs();
 }
 
@@ -800,6 +683,7 @@ async function initPortal(): Promise<void> {
     state.selectedOlympiadId = val || null;
     state.activeMyTeamId = null;
     state.timelineUserFilter = '';
+    state.timelineBranchFilter = '';
     renderOlympiadSelector();
     void refreshOlympiadData();
   });
@@ -807,11 +691,17 @@ async function initPortal(): Promise<void> {
   byId('progress-team-filter').addEventListener('change', (e) => {
     state.activeMyTeamId = Number((e.target as HTMLSelectElement).value) || null;
     state.timelineUserFilter = '';
+    state.timelineBranchFilter = '';
     void loadProgress();
   });
 
   byId('btn-clear-user-filter').addEventListener('click', () => {
     state.timelineUserFilter = '';
+    if (state.lastProgress) renderProgressDashboard(state.lastProgress, Boolean(state.activeMyTeamId));
+  });
+
+  byId('btn-clear-branch-filter').addEventListener('click', () => {
+    state.timelineBranchFilter = '';
     if (state.lastProgress) renderProgressDashboard(state.lastProgress, Boolean(state.activeMyTeamId));
   });
 

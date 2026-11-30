@@ -158,7 +158,7 @@ export function showFeedbackModal(
   openBootstrapModal(modalEl);
 }
 
-function openBootstrapModal(modalEl: HTMLElement): void {
+export function openBootstrapModal(modalEl: HTMLElement): void {
   const bs = (
     window as unknown as {
       bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { show: () => void } } };

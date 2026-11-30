@@ -18,6 +18,7 @@ import {
   verifySessionToken,
 } from '../server/crypto.js';
 import { setDbClientForTests } from '../server/db.js';
+import { buildParticipantCookie } from '../server/auth.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
@@ -442,6 +443,57 @@ describe('API router integration (in-memory libSQL)', () => {
     assert.equal(progressData.teamSummaries[0]?.teamName, 'Alpha');
     assert.equal(progressData.teamSummaries[0]?.mostActiveBranch, 'avance');
     assert.ok(progressData.branchInsights.some((b) => b.refName === 'rama-vieja' && b.status === 'DELETED'));
+
+    // Second team in same olympiad to verify SUPER_ADMIN sees all repos while participant only sees their own team
+    const betaIns = await memClient.execute({
+      sql: `INSERT INTO olympiad_teams (olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json)
+            VALUES (?, 'Sistema Beta', 'Beta', 'beta', 'olimpiada-2026-beta', 'https://github.com/UPTPC/olimpiada-2026-beta', ?)`,
+      args: [
+        olympiadId,
+        JSON.stringify([{ name: 'Carlos', github: 'carlosdev' }]),
+      ],
+    });
+    const betaTeamId = Number(betaIns.lastInsertRowid);
+    const participantCookie = buildParticipantCookie(
+      {
+        githubUsername: 'juandev',
+        displayName: 'Juan',
+        avatarUrl: '',
+        authMode: 'github_oauth',
+      },
+      false
+    ).split(';')[0]!;
+
+    const ownTeamRes = await routeRequest({
+      method: 'GET',
+      route: '/progress',
+      query: { olympiadId: String(olympiadId), teamId: String(teamId) },
+      headers: { cookie: participantCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(ownTeamRes.status, 200);
+
+    const otherTeamBlockedRes = await routeRequest({
+      method: 'GET',
+      route: '/progress',
+      query: { olympiadId: String(olympiadId), teamId: String(betaTeamId) },
+      headers: { cookie: participantCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(otherTeamBlockedRes.status, 403);
+
+    const adminOtherTeamRes = await routeRequest({
+      method: 'GET',
+      route: '/progress',
+      query: { olympiadId: String(olympiadId), teamId: String(betaTeamId) },
+      headers: { cookie: superCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(adminOtherTeamRes.status, 200);
+    await memClient.execute({ sql: 'DELETE FROM olympiad_teams WHERE id = ?', args: [betaTeamId] });
 
     const boardRes = await routeRequest({
       method: 'GET',
