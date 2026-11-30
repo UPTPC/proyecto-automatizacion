@@ -76,6 +76,12 @@ interface GitCommitItem {
   };
 }
 
+interface TrafficViewsResponse {
+  count?: number;
+  uniques?: number;
+  views?: Array<{ timestamp?: string; count?: number; uniques?: number }>;
+}
+
 function getQueryString(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? '';
   return value ?? '';
@@ -135,11 +141,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const baseUrl = `https://api.github.com/repos/${GITHUB_ORG}/${encodeURIComponent(repo)}`;
 
   try {
-    const [commitsRes, branchesRes, treeResInitial] = await Promise.all([
+    const hasToken = Boolean(headers.Authorization);
+    const [commitsRes, branchesRes, treeResInitial, trafficRes] = await Promise.all([
       fetch(`${baseUrl}/commits?per_page=1&sha=${encodeURIComponent(branch)}`, { headers }),
       fetch(`${baseUrl}/branches?per_page=1`, { headers }),
       fetch(`${baseUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers }),
+      hasToken
+        ? fetch(`${baseUrl}/traffic/views?per=day`, { headers }).catch(() => null)
+        : Promise.resolve(null),
     ]);
+
+    // 0. Traffic (visitas últimos 14 días) — requiere token con acceso push/admin
+    let traffic: { views: number; uniques: number; daily: number[] } | null = null;
+    if (trafficRes && trafficRes.ok) {
+      try {
+        const trafficData = (await trafficRes.json()) as TrafficViewsResponse;
+        const dailyMap = new Map<string, number>();
+        for (const v of trafficData.views ?? []) {
+          if (v.timestamp) dailyMap.set(v.timestamp.slice(0, 10), v.count ?? 0);
+        }
+        // Serie continua de 14 días (rellena con 0 los días sin visitas)
+        const daily: number[] = [];
+        const today = new Date();
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i));
+          daily.push(dailyMap.get(d.toISOString().slice(0, 10)) ?? 0);
+        }
+        traffic = {
+          views: trafficData.count ?? 0,
+          uniques: trafficData.uniques ?? 0,
+          daily,
+        };
+      } catch {
+        traffic = null;
+      }
+    }
 
     let treeRes = treeResInitial;
     let resolvedBranch = branch;
@@ -291,6 +327,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       extensions,
       lastCommit,
       truncated,
+      traffic,
     });
   } catch (err) {
     console.error('Error fetching repo stats:', err);

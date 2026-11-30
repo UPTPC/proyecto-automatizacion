@@ -1029,6 +1029,63 @@
             margin-bottom: 0.15rem;
         }
 
+        .repo-popover-traffic {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+            margin-top: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px dashed var(--uptpc-blue-border);
+        }
+
+        .repo-popover-traffic.standalone {
+            margin: 0 0 0.7rem;
+            padding: 0.55rem 0.7rem;
+            border: 1px solid var(--slate-200);
+            border-radius: 10px;
+            background: var(--slate-50);
+        }
+
+        .repo-popover-traffic-main {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            min-width: 0;
+        }
+
+        .repo-popover-traffic-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: rgba(11, 77, 148, 0.1);
+            color: var(--uptpc-blue);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+
+        .repo-popover-traffic-val {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--slate-900);
+            line-height: 1.05;
+        }
+
+        .repo-popover-traffic-label {
+            font-size: 0.64rem;
+            font-weight: 600;
+            color: var(--slate-500);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .repo-popover-sparkline {
+            flex-shrink: 0;
+        }
+
         .repo-popover-skeleton {
             display: inline-block;
             height: 1.05rem;
@@ -1709,7 +1766,7 @@
         // ========================================================
         // POPOVER DE ESTADÍSTICAS DE REPOSITORIO (ON HOVER)
         // ========================================================
-        const STATS_CACHE_KEY = 'uptpc_repo_stats_cache_v1';
+        const STATS_CACHE_KEY = 'uptpc_repo_stats_cache_v2';
         const STATS_CACHE_TTL_MS = 15 * 60 * 1000;
         const repoStatsMemoryCache = new Map();
         const repoStatsInFlight = new Map();
@@ -1934,7 +1991,8 @@
                 contentSizeBytes,
                 extensions,
                 lastCommit,
-                truncated
+                truncated,
+                traffic: null
             };
         }
 
@@ -1984,6 +2042,53 @@
             return '<i class="bi bi-file-earmark-text-fill text-primary fs-5"></i>';
         }
 
+        function buildSparklineSvg(values) {
+            const w = 96;
+            const h = 28;
+            const pad = 2;
+            if (!Array.isArray(values) || values.length < 2) return '';
+            const max = Math.max(1, ...values);
+            const stepX = (w - pad * 2) / (values.length - 1);
+            const points = values.map((v, i) => {
+                const x = pad + i * stepX;
+                const y = h - pad - (v / max) * (h - pad * 2);
+                return [x, y];
+            });
+            const line = points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+            const area = `${line} L${(pad + (values.length - 1) * stepX).toFixed(1)},${h - pad} L${pad},${h - pad} Z`;
+            const [lx, ly] = points[points.length - 1];
+            return `
+                <svg class="repo-popover-sparkline" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#0B4D94" stop-opacity="0.28"></stop>
+                            <stop offset="100%" stop-color="#0B4D94" stop-opacity="0"></stop>
+                        </linearGradient>
+                    </defs>
+                    <path d="${area}" fill="url(#sparkFill)"></path>
+                    <path d="${line}" fill="none" stroke="#0B4D94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2" fill="#0B4D94"></circle>
+                </svg>
+            `;
+        }
+
+        function buildTrafficHtml(traffic, isPub) {
+            const views = Number(traffic.views) || 0;
+            const uniques = Number(traffic.uniques) || 0;
+            return `
+                <div class="repo-popover-traffic ${isPub ? '' : 'standalone'}" title="Visitas al repositorio en GitHub durante los últimos 14 días">
+                    <div class="repo-popover-traffic-main">
+                        <div class="repo-popover-traffic-icon"><i class="bi bi-eye-fill"></i></div>
+                        <div>
+                            <div class="repo-popover-traffic-val">${views.toLocaleString('es-VE')}</div>
+                            <div class="repo-popover-traffic-label">Visitas · 14 días · ${uniques.toLocaleString('es-VE')} únicos</div>
+                        </div>
+                    </div>
+                    ${buildSparklineSvg(traffic.daily)}
+                </div>
+            `;
+        }
+
         function renderPopoverContent(repo, stats, isLoading) {
             const popover = document.getElementById('repo-stats-popover');
             if (!popover) return;
@@ -2019,6 +2124,11 @@
             }
 
             let spotlightHtml = '';
+            const trafficInPubCard = Boolean(!isLoading && isPub && stats.publishedFiles && stats.publishedFiles.length > 0);
+            const trafficHtml = (!isLoading && stats && stats.traffic)
+                ? buildTrafficHtml(stats.traffic, trafficInPubCard)
+                : '';
+
             if (!isLoading && isPub && stats.publishedFiles && stats.publishedFiles.length > 0) {
                 const itemsHtml = stats.publishedFiles.map(f => `
                     <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener" class="repo-popover-pub-item" title="Abrir ${escapeHtml(f.name)} en GitHub">
@@ -2042,6 +2152,7 @@
                             <span>${escapeHtml(stats.publishedFiles[0].ext)}</span>
                         </div>
                         ${itemsHtml}
+                        ${trafficHtml}
                     </div>
                 `;
             } else if (!isLoading && stats && stats.extensions && stats.extensions.length > 0) {
@@ -2131,6 +2242,7 @@
                         </div>
                     </div>
                     ${spotlightHtml}
+                    ${!trafficInPubCard ? trafficHtml : ''}
                     <div class="repo-popover-meta-pills">${pills}</div>
                     ${footerHtml}
                 </div>
