@@ -784,6 +784,265 @@
         .otro-wrapper { display: none; margin-top: 0.35rem; }
         .otro-wrapper.visible { display: block; }
         .tutor-fields.collapsed { opacity: 0.35; pointer-events: none; }
+
+        /* ========================================================
+           POPOVER DE ESTADÍSTICAS DE REPOSITORIO (HOVER)
+           ======================================================== */
+        .repo-stats-popover {
+            position: fixed;
+            z-index: 1080;
+            width: 340px;
+            max-width: calc(100vw - 24px);
+            background: #ffffff;
+            border: 1px solid rgba(11, 77, 148, 0.22);
+            border-radius: 14px;
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(11, 77, 148, 0.08);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(6px) scale(0.98);
+            transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .repo-stats-popover.visible {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+
+        .repo-popover-header {
+            background: linear-gradient(135deg, #072b54 0%, #0B4D94 100%);
+            color: #ffffff;
+            padding: 0.7rem 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .repo-popover-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-width: 0;
+        }
+
+        .repo-popover-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #ffffff;
+        }
+
+        .repo-popover-type-badge {
+            flex-shrink: 0;
+            font-size: 0.64rem;
+            font-weight: 700;
+            padding: 0.18rem 0.5rem;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #ffffff;
+            letter-spacing: 0.02em;
+        }
+
+        .repo-popover-body {
+            padding: 0.8rem 0.9rem;
+        }
+
+        .repo-popover-kpis {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.45rem;
+            margin-bottom: 0.7rem;
+        }
+
+        .repo-popover-kpi {
+            background: var(--slate-50);
+            border: 1px solid var(--slate-200);
+            border-radius: 10px;
+            padding: 0.5rem 0.35rem;
+            text-align: center;
+            transition: border-color 0.15s ease;
+        }
+
+        .repo-popover-kpi-icon {
+            font-size: 0.85rem;
+            color: var(--uptpc-blue);
+            margin-bottom: 0.15rem;
+            display: block;
+        }
+
+        .repo-popover-kpi-val {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--slate-900);
+            line-height: 1.1;
+        }
+
+        .repo-popover-kpi-label {
+            font-size: 0.64rem;
+            font-weight: 600;
+            color: var(--slate-500);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-top: 0.15rem;
+        }
+
+        .repo-popover-pub-card {
+            background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+            border: 1px solid var(--uptpc-blue-border);
+            border-radius: 10px;
+            padding: 0.6rem 0.7rem;
+            margin-bottom: 0.7rem;
+        }
+
+        .repo-popover-pub-eyebrow {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.64rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--uptpc-blue);
+            margin-bottom: 0.35rem;
+        }
+
+        .repo-popover-pub-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            text-decoration: none;
+            color: var(--slate-800);
+            padding: 0.25rem 0.35rem;
+            border-radius: 7px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(191, 219, 254, 0.8);
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .repo-popover-pub-item + .repo-popover-pub-item {
+            margin-top: 0.35rem;
+        }
+
+        .repo-popover-pub-item:hover {
+            background: #ffffff;
+            border-color: var(--uptpc-blue);
+            color: var(--uptpc-blue);
+        }
+
+        .repo-popover-pub-name {
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+
+        .repo-popover-pub-meta {
+            font-size: 0.66rem;
+            color: var(--slate-500);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .repo-popover-ext-section {
+            margin-bottom: 0.7rem;
+        }
+
+        .repo-popover-ext-title {
+            font-size: 0.66rem;
+            font-weight: 700;
+            color: var(--slate-500);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            margin-bottom: 0.3rem;
+        }
+
+        .repo-popover-ext-bar {
+            display: flex;
+            height: 7px;
+            border-radius: 9999px;
+            overflow: hidden;
+            background: var(--slate-100);
+            gap: 2px;
+            margin-bottom: 0.35rem;
+        }
+
+        .repo-popover-ext-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            font-size: 0.67rem;
+            color: var(--slate-600);
+        }
+
+        .repo-popover-ext-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 0.25rem;
+        }
+
+        .repo-popover-meta-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .repo-popover-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.28rem;
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: var(--slate-600);
+            background: var(--slate-100);
+            border: 1px solid var(--slate-200);
+            border-radius: 9999px;
+            padding: 0.16rem 0.5rem;
+        }
+
+        .repo-popover-footer {
+            border-top: 1px solid var(--slate-100);
+            padding-top: 0.55rem;
+            font-size: 0.69rem;
+            color: var(--slate-500);
+        }
+
+        .repo-popover-commit-msg {
+            color: var(--slate-700);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 0.15rem;
+        }
+
+        .repo-popover-skeleton {
+            display: inline-block;
+            height: 1.05rem;
+            width: 2.2rem;
+            border-radius: 6px;
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+            background-size: 200% 100%;
+            animation: popover-shimmer 1.2s infinite;
+        }
+
+        @keyframes popover-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
     </style>
 </head>
 <body>
@@ -847,7 +1106,7 @@
                 <i class="bi bi-shield-check"></i>
                 <span>Potenciado por la Unidad de Ciencia y Tecnología (CyT) • SEREINF</span>
             </div>
-            <h2 class="hero-title">Repositorios de Proyectos Sociotecnológicos</h2>
+            <h2 class="hero-title">Repositorios UPTPC</h2>
             <p class="hero-desc">
                 Catálogo centralizado de código abierto, producción intelectual y desarrollo tecnológico de los estudiantes, docentes y personal de la Universidad Politécnica Territorial de Puerto Cabello.
             </p>
@@ -1206,6 +1465,9 @@
         </div>
     </footer>
 
+    <!-- POPOVER FLOTANTE DE ESTADÍSTICAS DEL REPOSITORIO -->
+    <div id="repo-stats-popover" class="repo-stats-popover" role="tooltip" aria-hidden="true"></div>
+
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
 
@@ -1436,11 +1698,532 @@
                         </div>
                     </div>
                 `;
+                card.addEventListener('mouseenter', () => scheduleRepoPopover(card, repo));
+                card.addEventListener('mouseleave', () => scheduleHideRepoPopover());
                 container.appendChild(card);
             });
 
             renderPagination(repos.length, totalPages, startIdx, pageItems.length);
         }
+
+        // ========================================================
+        // POPOVER DE ESTADÍSTICAS DE REPOSITORIO (ON HOVER)
+        // ========================================================
+        const STATS_CACHE_KEY = 'uptpc_repo_stats_cache_v1';
+        const STATS_CACHE_TTL_MS = 15 * 60 * 1000;
+        const repoStatsMemoryCache = new Map();
+        const repoStatsInFlight = new Map();
+
+        let popoverShowTimer = null;
+        let popoverHideTimer = null;
+        let activePopoverCard = null;
+        let activePopoverRepoName = null;
+
+        const CLIENT_BOILERPLATE_EXACT = new Set([
+            'readme', 'readme.md', 'readme.txt', 'readme.rst',
+            'license', 'license.md', 'license.txt', 'copying', 'copying.md',
+            'notice', 'notice.md', 'contributing.md', 'code_of_conduct.md',
+            'security.md', 'changelog.md', '.gitignore', '.gitattributes',
+            '.gitkeep', '.editorconfig', '.ds_store', 'thumbs.db'
+        ]);
+
+        const CLIENT_DOC_EXTENSIONS = {
+            pdf: 'Libro / PDF',
+            epub: 'Libro Digital (EPUB)',
+            mobi: 'Libro Digital (MOBI)',
+            djvu: 'Libro Digital (DjVu)',
+            docx: 'Documento Word',
+            doc: 'Documento Word',
+            odt: 'Documento ODT',
+            rtf: 'Documento RTF',
+            pptx: 'Presentación',
+            ppt: 'Presentación',
+            odp: 'Presentación',
+            xlsx: 'Hoja de Cálculo',
+            xls: 'Hoja de Cálculo'
+        };
+
+        const CLIENT_CODE_EXTENSIONS = new Set([
+            'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'php', 'java', 'c', 'h',
+            'cpp', 'hpp', 'cc', 'cs', 'go', 'rs', 'rb', 'dart', 'vue', 'svelte',
+            'html', 'htm', 'css', 'scss', 'sass', 'less', 'sql', 'sh', 'bash',
+            'ps1', 'kt', 'swift', 'r', 'm', 'pl', 'lua'
+        ]);
+
+        const EXT_BAR_COLORS = ['#0B4D94', '#2563eb', '#0ea5e9', '#10b981', '#f59e0b'];
+
+        function getCachedRepoStats(repoName) {
+            const mem = repoStatsMemoryCache.get(repoName);
+            if (mem && Date.now() - mem.timestamp < STATS_CACHE_TTL_MS) {
+                return mem.data;
+            }
+            try {
+                const raw = localStorage.getItem(STATS_CACHE_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                const entry = parsed && parsed[repoName];
+                if (entry && Date.now() - entry.timestamp < STATS_CACHE_TTL_MS) {
+                    repoStatsMemoryCache.set(repoName, entry);
+                    return entry.data;
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function setCachedRepoStats(repoName, data) {
+            const entry = { timestamp: Date.now(), data };
+            repoStatsMemoryCache.set(repoName, entry);
+            try {
+                const raw = localStorage.getItem(STATS_CACHE_KEY);
+                const parsed = raw ? JSON.parse(raw) : {};
+                parsed[repoName] = entry;
+                localStorage.setItem(STATS_CACHE_KEY, JSON.stringify(parsed));
+            } catch (e) {}
+        }
+
+        function parseLinkLastPage(linkHeader) {
+            if (!linkHeader) return null;
+            const match = linkHeader.match(/[?&]page=(\d+)>;\s*rel="last"/i);
+            return match && match[1] ? parseInt(match[1], 10) : null;
+        }
+
+        function isClientBoilerplate(filePath) {
+            const lower = (filePath || '').toLowerCase();
+            if (lower.startsWith('.github/')) return true;
+            const base = lower.split('/').pop() || lower;
+            return CLIENT_BOILERPLATE_EXACT.has(base);
+        }
+
+        function getFileExtension(filePath) {
+            const base = (filePath || '').split('/').pop() || '';
+            const idx = base.lastIndexOf('.');
+            if (idx <= 0 || idx === base.length - 1) return '';
+            return base.slice(idx + 1).toLowerCase();
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === null || bytes === undefined || Number.isNaN(bytes)) return '—';
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+            return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+        }
+
+        async function fetchRepoStatsDirectFromGitHub(repo) {
+            const branch = repo.default_branch || 'main';
+            const baseUrl = `https://api.github.com/repos/${GITHUB_ORG}/${encodeURIComponent(repo.name)}`;
+            const headers = { 'Accept': 'application/vnd.github.v3+json' };
+
+            const [commitsRes, branchesRes, treeResInitial] = await Promise.all([
+                fetch(`${baseUrl}/commits?per_page=1&sha=${encodeURIComponent(branch)}`, { headers }),
+                fetch(`${baseUrl}/branches?per_page=1`, { headers }),
+                fetch(`${baseUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers })
+            ]);
+
+            let treeRes = treeResInitial;
+            let resolvedBranch = branch;
+            if (treeRes.status === 404 && branch === 'main') {
+                const fallbackTree = await fetch(`${baseUrl}/git/trees/master?recursive=1`, { headers });
+                if (fallbackTree.ok) {
+                    treeRes = fallbackTree;
+                    resolvedBranch = 'master';
+                }
+            }
+
+            let commitsCount = null;
+            let lastCommit = null;
+            if (commitsRes.ok) {
+                const lastPage = parseLinkLastPage(commitsRes.headers.get('link'));
+                const commitsData = await commitsRes.json();
+                if (Array.isArray(commitsData)) {
+                    commitsCount = lastPage ?? commitsData.length;
+                    if (commitsData[0]) {
+                        const rawMsg = commitsData[0].commit?.message || '';
+                        lastCommit = {
+                            message: rawMsg.split('\n')[0].trim(),
+                            author: commitsData[0].commit?.author?.name || 'Colaborador UPTPC',
+                            date: commitsData[0].commit?.author?.date || commitsData[0].commit?.committer?.date || '',
+                            sha: (commitsData[0].sha || '').slice(0, 7)
+                        };
+                    }
+                }
+            } else if (commitsRes.status === 409) {
+                commitsCount = 0;
+            }
+
+            let branchesCount = null;
+            if (branchesRes.ok) {
+                const lastPage = parseLinkLastPage(branchesRes.headers.get('link'));
+                const branchesData = await branchesRes.json();
+                if (Array.isArray(branchesData)) {
+                    branchesCount = lastPage ?? branchesData.length;
+                }
+            }
+
+            let totalFiles = null;
+            let publishedFilesCount = null;
+            let isPublication = false;
+            let publicationLabel = '';
+            let contentSizeBytes = 0;
+            let truncated = false;
+            const publishedFiles = [];
+            const extensions = [];
+
+            if (treeRes.ok) {
+                const treeData = await treeRes.json();
+                truncated = Boolean(treeData.truncated);
+                const blobs = (treeData.tree || []).filter(item => item.type === 'blob' && item.path);
+                totalFiles = blobs.length;
+                const contentBlobs = blobs.filter(item => !isClientBoilerplate(item.path));
+                publishedFilesCount = contentBlobs.length;
+
+                let docCount = 0;
+                let codeCount = 0;
+                const extMap = new Map();
+
+                contentBlobs.forEach(blob => {
+                    contentSizeBytes += typeof blob.size === 'number' ? blob.size : 0;
+                    const ext = getFileExtension(blob.path);
+                    if (ext && CLIENT_DOC_EXTENSIONS[ext]) docCount++;
+                    if (ext && CLIENT_CODE_EXTENSIONS.has(ext)) codeCount++;
+                    const label = ext ? ext.toUpperCase() : 'OTRO';
+                    extMap.set(label, (extMap.get(label) || 0) + 1);
+                });
+
+                isPublication = contentBlobs.length > 0 && contentBlobs.length <= 5 && docCount > 0 && codeCount === 0;
+
+                if (isPublication) {
+                    const docBlobs = contentBlobs.filter(b => Boolean(CLIENT_DOC_EXTENSIONS[getFileExtension(b.path)]));
+                    const primaryBlobs = docBlobs.length > 0 ? docBlobs : contentBlobs;
+                    primaryBlobs.slice(0, 3).forEach(blob => {
+                        const ext = getFileExtension(blob.path);
+                        const name = blob.path.split('/').pop() || blob.path;
+                        const kind = CLIENT_DOC_EXTENSIONS[ext] || 'Documento publicado';
+                        publishedFiles.push({
+                            name,
+                            path: blob.path,
+                            size: typeof blob.size === 'number' ? blob.size : 0,
+                            ext: ext.toUpperCase() || 'DOC',
+                            kind,
+                            url: `https://github.com/${GITHUB_ORG}/${encodeURIComponent(repo.name)}/blob/${encodeURIComponent(resolvedBranch)}/${blob.path.split('/').map(encodeURIComponent).join('/')}`
+                        });
+                    });
+                    publicationLabel = publishedFiles[0]?.kind || 'Publicación';
+                    publishedFilesCount = primaryBlobs.length;
+                }
+
+                const denom = Math.max(1, contentBlobs.length);
+                Array.from(extMap.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 4)
+                    .forEach(([ext, count]) => {
+                        extensions.push({ ext, count, pct: Math.max(1, Math.round((count / denom) * 100)) });
+                    });
+            }
+
+            return {
+                repo: repo.name,
+                branch: resolvedBranch,
+                commitsCount,
+                branchesCount,
+                totalFiles,
+                publishedFilesCount,
+                isPublication,
+                publicationLabel,
+                publishedFiles,
+                contentSizeBytes,
+                extensions,
+                lastCommit,
+                truncated
+            };
+        }
+
+        async function loadRepoStats(repo) {
+            const cached = getCachedRepoStats(repo.name);
+            if (cached) return cached;
+
+            if (repoStatsInFlight.has(repo.name)) {
+                return repoStatsInFlight.get(repo.name);
+            }
+
+            const promise = (async () => {
+                try {
+                    const branch = repo.default_branch || 'main';
+                    const apiRes = await fetch(`/api/repo-stats?repo=${encodeURIComponent(repo.name)}&branch=${encodeURIComponent(branch)}`);
+                    if (apiRes.ok) {
+                        const data = await apiRes.json();
+                        setCachedRepoStats(repo.name, data);
+                        return data;
+                    }
+                } catch (e) {}
+
+                try {
+                    const directData = await fetchRepoStatsDirectFromGitHub(repo);
+                    if (directData.commitsCount !== null || directData.branchesCount !== null || directData.publishedFilesCount !== null) {
+                        setCachedRepoStats(repo.name, directData);
+                    }
+                    return directData;
+                } catch (e) {
+                    return null;
+                }
+            })().finally(() => {
+                repoStatsInFlight.delete(repo.name);
+            });
+
+            repoStatsInFlight.set(repo.name, promise);
+            return promise;
+        }
+
+        function getPubFileIcon(ext) {
+            const upper = (ext || '').toUpperCase();
+            if (upper === 'PDF') return '<i class="bi bi-file-earmark-pdf-fill text-danger fs-5"></i>';
+            if (upper === 'EPUB' || upper === 'MOBI' || upper === 'DJVU') return '<i class="bi bi-book-fill text-primary fs-5"></i>';
+            if (upper === 'DOCX' || upper === 'DOC' || upper === 'ODT') return '<i class="bi bi-file-earmark-word-fill text-primary fs-5"></i>';
+            if (upper === 'PPTX' || upper === 'PPT' || upper === 'ODP') return '<i class="bi bi-file-earmark-slides-fill text-warning fs-5"></i>';
+            if (upper === 'XLSX' || upper === 'XLS') return '<i class="bi bi-file-earmark-spreadsheet-fill text-success fs-5"></i>';
+            return '<i class="bi bi-file-earmark-text-fill text-primary fs-5"></i>';
+        }
+
+        function renderPopoverContent(repo, stats, isLoading) {
+            const popover = document.getElementById('repo-stats-popover');
+            if (!popover) return;
+
+            const isPub = Boolean(stats && stats.isPublication);
+            const headerIcon = isPub ? 'bi-book-half' : 'bi-code-square';
+            const typeBadge = isLoading
+                ? 'Analizando...'
+                : (isPub ? (stats.publicationLabel || 'Libro / Publicación') : (repo.language || 'Repositorio'));
+
+            const commitsVal = isLoading
+                ? '<span class="repo-popover-skeleton"></span>'
+                : (stats && stats.commitsCount !== null && stats.commitsCount !== undefined ? stats.commitsCount : '—');
+
+            const branchesVal = isLoading
+                ? '<span class="repo-popover-skeleton"></span>'
+                : (stats && stats.branchesCount !== null && stats.branchesCount !== undefined ? stats.branchesCount : '—');
+
+            let filesVal = '<span class="repo-popover-skeleton"></span>';
+            let filesLabel = 'Archivos';
+            if (!isLoading) {
+                if (stats && stats.publishedFilesCount !== null && stats.publishedFilesCount !== undefined) {
+                    const count = stats.publishedFilesCount;
+                    filesVal = stats.truncated ? `${count}+` : `${count}`;
+                    if (isPub) {
+                        filesLabel = count === 1 ? 'Publicado' : 'Publicados';
+                    } else if (count === 0 && stats.totalFiles > 0) {
+                        filesVal = `${stats.totalFiles}`;
+                    }
+                } else {
+                    filesVal = '—';
+                }
+            }
+
+            let spotlightHtml = '';
+            if (!isLoading && isPub && stats.publishedFiles && stats.publishedFiles.length > 0) {
+                const itemsHtml = stats.publishedFiles.map(f => `
+                    <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener" class="repo-popover-pub-item" title="Abrir ${escapeHtml(f.name)} en GitHub">
+                        ${getPubFileIcon(f.ext)}
+                        <div class="min-w-0 flex-grow-1">
+                            <span class="repo-popover-pub-name">${escapeHtml(f.name)}</span>
+                            <div class="repo-popover-pub-meta">
+                                <span>${escapeHtml(f.kind)}</span>
+                                <span>•</span>
+                                <span>${formatBytes(f.size)}</span>
+                            </div>
+                        </div>
+                        <i class="bi bi-box-arrow-up-right text-muted" style="font-size: 0.72rem;"></i>
+                    </a>
+                `).join('');
+
+                spotlightHtml = `
+                    <div class="repo-popover-pub-card">
+                        <div class="repo-popover-pub-eyebrow">
+                            <span><i class="bi bi-journal-bookmark-fill me-1"></i>Archivo Publicado</span>
+                            <span>${escapeHtml(stats.publishedFiles[0].ext)}</span>
+                        </div>
+                        ${itemsHtml}
+                    </div>
+                `;
+            } else if (!isLoading && stats && stats.extensions && stats.extensions.length > 0) {
+                const barSegments = stats.extensions.map((e, i) => `
+                    <div style="width: ${e.pct}%; background-color: ${EXT_BAR_COLORS[i % EXT_BAR_COLORS.length]};" title="${escapeHtml(e.ext)}: ${e.count} archivos (${e.pct}%)"></div>
+                `).join('');
+                const legendItems = stats.extensions.map((e, i) => `
+                    <span><span class="repo-popover-ext-dot" style="background-color: ${EXT_BAR_COLORS[i % EXT_BAR_COLORS.length]};"></span>${escapeHtml(e.ext)} <strong>${e.pct}%</strong></span>
+                `).join('');
+
+                spotlightHtml = `
+                    <div class="repo-popover-ext-section">
+                        <div class="repo-popover-ext-title">Composición de archivos</div>
+                        <div class="repo-popover-ext-bar">${barSegments}</div>
+                        <div class="repo-popover-ext-legend">${legendItems}</div>
+                    </div>
+                `;
+            }
+
+            const sizeBytes = (stats && stats.contentSizeBytes > 0)
+                ? stats.contentSizeBytes
+                : (typeof repo.size === 'number' && repo.size > 0 ? repo.size * 1024 : null);
+            const licenseName = repo.license && repo.license.spdx_id && repo.license.spdx_id !== 'NOASSERTION'
+                ? repo.license.spdx_id
+                : null;
+            const defaultBranch = (stats && stats.branch) || repo.default_branch || 'main';
+            const stars = repo.stargazers_count || 0;
+            const forks = repo.forks_count || 0;
+
+            const pills = [
+                `<span class="repo-popover-pill" title="Rama principal"><i class="bi bi-signpost-split text-primary"></i>${escapeHtml(defaultBranch)}</span>`,
+                sizeBytes ? `<span class="repo-popover-pill" title="Tamaño aproximado"><i class="bi bi-hdd text-secondary"></i>${formatBytes(sizeBytes)}</span>` : '',
+                `<span class="repo-popover-pill" title="Estrellas"><i class="bi bi-star-fill text-warning"></i>${stars}</span>`,
+                `<span class="repo-popover-pill" title="Forks"><i class="bi bi-diagram-2 text-info"></i>${forks}</span>`,
+                licenseName ? `<span class="repo-popover-pill" title="Licencia"><i class="bi bi-shield-check text-success"></i>${escapeHtml(licenseName)}</span>` : ''
+            ].filter(Boolean).join('');
+
+            let footerHtml = '';
+            if (stats && stats.lastCommit && stats.lastCommit.message) {
+                footerHtml = `
+                    <div class="repo-popover-footer">
+                        <div class="repo-popover-commit-msg" title="${escapeHtml(stats.lastCommit.message)}">
+                            <i class="bi bi-clock-history text-primary me-1"></i>${escapeHtml(stats.lastCommit.message)}
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-person me-1"></i>${escapeHtml(stats.lastCommit.author)}</span>
+                            <span>${formatTimeAgo(stats.lastCommit.date || repo.updated_at)}</span>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const createdStr = repo.created_at
+                    ? new Date(repo.created_at).toLocaleDateString('es-VE', { month: 'short', year: 'numeric' })
+                    : null;
+                footerHtml = `
+                    <div class="repo-popover-footer d-flex justify-content-between align-items-center">
+                        <span>${createdStr ? `Creado: ${createdStr}` : 'Repositorio UPTPC'}</span>
+                        <span>Actualizado ${formatTimeAgo(repo.updated_at)}</span>
+                    </div>
+                `;
+            }
+
+            popover.innerHTML = `
+                <div class="repo-popover-header">
+                    <div class="repo-popover-title-wrap">
+                        <i class="bi ${headerIcon}"></i>
+                        <h4 class="repo-popover-title">${escapeHtml(repo.name)}</h4>
+                    </div>
+                    <span class="repo-popover-type-badge">${escapeHtml(typeBadge)}</span>
+                </div>
+                <div class="repo-popover-body">
+                    <div class="repo-popover-kpis">
+                        <div class="repo-popover-kpi">
+                            <i class="bi bi-git repo-popover-kpi-icon"></i>
+                            <div class="repo-popover-kpi-val">${commitsVal}</div>
+                            <div class="repo-popover-kpi-label">Commits</div>
+                        </div>
+                        <div class="repo-popover-kpi">
+                            <i class="bi bi-diagram-3 repo-popover-kpi-icon"></i>
+                            <div class="repo-popover-kpi-val">${branchesVal}</div>
+                            <div class="repo-popover-kpi-label">Ramas</div>
+                        </div>
+                        <div class="repo-popover-kpi">
+                            <i class="bi ${isPub ? 'bi-book' : 'bi-files'} repo-popover-kpi-icon"></i>
+                            <div class="repo-popover-kpi-val">${filesVal}</div>
+                            <div class="repo-popover-kpi-label">${escapeHtml(filesLabel)}</div>
+                        </div>
+                    </div>
+                    ${spotlightHtml}
+                    <div class="repo-popover-meta-pills">${pills}</div>
+                    ${footerHtml}
+                </div>
+            `;
+        }
+
+        function positionRepoPopover(card) {
+            const popover = document.getElementById('repo-stats-popover');
+            if (!popover || !card) return;
+
+            const rect = card.getBoundingClientRect();
+            const popRect = popover.getBoundingClientRect();
+            const popW = popRect.width || 340;
+            const popH = popRect.height || 260;
+            const margin = 12;
+
+            let left = rect.left + (rect.width - popW) / 2;
+            left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+
+            let top = rect.top - popH - 10;
+            if (top < margin) {
+                top = rect.bottom + 10;
+            }
+            if (top + popH > window.innerHeight - margin) {
+                top = Math.max(margin, window.innerHeight - popH - margin);
+            }
+
+            popover.style.left = `${Math.round(left)}px`;
+            popover.style.top = `${Math.round(top)}px`;
+        }
+
+        function scheduleRepoPopover(card, repo) {
+            clearTimeout(popoverHideTimer);
+            clearTimeout(popoverShowTimer);
+
+            popoverShowTimer = setTimeout(async () => {
+                const popover = document.getElementById('repo-stats-popover');
+                if (!popover) return;
+
+                activePopoverCard = card;
+                activePopoverRepoName = repo.name;
+
+                const cached = getCachedRepoStats(repo.name);
+                renderPopoverContent(repo, cached, !cached);
+                popover.classList.add('visible');
+                popover.setAttribute('aria-hidden', 'false');
+                positionRepoPopover(card);
+
+                if (!cached) {
+                    const stats = await loadRepoStats(repo);
+                    if (activePopoverRepoName === repo.name && popover.classList.contains('visible')) {
+                        renderPopoverContent(repo, stats, false);
+                        positionRepoPopover(card);
+                    }
+                }
+            }, 170);
+        }
+
+        function scheduleHideRepoPopover() {
+            clearTimeout(popoverShowTimer);
+            clearTimeout(popoverHideTimer);
+            popoverHideTimer = setTimeout(() => {
+                hideRepoPopover();
+            }, 190);
+        }
+
+        function hideRepoPopover() {
+            clearTimeout(popoverShowTimer);
+            clearTimeout(popoverHideTimer);
+            const popover = document.getElementById('repo-stats-popover');
+            if (popover) {
+                popover.classList.remove('visible');
+                popover.setAttribute('aria-hidden', 'true');
+            }
+            activePopoverCard = null;
+            activePopoverRepoName = null;
+        }
+
+        (function initRepoPopoverEvents() {
+            const popover = document.getElementById('repo-stats-popover');
+            if (!popover) return;
+            popover.addEventListener('mouseenter', () => clearTimeout(popoverHideTimer));
+            popover.addEventListener('mouseleave', () => scheduleHideRepoPopover());
+            window.addEventListener('scroll', () => {
+                if (activePopoverCard && popover.classList.contains('visible')) {
+                    positionRepoPopover(activePopoverCard);
+                }
+            }, { passive: true });
+            window.addEventListener('resize', () => hideRepoPopover(), { passive: true });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') hideRepoPopover();
+            });
+        })();
 
         function renderPagination(totalItems, totalPages, startIdx, pageCount) {
             const wrap = document.getElementById('repos-pagination-wrap');
