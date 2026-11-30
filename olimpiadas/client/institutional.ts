@@ -365,6 +365,8 @@ function applyAuthGate(): void {
   const workspace = byId('inst-workspace');
   const unconfiguredHint = byId('inst-oauth-unconfigured');
   const scopeUpgradeNotice = byId('inst-scope-upgrade-notice');
+  const loginBtn = byId<HTMLAnchorElement>('btn-inst-oauth-login');
+  const gateLogoutBtn = byId<HTMLButtonElement>('btn-inst-gate-logout');
 
   const hasValidWriteAuth = Boolean(state.participant && state.participant.hasRepoWriteScope);
 
@@ -376,11 +378,15 @@ function applyAuthGate(): void {
     scopeUpgradeNotice.classList.remove('d-none');
     scopeUpgradeNotice.innerHTML = `
       <i class="bi bi-shield-exclamation me-1"></i>
-      Estás conectado como <strong>@${esc(state.participant.githubUsername)}</strong> con permiso solo de lectura.
-      Haz clic en el botón superior para autorizar la creación directa y subida de archivos hacia <strong>UPTPC</strong>.
+      Estás conectado como <strong>@${esc(state.participant.githubUsername)}</strong> solo con permiso de lectura (Olimpiadas).
+      Haz clic en el botón negro <strong>«Autorizar Creación y Subida»</strong> justo debajo para habilitar la creación de repositorios y subida directa de archivos hacia <strong>UPTPC</strong>.
     `;
+    loginBtn.innerHTML = `<i class="bi bi-github me-2"></i><span>Autorizar Creación y Subida (@${esc(state.participant.githubUsername)})</span>`;
+    gateLogoutBtn.classList.remove('d-none');
   } else {
     scopeUpgradeNotice.classList.add('d-none');
+    loginBtn.innerHTML = `<i class="bi bi-github me-2"></i><span>Iniciar sesión y Autorizar en GitHub</span>`;
+    gateLogoutBtn.classList.add('d-none');
   }
 
   if (hasValidWriteAuth && state.participant) {
@@ -626,12 +632,15 @@ async function initInstitutional(): Promise<void> {
 
   byId('btn-submit').addEventListener('click', () => void handleCreateSubmit());
 
-  byId('btn-inst-logout').addEventListener('click', async () => {
+  const performLogout = async (): Promise<void> => {
     await apiRequest('/auth/github/logout', { method: 'POST' });
     state.participant = null;
     state.myRepos = [];
     applyAuthGate();
-  });
+  };
+
+  byId('btn-inst-logout').addEventListener('click', () => void performLogout());
+  byId('btn-inst-gate-logout').addEventListener('click', () => void performLogout());
 
   const params = new URLSearchParams(window.location.search);
   const oauthStatus = params.get('oauth');

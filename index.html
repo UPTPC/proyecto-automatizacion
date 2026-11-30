@@ -646,9 +646,14 @@
                             Al autorizar tu cuenta de GitHub, el sistema nombrará el repositorio con la convención <code>&lt;tu-usuario&gt;-&lt;proyecto&gt;</code>, generará tu <code>README.md</code>, aplicará licencia <strong>GNU GPL v3.0</strong> y subirá tus archivos directo a GitHub sin límite de 3 MB por Vercel.
                         </p>
                         <div id="inst-scope-upgrade-notice" class="alert alert-warning small text-start mx-auto mb-3 d-none" style="max-width: 540px;"></div>
-                        <a href="/olimpiadas/api/auth/github/login?next=/&scope=public_repo" class="btn btn-dark btn-lg btn-shimmer px-4">
-                            <i class="bi bi-github me-2"></i>Iniciar sesión y Autorizar en GitHub
-                        </a>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a id="btn-inst-oauth-login" href="/olimpiadas/api/auth/github/login?next=/&scope=public_repo" class="btn btn-dark btn-lg btn-shimmer px-4">
+                                <i class="bi bi-github me-2"></i><span>Iniciar sesión y Autorizar en GitHub</span>
+                            </a>
+                            <button type="button" id="btn-inst-gate-logout" class="btn btn-outline-secondary btn-lg px-3 d-none">
+                                Cambiar de cuenta
+                            </button>
+                        </div>
                         <div id="inst-oauth-unconfigured" class="small text-warning-emphasis mt-3 d-none">
                             <i class="bi bi-exclamation-triangle me-1"></i>Falta configurar <code>GITHUB_CLIENT_ID</code> y <code>GITHUB_CLIENT_SECRET</code> en Vercel.
                         </div>

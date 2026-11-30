@@ -535,7 +535,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const code = req.query.code || '';
       const stateToken = req.query.state || '';
       const verifiedState = stateToken
-        ? verifySignedPayload<{ next?: string } & Record<string, unknown>>(stateToken, cfg.sessionSecret)
+        ? verifySignedPayload<{ next?: string; requestedScope?: string } & Record<string, unknown>>(
+            stateToken,
+            cfg.sessionSecret
+          )
         : null;
       const nextPath = sanitizeOAuthNextPath(verifiedState?.next);
 
@@ -555,8 +558,13 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         redirectUri: callbackUrl,
       });
 
+      const requestedWrite =
+        typeof verifiedState.requestedScope === 'string' &&
+        verifiedState.requestedScope.includes('public_repo');
       const hasRepoWriteScope =
-        ghUser.scopes.includes('public_repo') || ghUser.scopes.includes('repo');
+        ghUser.scopes.includes('public_repo') ||
+        ghUser.scopes.includes('repo') ||
+        (requestedWrite && ghUser.accessToken.startsWith('ghu_'));
 
       const cookie = buildParticipantCookie(
         {
