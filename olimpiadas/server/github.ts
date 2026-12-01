@@ -248,19 +248,22 @@ export async function fetchRepoCommits(
 }
 
 /**
- * Attempts to apply/remove GitHub branch protection on `main` when freezing deliveries.
- * Fails gracefully if org plan or permissions disallow branch protection API.
+ * Attempts to apply/remove GitHub branch protection on a branch (`main`, `produccion`, etc.)
+ * when freezing deliveries or closing an olympiad.
+ * Fails gracefully if org plan, permissions, or missing branch disallow branch protection API.
  */
-export async function applyGitHubMainFreeze(
+export async function applyGitHubBranchFreeze(
   repoName: string,
+  branchName: string,
   freeze: boolean,
   token?: string
-): Promise<{ applied: boolean; warning?: string }> {
+): Promise<{ applied: boolean; branchMissing?: boolean; warning?: string }> {
   if (!token) {
     return { applied: false, warning: 'Estado guardado en Turso; sin GITHUB_TOKEN para proteger rama en GitHub.' };
   }
 
-  const path = `/repos/${GITHUB_ORG}/${repoName}/branches/main/protection`;
+  const encodedBranch = encodeURIComponent(branchName);
+  const path = `/repos/${GITHUB_ORG}/${repoName}/branches/${encodedBranch}/protection`;
   const res = freeze
     ? await githubFetch(path, {
         method: 'PUT',
@@ -282,11 +285,30 @@ export async function applyGitHubMainFreeze(
     return { applied: true };
   }
 
+  if (freeze && res.status === 404) {
+    return {
+      applied: false,
+      branchMissing: true,
+      warning: `La rama "${branchName}" no existe en ${repoName}.`,
+    };
+  }
+
   const msg = await readGitHubErrorMessage(res);
   return {
     applied: false,
-    warning: `Estado guardado en Turso. Nota GitHub branch protection: ${msg}`,
+    warning: `Rama "${branchName}" (${repoName}): ${msg}`,
   };
+}
+
+/**
+ * Convenience wrapper for freezing/unfreezing the `main` branch.
+ */
+export async function applyGitHubMainFreeze(
+  repoName: string,
+  freeze: boolean,
+  token?: string
+): Promise<{ applied: boolean; warning?: string }> {
+  return applyGitHubBranchFreeze(repoName, 'main', freeze, token);
 }
 
 export interface GitHubOAuthUser {
@@ -569,5 +591,93 @@ export async function setupInstitutionalEditionAndMainRuleset(
     editionBranchCreated,
     rulesetApplied,
     ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
+  };
+}
+
+/**
+ * Inspects a GitHub repository's file tree and README deterministically
+ * for automated rubric evaluation (without AI/LLM).
+ */
+export async function inspectRepositoryForDeterministicEval(
+  repoName: string,
+  token?: string
+): Promise<{
+  hasLicense: boolean;
+  readmeLength: number;
+  totalFiles: number;
+  codeFiles: number;
+  testFiles: number;
+  hasPackageOrManifest: boolean;
+  modularDirsCount: number;
+  hasDbOrSchema: boolean;
+  hasDockerOrCi: boolean;
+  hasGitignoreOrEnvExample: boolean;
+}> {
+  const [treeRes, readmeRes] = await Promise.all([
+    githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/trees/HEAD?recursive=1`, { token }),
+    githubFetch(`/repos/${GITHUB_ORG}/${repoName}/readme`, { token }),
+  ]);
+
+  let readmeLength = 0;
+  if (readmeRes.ok) {
+    const readmeJson = (await readmeRes.json()) as { content?: string; size?: number };
+    if (typeof readmeJson.content === 'string') {
+      readmeLength = Buffer.from(readmeJson.content, 'base64').toString('utf8').trim().length;
+    } else if (typeof readmeJson.size === 'number') {
+      readmeLength = readmeJson.size;
+    }
+  }
+
+  let hasLicense = false;
+  let totalFiles = 0;
+  let codeFiles = 0;
+  let testFiles = 0;
+  let hasPackageOrManifest = false;
+  let hasDbOrSchema = false;
+  let hasDockerOrCi = false;
+  let hasGitignoreOrEnvExample = false;
+  const modularDirs = new Set<string>();
+
+  if (treeRes.ok) {
+    const treeJson = (await treeRes.json()) as { tree?: Array<{ path?: string; type?: string }> };
+    const entries = Array.isArray(treeJson.tree) ? treeJson.tree : [];
+
+    const codeExtRe = /\.(ts|tsx|js|jsx|py|php|java|cs|go|rs|cpp|c|h|html|css|scss|sql|vue|svelte|dart|kt|rb)$/i;
+    const manifestRe = /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|composer\.json|pom\.xml|cargo\.toml|go\.mod|pubspec\.yaml)$/i;
+    const modularRe = /^(src|app|server|client|api|components|routes|models|controllers|services|utils|shared|tests|sql|db|lib|modules)(\/|$)/i;
+
+    for (const item of entries) {
+      if (item.type !== 'blob' || !item.path) continue;
+      const p = item.path;
+      totalFiles += 1;
+
+      if (/^(LICENSE|LICENSE\.md|LICENSE\.txt|COPYING)$/i.test(p)) hasLicense = true;
+      if (codeExtRe.test(p)) codeFiles += 1;
+      if (/(test|spec|__tests__)/i.test(p)) testFiles += 1;
+      if (manifestRe.test(p)) hasPackageOrManifest = true;
+      if (/(\.sql$|schema|migration|prisma|sqlite|turso)/i.test(p)) hasDbOrSchema = true;
+      if (/(dockerfile|docker-compose|\.github\/workflows|vercel\.json)/i.test(p)) hasDockerOrCi = true;
+      if (/(\.gitignore|\.env\.example|\.env\.sample)$/i.test(p)) hasGitignoreOrEnvExample = true;
+
+      const firstSeg = p.split('/')[0] || '';
+      if (modularRe.test(firstSeg)) {
+        modularDirs.add(firstSeg.toLowerCase());
+      } else if (p.includes('/') && !p.startsWith('.')) {
+        modularDirs.add(firstSeg.toLowerCase());
+      }
+    }
+  }
+
+  return {
+    hasLicense,
+    readmeLength,
+    totalFiles,
+    codeFiles,
+    testFiles,
+    hasPackageOrManifest,
+    modularDirsCount: modularDirs.size,
+    hasDbOrSchema,
+    hasDockerOrCi,
+    hasGitignoreOrEnvExample,
   };
 }

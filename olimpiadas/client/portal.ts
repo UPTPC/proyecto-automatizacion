@@ -419,6 +419,7 @@ async function loadTeamsAndLeaderboard(): Promise<void> {
   tbody.innerHTML = renderLeaderboardRows(state.teams, {
     inspectableTeamIds: myTeamIds,
     highlightTeamIds: myTeamIds,
+    olympiadStatus: getSelectedOlympiad()?.status,
   });
   bindLeaderboardInspectClicks(tbody, state.teams, (team) => {
     if (!state.selectedOlympiadId || !myTeamIds.has(team.id)) return;

@@ -1,4 +1,4 @@
-import type { LeaderboardEntry } from '../../shared/types.js';
+import type { LeaderboardEntry, OlympiadStatus } from '../../shared/types.js';
 import { formatDateTime } from '../../shared/utils.js';
 import { esc, freezeBadge } from './dom.js';
 
@@ -7,6 +7,7 @@ export interface LeaderboardRenderOptions {
   showNotes?: boolean;
   inspectableTeamIds?: 'ALL' | Set<number>;
   highlightTeamIds?: Set<number>;
+  olympiadStatus?: OlympiadStatus;
 }
 
 /**
@@ -27,21 +28,31 @@ export function renderLeaderboardRows(
     `;
   }
 
-  return entries
+  const isClosed = options.olympiadStatus === 'CLOSED';
+  const sortedEntries = [...entries]
+    .sort((a, b) => b.totalScore - a.totalScore || b.rubricScore - a.rubricScore || a.id - b.id)
+    .map((team, idx) => ({ ...team, rank: idx + 1 }));
+
+  return sortedEntries
     .map((team) => {
       const canInspect =
         options.inspectableTeamIds === 'ALL' ||
         (options.inspectableTeamIds instanceof Set && options.inspectableTeamIds.has(team.id));
       const isMine = options.highlightTeamIds?.has(team.id) ?? false;
 
-      const rankBadge =
-        team.rank === 1
-          ? '<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1</span>'
-          : team.rank === 2
-            ? '<span class="badge bg-secondary">#2</span>'
-            : team.rank === 3
-              ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">#3</span>'
-              : `<span class="fw-semibold text-muted small">#${team.rank}</span>`;
+      let rankBadge: string;
+      if (isClosed) {
+        rankBadge =
+          team.rank === 1
+            ? '<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1 Oro</span>'
+            : team.rank === 2
+              ? '<span class="badge text-dark" style="background: linear-gradient(135deg, #f1f5f9, #94a3b8);"><i class="bi bi-trophy-fill me-1"></i>#2 Plata</span>'
+              : team.rank === 3
+                ? '<span class="badge text-white" style="background: linear-gradient(135deg, #d97706, #92400e);"><i class="bi bi-trophy-fill me-1"></i>#3 Bronce</span>'
+                : `<span class="fw-semibold text-muted small">#${team.rank}</span>`;
+      } else {
+        rankBadge = `<span class="fw-semibold text-muted small">#${team.rank}</span>`;
+      }
 
       const membersText = team.members.map((m) => `@${m.github}`).join(', ');
       const notesCol = options.showNotes

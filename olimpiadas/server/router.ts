@@ -37,6 +37,7 @@ import {
   resolveSessionUser,
 } from './auth.js';
 import { getServerConfig } from './config.js';
+import { scoreRubricDeterministically } from './autoEvaluate.js';
 import {
   hashPassword,
   signSignedPayload,
@@ -47,7 +48,9 @@ import {
 import { ensureDatabaseReady, SEED_SUPER_ADMIN_USER } from './db.js';
 import {
   acceptRepositoryInvitationAsUser,
+  applyGitHubBranchFreeze,
   applyGitHubMainFreeze,
+  inspectRepositoryForDeterministicEval,
   createOlympiadRepository,
   exchangeOAuthCodeForUser,
   setupInstitutionalEditionAndMainRuleset,
@@ -969,6 +972,68 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
             olympiadId,
           ],
         });
+
+        let closureSummary:
+          | {
+              totalTeams: number;
+              lockedMainCount: number;
+              lockedProduccionCount: number;
+              missingProduccionCount: number;
+              warnings: string[];
+            }
+          | undefined;
+
+        if (status === 'CLOSED' && current.status !== 'CLOSED') {
+          await client.execute({
+            sql: 'UPDATE olympiad_teams SET main_frozen = 1 WHERE olympiad_id = ?',
+            args: [olympiadId],
+          });
+
+          const teamsRes = await client.execute({
+            sql: 'SELECT id, github_repo FROM olympiad_teams WHERE olympiad_id = ?',
+            args: [olympiadId],
+          });
+
+          let lockedMainCount = 0;
+          let lockedProduccionCount = 0;
+          let missingProduccionCount = 0;
+          const warnings: string[] = [];
+
+          await Promise.all(
+            teamsRes.rows.map(async (row) => {
+              const repoName = String(row.github_repo);
+              const [mainRes, prodRes] = await Promise.all([
+                applyGitHubBranchFreeze(repoName, 'main', true, cfg.githubToken),
+                applyGitHubBranchFreeze(repoName, 'produccion', true, cfg.githubToken),
+              ]);
+
+              if (mainRes.applied) {
+                lockedMainCount += 1;
+              } else if (mainRes.warning) {
+                warnings.push(mainRes.warning);
+              }
+
+              if (prodRes.applied) {
+                lockedProduccionCount += 1;
+              } else if (prodRes.branchMissing) {
+                missingProduccionCount += 1;
+              } else if (prodRes.warning) {
+                warnings.push(prodRes.warning);
+              }
+            })
+          );
+
+          closureSummary = {
+            totalTeams: teamsRes.rows.length,
+            lockedMainCount,
+            lockedProduccionCount,
+            missingProduccionCount,
+            warnings: warnings.slice(0, 10),
+          };
+        }
+
+        const updated = await getOlympiadOrThrow(client, olympiadId);
+        return ok({ olympiad: updated, ...(closureSummary ? { closureSummary } : {}) });
       }
 
       const updated = await getOlympiadOrThrow(client, olympiadId);
@@ -1367,6 +1432,94 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         args: [teamId],
       });
       return ok({ team: mapTeamRow(updatedRes.rows[0]!), rubricScore });
+    }
+
+    const autoEvalMatch = matchPath(route, /^\/olympiads\/(\d+)\/auto-evaluate$/);
+    if (method === 'POST' && autoEvalMatch) {
+      const user = await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const olympiadId = parsePositiveInt(autoEvalMatch[0], 'olympiadId');
+      await getOlympiadOrThrow(client, olympiadId);
+
+      const [rubricsRes, teamsRes] = await Promise.all([
+        client.execute({
+          sql: 'SELECT * FROM olympiad_rubrics WHERE olympiad_id = ? ORDER BY sort_order ASC, id ASC',
+          args: [olympiadId],
+        }),
+        client.execute({
+          sql: 'SELECT id, project_name, github_repo, evaluator_notes FROM olympiad_teams WHERE olympiad_id = ? ORDER BY id ASC',
+          args: [olympiadId],
+        }),
+      ]);
+
+      const rubrics = rubricsRes.rows.map(mapRubricRow);
+      if (rubrics.length === 0) {
+        throw new HttpError(400, 'Esta olimpiada no tiene criterios de rúbrica configurados.');
+      }
+
+      const results: Array<{ teamId: number; projectName: string; rubricScore: number }> = [];
+
+      for (const teamRow of teamsRes.rows) {
+        const teamId = Number(teamRow.id);
+        const repoName = String(teamRow.github_repo);
+
+        const [repoSignals, actRes] = await Promise.all([
+          inspectRepositoryForDeterministicEval(repoName, cfg.githubToken),
+          client.execute({
+            sql: `SELECT
+                    SUM(CASE WHEN activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
+                    COUNT(DISTINCT CASE WHEN activity_type = 'BRANCH' THEN ref_name END) AS branches,
+                    SUM(CASE WHEN activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges,
+                    COUNT(DISTINCT CASE WHEN github_username != '' THEN LOWER(github_username) END) AS authors
+                  FROM olympiad_activity_logs
+                  WHERE team_id = ?`,
+            args: [teamId],
+          }),
+        ]);
+
+        const actRow = actRes.rows[0] ?? {};
+        const activitySignals = {
+          commits: Number(actRow.commits ?? 0),
+          branches: Number(actRow.branches ?? 0),
+          merges: Number(actRow.merges ?? 0),
+          uniqueAuthors: Number(actRow.authors ?? 0),
+        };
+
+        for (const rubric of rubrics) {
+          const score = scoreRubricDeterministically(rubric, repoSignals, activitySignals);
+          await client.execute({
+            sql: `INSERT INTO olympiad_team_scores (team_id, rubric_id, score, updated_by)
+                  VALUES (?, ?, ?, ?)
+                  ON CONFLICT(team_id, rubric_id) DO UPDATE SET
+                    score = excluded.score,
+                    updated_by = excluded.updated_by,
+                    updated_at = CURRENT_TIMESTAMP`,
+            args: [teamId, rubric.id, score, user.id],
+          });
+        }
+
+        const rubricScore = await recalculateTeamRubricScore(client, teamId);
+        const autoSummary = `[Auto-Eval] Archivos:${repoSignals.totalFiles} (código:${repoSignals.codeFiles}, tests:${repoSignals.testFiles}), README:${repoSignals.readmeLength}c, Licencia:${repoSignals.hasLicense ? 'Sí' : 'No'}, Commits:${activitySignals.commits}, Ramas:${activitySignals.branches}, Merges:${activitySignals.merges}.`;
+        const prevNotes = String(teamRow.evaluator_notes ?? '').replace(/\[Auto-Eval\][^\n]*/g, '').trim();
+        const nextNotes = prevNotes ? `${prevNotes}\n${autoSummary}` : autoSummary;
+
+        await client.execute({
+          sql: 'UPDATE olympiad_teams SET evaluator_notes = ? WHERE id = ?',
+          args: [nextNotes.slice(0, 2000), teamId],
+        });
+
+        results.push({
+          teamId,
+          projectName: String(teamRow.project_name),
+          rubricScore,
+        });
+      }
+
+      return ok({
+        olympiadId,
+        teamsEvaluated: results.length,
+        rubricsCount: rubrics.length,
+        results,
+      });
     }
 
     const bonusMatch = matchPath(route, /^\/teams\/(\d+)\/bonus$/);

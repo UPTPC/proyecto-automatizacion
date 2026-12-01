@@ -387,6 +387,7 @@ function applyRoleVisibility(user: AuthUser): void {
   freezeBox.classList.toggle('d-flex', canFreezeMain(user.role));
 
   byId('nav-item-users').classList.toggle('d-none', !canManageUsers(user.role));
+  byId('btn-auto-evaluate').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
 
   const quickActions = byId('quick-oly-actions');
   quickActions.classList.toggle('d-none', !isSuper);
@@ -504,6 +505,7 @@ function renderMonitor(): void {
   monitorBody.innerHTML = renderLeaderboardRows(state.teams, {
     showNotes: true,
     inspectableTeamIds: 'ALL',
+    olympiadStatus: getSelectedOlympiad()?.status,
   });
   bindLeaderboardInspectClicks(monitorBody, state.teams, (team) => {
     if (!state.selectedOlympiadId) return;
@@ -879,6 +881,39 @@ async function initAdmin(): Promise<void> {
   byId('toggle-live-poll').addEventListener('change', () => startLivePolling());
   byId('btn-refresh-now').addEventListener('click', () => void loadMonitorAndEvalData(true));
 
+  byId('btn-auto-evaluate').addEventListener('click', async () => {
+    if (!state.selectedOlympiadId) return;
+    const btn = byId<HTMLButtonElement>('btn-auto-evaluate');
+    btn.disabled = true;
+    const prevHtml = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Evaluando...';
+    try {
+      const res = await apiRequest<{
+        teamsEvaluated: number;
+        rubricsCount: number;
+      }>(`/olympiads/${state.selectedOlympiadId}/auto-evaluate`, { method: 'POST' });
+      await loadMonitorAndEvalData(false);
+      showAdminResult(
+        'Evaluación determinística completada sobre todos los repositorios participantes.',
+        'success',
+        'Rúbricas Evaluadas Automáticamente',
+        [
+          { label: 'Equipos evaluados', value: String(res.teamsEvaluated) },
+          { label: 'Criterios aplicados', value: String(res.rubricsCount) },
+        ]
+      );
+    } catch (err) {
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error ejecutando la evaluación automática.',
+        'danger',
+        'Error en Evaluación Automática'
+      );
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = prevHtml;
+    }
+  });
+
   byId('btn-sync-github-now').addEventListener('click', async () => {
     if (!state.selectedOlympiadId) return;
     const btn = byId<HTMLButtonElement>('btn-sync-github-now');
@@ -950,18 +985,43 @@ async function initAdmin(): Promise<void> {
     if (!current || !state.user || !canManageOlympiads(state.user.role)) return;
     const nextStatus: OlympiadStatus = current.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE';
     try {
-      await apiRequest(`/olympiads/${current.id}`, {
+      const res = await apiRequest<{
+        olympiad: Olympiad;
+        closureSummary?: {
+          totalTeams: number;
+          lockedMainCount: number;
+          lockedProduccionCount: number;
+          missingProduccionCount: number;
+          warnings: string[];
+        };
+      }>(`/olympiads/${current.id}`, {
         method: 'PATCH',
         body: { status: nextStatus },
       });
       await loadOlympiads();
-      showAdminResult(
-        nextStatus === 'ACTIVE'
-          ? `Olimpiada "${current.name}" ABIERTA para inscripciones.`
-          : `Olimpiada "${current.name}" CERRADA (solo consulta de resultados).`,
-        'success',
-        'Estado Actualizado'
-      );
+      await loadMonitorAndEvalData(false);
+      if (nextStatus === 'CLOSED' && res.closureSummary) {
+        const s = res.closureSummary;
+        showAdminResult(
+          `Olimpiada "${current.name}" CERRADA. Se congelaron ramas y se asignaron los trofeos Oro, Plata y Bronce en la clasificación.`,
+          s.warnings.length > 0 ? 'warning' : 'success',
+          'Olimpiada Cerrada Automáticamente',
+          [
+            { label: 'Equipos procesados', value: String(s.totalTeams) },
+            { label: 'Ramas main cerradas', value: `${s.lockedMainCount}/${s.totalTeams}` },
+            { label: 'Ramas produccion cerradas', value: `${s.lockedProduccionCount}/${s.totalTeams}` },
+            { label: 'Sin rama produccion', value: String(s.missingProduccionCount) },
+          ]
+        );
+      } else {
+        showAdminResult(
+          nextStatus === 'ACTIVE'
+            ? `Olimpiada "${current.name}" ABIERTA para inscripciones.`
+            : `Olimpiada "${current.name}" CERRADA (solo consulta de resultados).`,
+          'success',
+          'Estado Actualizado'
+        );
+      }
     } catch (err) {
       showAdminResult(err instanceof Error ? err.message : 'Error cambiando estado.', 'danger');
     }
@@ -1043,13 +1103,31 @@ async function initAdmin(): Promise<void> {
       body.status = byId<HTMLSelectElement>('edit-oly-status').value;
     }
     try {
-      const updated = await apiRequest<{ olympiad: Olympiad }>(`/olympiads/${state.selectedOlympiadId}`, {
+      const updated = await apiRequest<{
+        olympiad: Olympiad;
+        closureSummary?: {
+          totalTeams: number;
+          lockedMainCount: number;
+          lockedProduccionCount: number;
+          missingProduccionCount: number;
+          warnings: string[];
+        };
+      }>(`/olympiads/${state.selectedOlympiadId}`, {
         method: 'PATCH',
         body,
       });
       await loadOlympiads();
+      await loadMonitorAndEvalData(false);
+      const closureDetails = updated.closureSummary
+        ? [
+            { label: 'Ramas main cerradas', value: `${updated.closureSummary.lockedMainCount}/${updated.closureSummary.totalTeams}` },
+            { label: 'Ramas produccion cerradas', value: `${updated.closureSummary.lockedProduccionCount}/${updated.closureSummary.totalTeams}` },
+          ]
+        : [];
       showAdminResult(
-        'Olimpiada y plantilla README.md actualizadas en Turso.',
+        updated.closureSummary
+          ? 'Olimpiada cerrada, ramas main/produccion congeladas y trofeos Oro/Plata/Bronce asignados.'
+          : 'Olimpiada y plantilla README.md actualizadas en Turso.',
         'success',
         'Cambios Guardados en Turso',
         [
@@ -1058,6 +1136,7 @@ async function initAdmin(): Promise<void> {
           { label: 'Máx. integrantes', value: String(updated.olympiad.maxMembers) },
           { label: 'Estado', value: updated.olympiad.status },
           { label: 'Plantilla README.md', value: `${updated.olympiad.readmeTemplate.length} caracteres` },
+          ...closureDetails,
         ]
       );
     } catch (err) {
