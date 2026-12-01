@@ -1013,6 +1013,10 @@ hr {
 .modal-header {
   border-bottom-color: var(--border-subtle) !important;
 }
+.modal-header.text-white {
+  background: linear-gradient(135deg, rgba(11, 22, 48, 0.96) 0%, rgba(16, 40, 62, 0.96) 100%) !important;
+  border-bottom: 1px solid var(--border-cyan) !important;
+}
 
 /* ==========================================================================
    FOOTER

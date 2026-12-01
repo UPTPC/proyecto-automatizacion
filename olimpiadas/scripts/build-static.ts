@@ -13,6 +13,7 @@ const entries: Array<[string, string]> = [
   ['olimpiadas/admin/index.html', `${DIST_DIR}/olimpiadas/admin/index.html`],
   ['olimpiadas/styles.css', `${DIST_DIR}/olimpiadas/styles.css`],
   ['olimpiadas/cyberpunk.css', `${DIST_DIR}/olimpiadas/cyberpunk.css`],
+  ['olimpiadas/cyberpunk-fx.js', `${DIST_DIR}/olimpiadas/cyberpunk-fx.js`],
   ['olimpiadas/assets', `${DIST_DIR}/olimpiadas/assets`],
 ];
 
