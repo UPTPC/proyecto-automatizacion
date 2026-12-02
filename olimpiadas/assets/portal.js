@@ -60,11 +60,31 @@ const state              = {
 };
 
 function getSelectedOlympiad()                       {
-  return state.olympiads.find((o) => o.id === state.selectedOlympiadId);
+  return state.olympiads.find((o) => Number(o.id) === Number(state.selectedOlympiadId));
 }
 
 function getMyTeamsInSelectedOlympiad()                            {
-  return state.myTeams.filter((t) => t.olympiadId === state.selectedOlympiadId);
+  if (!state.selectedOlympiadId) return [];
+  const targetOlyId = Number(state.selectedOlympiadId);
+  const direct = state.myTeams.filter((t) => Number(t.olympiadId) === targetOlyId);
+  if (direct.length > 0) return direct;
+
+  // Fallback defensivo: si state.teams ya cargó y contiene al usuario logueado
+  const userLower = state.participant?.githubUsername?.toLowerCase();
+  if (!userLower) return [];
+  const curOly = getSelectedOlympiad();
+  return state.teams
+    .filter(
+      (t) =>
+        Number(t.olympiadId) === targetOlyId &&
+        t.members.some((m) => m.github.toLowerCase() === userLower)
+    )
+    .map((t) => ({
+      ...t,
+      olympiadName: curOly?.name ?? '',
+      olympiadCategory: curOly?.category ?? '',
+      olympiadStatus: curOly?.status ?? 'ACTIVE',
+    }));
 }
 
 function getCurrentMaxMembers()         {
@@ -809,6 +829,8 @@ git push -u origin avance</div>
 
 async function refreshOlympiadData()                {
   await loadTeamsAndLeaderboard();
+  const curOly = getSelectedOlympiad();
+  if (curOly) renderAlreadyRegisteredPanel(curOly);
   await loadProgress();
 }
 

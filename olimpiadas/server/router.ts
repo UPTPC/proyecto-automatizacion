@@ -990,6 +990,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           | undefined;
 
         if (status === 'CLOSED' && current.status !== 'CLOSED') {
+          const cfg = getServerConfig();
           await client.execute({
             sql: 'UPDATE olympiad_teams SET main_frozen = 1 WHERE olympiad_id = ?',
             args: [olympiadId],
@@ -1540,6 +1541,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         throw new HttpError(400, 'No se detectaron cambios en el equipo, repositorio, integrantes o roles.');
       }
 
+      const cfg = getServerConfig();
       let finalRepoName = currentTeam.githubRepo;
       let finalRepoUrl = currentTeam.githubUrl;
       if (nextGithubRepo !== currentTeam.githubRepo) {
@@ -1755,6 +1757,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         throw new HttpError(400, 'Esta olimpiada no tiene criterios de rúbrica configurados.');
       }
 
+      const cfg = getServerConfig();
       const results: Array<{ teamId: number; projectName: string; rubricScore: number }> = [];
 
       for (const teamRow of teamsRes.rows) {
@@ -1766,7 +1769,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           client.execute({
             sql: `SELECT
                     SUM(CASE WHEN activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
-                    COUNT(DISTINCT CASE WHEN activity_type = 'BRANCH' THEN ref_name END) AS branches,
+                    COUNT(DISTINCT CASE WHEN activity_type = 'BRANCH' AND event_subtype != 'MEMBER_CHANGE' THEN ref_name END) AS branches,
                     SUM(CASE WHEN activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges,
                     COUNT(DISTINCT CASE WHEN github_username != '' THEN LOWER(github_username) END) AS authors
                   FROM olympiad_activity_logs
