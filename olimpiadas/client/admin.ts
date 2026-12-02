@@ -24,6 +24,7 @@ import {
 import { apiRequest } from './shared/api.js';
 import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
 import { openTeamProgressModal } from './shared/progressModal.js';
+import { openTeamMembersModal } from './shared/teamMembersModal.js';
 import {
   byId,
   esc,
@@ -591,9 +592,11 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
   const team = state.teams.find((t) => t.id === teamId);
   const detailsEl = byId('eval-team-details');
   const editTeamBtn = byId<HTMLButtonElement>('btn-open-edit-team');
+  const manageMembersBtn = byId<HTMLButtonElement>('btn-open-manage-members');
   const delTeamBtn = byId<HTMLButtonElement>('btn-delete-team');
 
   editTeamBtn.disabled = !team;
+  manageMembersBtn.disabled = !team;
   delTeamBtn.disabled = !team;
 
   if (!team) {
@@ -1271,6 +1274,18 @@ async function initAdmin(): Promise<void> {
   });
 
   byId('eval-team-select').addEventListener('change', () => void renderSelectedTeamEvaluation());
+
+  byId('btn-open-manage-members').addEventListener('click', () => {
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team) return;
+    const oly = getSelectedOlympiad();
+    openTeamMembersModal({
+      team,
+      maxMembers: oly?.maxMembers ?? 4,
+      onSaved: () => loadMonitorAndEvalData(false),
+    });
+  });
 
   byId('btn-open-edit-team').addEventListener('click', () => {
     const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);

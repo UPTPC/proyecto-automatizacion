@@ -200,7 +200,10 @@ export function renderTimelineItemsHtml(
         dotCls = 'timeline-dot--merge';
         iconCls = 'bi-sign-merge-left-fill';
       } else if (log.activityType === 'BRANCH') {
-        if (log.eventSubtype === 'DELETED') {
+        if (log.eventSubtype === 'MEMBER_CHANGE') {
+          dotCls = 'timeline-dot--updated';
+          iconCls = 'bi-people-fill';
+        } else if (log.eventSubtype === 'DELETED') {
           dotCls = 'timeline-dot--deleted';
           iconCls = 'bi-trash-fill';
         } else if (log.eventSubtype === 'UPDATED') {

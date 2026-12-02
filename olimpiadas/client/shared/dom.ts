@@ -352,6 +352,9 @@ export function roleBadge(role: UserRole): string {
 
 export function activityBadge(type: ActivityType, subtype?: ActivitySubtype): string {
   if (type === 'BRANCH') {
+    if (subtype === 'MEMBER_CHANGE') {
+      return '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-people-fill me-1"></i>BITÁCORA EQUIPO</span>';
+    }
     if (subtype === 'DELETED') {
       return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-trash me-1"></i>RAMA ELIMINADA</span>';
     }

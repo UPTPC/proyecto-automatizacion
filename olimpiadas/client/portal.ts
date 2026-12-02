@@ -8,9 +8,10 @@ import type {
   TeamProgressSummaryRow,
   TeamRegistrationResponse,
 } from '../shared/types.js';
-import { MAX_TEAM_MEMBERS } from '../shared/utils.js';
+import { isTeamCaptain, MAX_TEAM_MEMBERS, TEAM_MEMBER_ROLES } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
+import { openTeamMembersModal } from './shared/teamMembersModal.js';
 import {
   byId,
   esc,
@@ -116,20 +117,28 @@ function addMemberRow(nameVal = '', githubVal = ''): void {
   if (currentRows >= maxMembers) return;
 
   const idx = currentRows + 1;
+  const roleOptions = TEAM_MEMBER_ROLES.map(
+    (r, rIdx) =>
+      `<option value="${esc(r)}" ${(idx === 1 && rIdx === 0) || (idx > 1 && rIdx === 1) ? 'selected' : ''}>${esc(r)}</option>`
+  ).join('');
+
   const row = document.createElement('div');
   row.className = 'row g-2 align-items-center member-row';
   row.innerHTML = `
-    <div class="col-md-5">
+    <div class="col-md-4">
       <input type="text" class="form-control form-control-sm member-name" placeholder="Nombre del integrante ${idx}" value="${esc(nameVal)}" maxlength="80">
     </div>
-    <div class="col-md-5">
+    <div class="col-md-3">
       <div class="input-group input-group-sm">
         <span class="input-group-text">@</span>
         <input type="text" class="form-control member-github" placeholder="usuario-github" value="${esc(githubVal)}" maxlength="39">
       </div>
     </div>
+    <div class="col-md-3">
+      <select class="form-select form-select-sm member-role" aria-label="Rol o tarea">${roleOptions}</select>
+    </div>
     <div class="col-md-2 text-end">
-      ${idx > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger btn-remove-member"><i class="bi bi-trash"></i></button>' : '<span class="small text-muted">Líder</span>'}
+      ${idx > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger btn-remove-member"><i class="bi bi-trash"></i></button>' : '<span class="badge bg-warning text-dark">Capitán</span>'}
     </div>
   `;
 
@@ -342,12 +351,21 @@ function renderParticipantSessionCard(): void {
   }
 
   listEl.innerHTML = state.myTeams
-    .map(
-      (t) => `
+    .map((t) => {
+      const isCap = isTeamCaptain(t.members, state.participant?.githubUsername || '');
+      const capBadge = isCap
+        ? '<span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill me-1"></i>Capitán</span>'
+        : '';
+      const manageBtn = isCap
+        ? `<button type="button" class="btn btn-sm btn-outline-uptpc btn-manage-team-members" data-olympiad-id="${t.olympiadId}" data-team-id="${t.id}">
+             <i class="bi bi-people-fill me-1"></i>Gestionar Equipo
+           </button>`
+        : '';
+      return `
     <div class="col-md-6">
       <div class="p-2 rounded border d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
         <div class="small">
-          <div class="fw-bold" style="color: var(--uptpc-blue);">${esc(t.projectName)} <span class="text-muted fw-normal">(${esc(t.teamName)})</span></div>
+          <div class="fw-bold" style="color: var(--uptpc-blue);">${esc(t.projectName)} <span class="text-muted fw-normal">(${esc(t.teamName)})</span>${capBadge}</div>
           <div class="text-muted">${esc(t.olympiadName)} • ${esc(t.olympiadCategory)}</div>
           <div class="mt-1 d-flex flex-wrap align-items-center gap-1">
             <a href="${esc(t.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold me-1">
@@ -358,12 +376,15 @@ function renderParticipantSessionCard(): void {
             <span class="badge bg-success-subtle text-success">${t.activity.merges} Merges</span>
           </div>
         </div>
-        <button type="button" class="btn btn-sm btn-uptpc btn-view-my-progress" data-olympiad-id="${t.olympiadId}" data-team-id="${t.id}">
-          <i class="bi bi-clock-history me-1"></i>Línea de Tiempo
-        </button>
+        <div class="d-flex flex-wrap gap-1">
+          ${manageBtn}
+          <button type="button" class="btn btn-sm btn-uptpc btn-view-my-progress" data-olympiad-id="${t.olympiadId}" data-team-id="${t.id}">
+            <i class="bi bi-clock-history me-1"></i>Línea de Tiempo
+          </button>
+        </div>
       </div>
-    </div>`
-    )
+    </div>`;
+    })
     .join('');
 
   listEl.querySelectorAll('.btn-view-my-progress').forEach((btn) => {
@@ -374,6 +395,24 @@ function renderParticipantSessionCard(): void {
       if (olympiadId && teamId) {
         void openTeamProgress(olympiadId, teamId, false);
       }
+    });
+  });
+
+  listEl.querySelectorAll('.btn-manage-team-members').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = btn as HTMLElement;
+      const teamId = Number(el.dataset.teamId);
+      const team = state.myTeams.find((t) => t.id === teamId);
+      if (!team) return;
+      const oly = state.olympiads.find((o) => o.id === team.olympiadId);
+      openTeamMembersModal({
+        team,
+        maxMembers: oly?.maxMembers ?? MAX_TEAM_MEMBERS,
+        onSaved: async () => {
+          await loadMyTeams();
+          await refreshOlympiadData();
+        },
+      });
     });
   });
 }
@@ -575,11 +614,19 @@ async function handleRegisterSubmit(event: SubmitEvent): Promise<void> {
   const teamName = byId<HTMLInputElement>('reg-team-name').value.trim();
   const description = byId<HTMLTextAreaElement>('reg-description').value.trim();
 
-  const members: Array<{ name: string; github: string }> = [];
-  document.querySelectorAll('.member-row').forEach((row) => {
+  const members: Array<{ name: string; github: string; role?: string; isCaptain?: boolean }> = [];
+  document.querySelectorAll('.member-row').forEach((row, idx) => {
     const name = (row.querySelector('.member-name') as HTMLInputElement).value.trim();
     const github = (row.querySelector('.member-github') as HTMLInputElement).value.trim().replace(/^@+/, '');
-    if (name && github) members.push({ name, github });
+    const role = (row.querySelector('.member-role') as HTMLSelectElement | null)?.value.trim() || '';
+    if (name && github) {
+      members.push({
+        name,
+        github,
+        ...(role ? { role } : {}),
+        ...(idx === 0 ? { isCaptain: true } : {}),
+      });
+    }
   });
 
   const submitBtn = byId<HTMLButtonElement>('btn-register-submit');

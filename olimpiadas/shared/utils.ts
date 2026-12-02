@@ -3,6 +3,21 @@ import type { TeamMember, UserRole } from './types.js';
 export const GITHUB_ORG = 'UPTPC';
 export const MAX_TEAM_MEMBERS = 4;
 
+export const TEAM_MEMBER_ROLES = [
+  'Capitán / Líder Técnico',
+  'Programador Full-Stack',
+  'Programador Backend',
+  'Programador Frontend',
+  'Diseñador UI/UX',
+  'Fusionador (Integrador Git / Merges)',
+  'Verificador / QA (Pruebas)',
+  'Remaster / Refactorizador',
+  'Arquitecto de Software',
+  'Base de Datos / DevOps',
+  'Documentador / Presentación',
+  'Seguridad / Auditor',
+] as const;
+
 export const OLYMPIAD_CATEGORIES = [
   'Desarrollo de Software',
   'Desarrollo de Juegos',
@@ -248,11 +263,35 @@ export function sanitizeMembers(raw: unknown, maxMembers = MAX_TEAM_MEMBERS): Te
     const key = githubRaw.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    cleaned.push({ name: name.slice(0, 80), github: githubRaw.slice(0, 39) });
+    const roleRaw = typeof record.role === 'string' ? record.role.trim().slice(0, 60) : '';
+    const isCaptain = Boolean(record.isCaptain);
+    cleaned.push({
+      name: name.slice(0, 80),
+      github: githubRaw.slice(0, 39),
+      ...(roleRaw ? { role: roleRaw } : {}),
+      ...(isCaptain ? { isCaptain: true } : {}),
+    });
     if (cleaned.length >= limit) break;
   }
 
   return cleaned;
+}
+
+/**
+ * Returns the team's designated captain (or the first member for legacy teams).
+ */
+export function getTeamCaptain(members: TeamMember[]): TeamMember | null {
+  if (!Array.isArray(members) || members.length === 0) return null;
+  return members.find((m) => m.isCaptain) ?? members[0] ?? null;
+}
+
+/**
+ * Checks whether the given GitHub username is the team's captain.
+ */
+export function isTeamCaptain(members: TeamMember[], githubUsername: string): boolean {
+  const captain = getTeamCaptain(members);
+  if (!captain || !githubUsername) return false;
+  return captain.github.toLowerCase() === githubUsername.trim().replace(/^@+/, '').toLowerCase();
 }
 
 /**

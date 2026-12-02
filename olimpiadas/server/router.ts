@@ -18,6 +18,7 @@ import {
   buildGitHubRepoName,
   buildInstitutionalRepoName,
   DEFAULT_OLYMPIAD_CATEGORY,
+  isTeamCaptain,
   isValidGitHubUsername,
   MAX_TEAM_MEMBERS,
   parseMembersJson,
@@ -51,6 +52,7 @@ import {
   applyGitHubBranchFreeze,
   applyGitHubMainFreeze,
   inspectRepositoryForDeterministicEval,
+  syncTeamRepositoryCollaborators,
   createOlympiadRepository,
   exchangeOAuthCodeForUser,
   setupInstitutionalEditionAndMainRuleset,
@@ -246,7 +248,7 @@ async function fetchLeaderboard(client: Client, olympiadId: number): Promise<Lea
     client.execute({
       sql: `SELECT l.team_id,
                    SUM(CASE WHEN l.activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
-                   SUM(CASE WHEN l.activity_type = 'BRANCH' THEN 1 ELSE 0 END) AS branches,
+                   SUM(CASE WHEN l.activity_type = 'BRANCH' AND l.event_subtype != 'MEMBER_CHANGE' THEN 1 ELSE 0 END) AS branches,
                    SUM(CASE WHEN l.activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges
             FROM olympiad_activity_logs l
             INNER JOIN olympiad_teams t ON t.id = l.team_id
@@ -297,6 +299,7 @@ function summarizeBranchActivity(rows: RawActivityStatRow[]): {
   >();
 
   for (const row of rows) {
+    if (row.eventSubtype === 'MEMBER_CHANGE') continue;
     const cur = branchMap.get(row.refName) ?? {
       status: 'ACTIVE',
       commits: 0,
@@ -1164,6 +1167,9 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       if (members.length === 0) {
         throw new HttpError(400, 'Debes registrar al menos 1 integrante con nombre y usuario de GitHub.');
       }
+      if (!members.some((m) => m.isCaptain)) {
+        members[0]!.isCaptain = true;
+      }
       for (const member of members) {
         if (!isValidGitHubUsername(member.github)) {
           throw new HttpError(400, `El usuario de GitHub "${member.github}" no tiene un formato válido.`);
@@ -1331,6 +1337,148 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         args: [teamId],
       });
       return ok({ team: mapTeamRow(updatedRes.rows[0]!) });
+    }
+
+    const teamMembersMatch = matchPath(route, /^\/teams\/(\d+)\/members$/);
+    if (method === 'PUT' && teamMembersMatch) {
+      const teamId = parsePositiveInt(teamMembersMatch[0], 'teamId');
+      const teamRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ? LIMIT 1',
+        args: [teamId],
+      });
+      const teamRow = teamRes.rows[0];
+      if (!teamRow) throw new HttpError(404, 'Equipo no encontrado.');
+
+      const currentTeam = mapTeamRow(teamRow);
+      const olympiad = await getOlympiadOrThrow(client, currentTeam.olympiadId);
+
+      // Autorización: SUPER_ADMIN o el Capitán del equipo autenticado por GitHub
+      const adminUser = await resolveSessionUser(client, cookieHeader);
+      const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
+      const participant = isSuperAdmin ? null : resolveParticipantSession(cookieHeader);
+
+      if (!isSuperAdmin) {
+        if (!participant) {
+          throw new HttpError(401, 'Debes iniciar sesión con GitHub (como Capitán) o como SUPER_ADMIN.');
+        }
+        if (!isTeamCaptain(currentTeam.members, participant.githubUsername)) {
+          throw new HttpError(
+            403,
+            'Solo el Capitán del equipo o un SUPER_ADMIN pueden modificar integrantes, roles y permisos.'
+          );
+        }
+      }
+
+      const body = parseBody(req.rawBody);
+      const reason = requireNonEmptyString(body.reason, 'justificación del cambio', 500);
+      if (reason.length < 5) {
+        throw new HttpError(400, 'La justificación debe tener al menos 5 caracteres.');
+      }
+
+      if (!Array.isArray(body.members)) {
+        throw new HttpError(400, 'Debes enviar el arreglo de integrantes.');
+      }
+      if (body.members.length > olympiad.maxMembers) {
+        throw new HttpError(
+          400,
+          `Esta olimpiada permite un máximo de ${olympiad.maxMembers} integrante(s) por equipo.`
+        );
+      }
+
+      const nextMembers = sanitizeMembers(body.members, olympiad.maxMembers);
+      if (nextMembers.length === 0) {
+        throw new HttpError(400, 'El equipo debe tener al menos 1 integrante.');
+      }
+      for (const m of nextMembers) {
+        if (!isValidGitHubUsername(m.github)) {
+          throw new HttpError(400, `El usuario de GitHub "${m.github}" no tiene un formato válido.`);
+        }
+      }
+
+      // Garantizar un único capitán
+      const captainIdx = nextMembers.findIndex((m) => m.isCaptain);
+      const resolvedCaptainIdx = captainIdx >= 0 ? captainIdx : 0;
+      nextMembers.forEach((m, idx) => {
+        if (idx === resolvedCaptainIdx) m.isCaptain = true;
+        else delete m.isCaptain;
+      });
+
+      const oldMap = new Map(currentTeam.members.map((m) => [m.github.toLowerCase(), m]));
+      const newMap = new Map(nextMembers.map((m) => [m.github.toLowerCase(), m]));
+
+      const removedUsernames: string[] = [];
+      const addedUsernames: string[] = [];
+      const changeParts: string[] = [];
+
+      for (const [key, oldM] of oldMap.entries()) {
+        if (!newMap.has(key)) {
+          removedUsernames.push(oldM.github);
+          changeParts.push(`Salida: @${oldM.github} (${oldM.role || 'Sin rol'})`);
+        }
+      }
+
+      for (const [key, newM] of newMap.entries()) {
+        const prev = oldMap.get(key);
+        if (!prev) {
+          addedUsernames.push(newM.github);
+          changeParts.push(`Ingreso: @${newM.github} [${newM.role || 'Sin rol'}]`);
+        } else {
+          const prevRole = prev.role || '';
+          const nextRole = newM.role || '';
+          const prevCap = Boolean(prev.isCaptain);
+          const nextCap = Boolean(newM.isCaptain);
+          if (prevRole !== nextRole || prevCap !== nextCap || prev.name !== newM.name) {
+            const capTag = nextCap && !prevCap ? ' (Nuevo Capitán)' : '';
+            changeParts.push(
+              `Actualización @${newM.github}: ${prevRole || 'Sin rol'} → ${nextRole || 'Sin rol'}${capTag}`
+            );
+          }
+        }
+      }
+
+      if (changeParts.length === 0) {
+        throw new HttpError(400, 'No se detectaron cambios en integrantes, roles o capitanía.');
+      }
+
+      const ghSync = await syncTeamRepositoryCollaborators(
+        currentTeam.githubRepo,
+        addedUsernames,
+        removedUsernames,
+        cfg.githubToken
+      );
+
+      await client.execute({
+        sql: 'UPDATE olympiad_teams SET members_json = ? WHERE id = ?',
+        args: [JSON.stringify(nextMembers), teamId],
+      });
+
+      const actorUsername = isSuperAdmin
+        ? `SUPER_ADMIN:${adminUser!.username}`
+        : participant!.githubUsername;
+      const auditSummary = `[Bitácora de Equipo] ${changeParts.join(' • ')} | Justificación: ${reason}`;
+
+      await client.execute({
+        sql: `INSERT INTO olympiad_activity_logs
+              (team_id, github_username, activity_type, event_subtype, ref_name, summary, external_id, recorded_at)
+              VALUES (?, ?, 'BRANCH', 'MEMBER_CHANGE', 'equipo/integrantes', ?, ?, datetime('now'))`,
+        args: [
+          teamId,
+          actorUsername,
+          auditSummary.slice(0, 1000),
+          `member-change-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        ],
+      });
+
+      const updatedRes = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+
+      return ok({
+        team: mapTeamRow(updatedRes.rows[0]!),
+        collaborators: ghSync,
+        auditSummary,
+      });
     }
 
     if (method === 'DELETE' && teamMatch) {

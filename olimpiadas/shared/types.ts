@@ -3,7 +3,7 @@ export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'EVALUADOR';
 export type OlympiadStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
 
 export type ActivityType = 'COMMIT' | 'BRANCH' | 'MERGE';
-export type ActivitySubtype = 'COMMIT' | 'MERGE' | 'CREATED' | 'UPDATED' | 'DELETED' | '';
+export type ActivitySubtype = 'COMMIT' | 'MERGE' | 'CREATED' | 'UPDATED' | 'DELETED' | 'MEMBER_CHANGE' | '';
 
 export interface AuthUser {
   id: number;
@@ -17,6 +17,8 @@ export interface AuthUser {
 export interface TeamMember {
   name: string;
   github: string;
+  role?: string;
+  isCaptain?: boolean;
 }
 
 export interface Olympiad {

@@ -182,6 +182,121 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
   };
 }
 
+export interface CollaboratorRemovalResult {
+  username: string;
+  status: 'removed' | 'not_found' | 'error';
+  detail?: string;
+}
+
+/**
+ * Syncs repository collaborators when team members are changed:
+ * removes push access (and pending invitations) from removed users,
+ * and invites newly added users with push permissions.
+ */
+export async function syncTeamRepositoryCollaborators(
+  repoName: string,
+  addedUsernames: string[],
+  removedUsernames: string[],
+  token?: string
+): Promise<{
+  added: CollaboratorInviteResult[];
+  removed: CollaboratorRemovalResult[];
+}> {
+  const added: CollaboratorInviteResult[] = [];
+  const removed: CollaboratorRemovalResult[] = [];
+
+  if (!token) {
+    return {
+      added: addedUsernames.map((username) => ({
+        username,
+        status: 'error',
+        detail: 'Sin GITHUB_TOKEN configurado en el servidor.',
+      })),
+      removed: removedUsernames.map((username) => ({
+        username,
+        status: 'error',
+        detail: 'Sin GITHUB_TOKEN configurado en el servidor.',
+      })),
+    };
+  }
+
+  // Fetch pending invitations once if we need to remove anyone
+  let pendingInvites: Array<{ id: number; invitee?: { login?: string } }> = [];
+  if (removedUsernames.length > 0) {
+    const invRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/invitations`, { token });
+    if (invRes.ok) {
+      const data = (await invRes.json()) as Array<{ id: number; invitee?: { login?: string } }>;
+      if (Array.isArray(data)) pendingInvites = data;
+    }
+  }
+
+  for (const username of removedUsernames) {
+    const clean = username.trim().replace(/^@+/, '');
+    if (!clean) continue;
+
+    // 1) Revoke pending invitation if present
+    const pending = pendingInvites.find(
+      (inv) => inv.invitee?.login?.toLowerCase() === clean.toLowerCase()
+    );
+    let inviteRevoked = false;
+    if (pending) {
+      const delInvRes = await githubFetch(
+        `/repos/${GITHUB_ORG}/${repoName}/invitations/${pending.id}`,
+        { method: 'DELETE', token }
+      );
+      if (delInvRes.ok || delInvRes.status === 204) {
+        inviteRevoked = true;
+      }
+    }
+
+    // 2) Remove active collaborator access
+    const delRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${repoName}/collaborators/${encodeURIComponent(clean)}`,
+      { method: 'DELETE', token }
+    );
+
+    if (delRes.ok || delRes.status === 204 || inviteRevoked) {
+      removed.push({ username: clean, status: 'removed' });
+    } else if (delRes.status === 404) {
+      removed.push({ username: clean, status: 'not_found', detail: 'No era colaborador activo' });
+    } else {
+      const msg = await readGitHubErrorMessage(delRes);
+      removed.push({ username: clean, status: 'error', detail: msg });
+    }
+  }
+
+  for (const username of addedUsernames) {
+    const clean = username.trim().replace(/^@+/, '');
+    if (!clean) continue;
+
+    const inviteRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${repoName}/collaborators/${encodeURIComponent(clean)}`,
+      {
+        method: 'PUT',
+        token,
+        body: { permission: 'push' },
+      }
+    );
+
+    if (inviteRes.status === 201) {
+      added.push({ username: clean, status: 'invited' });
+    } else if (inviteRes.status === 204) {
+      added.push({ username: clean, status: 'already_collaborator' });
+    } else if (inviteRes.status === 404) {
+      added.push({
+        username: clean,
+        status: 'not_found',
+        detail: 'Usuario de GitHub no encontrado',
+      });
+    } else {
+      const msg = await readGitHubErrorMessage(inviteRes);
+      added.push({ username: clean, status: 'error', detail: msg });
+    }
+  }
+
+  return { added, removed };
+}
+
 export interface GitHubBranchInfo {
   name: string;
   headSha: string;
