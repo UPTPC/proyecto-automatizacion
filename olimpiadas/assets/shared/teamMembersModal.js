@@ -1,11 +1,13 @@
                                                                       
 import { TEAM_MEMBER_ROLES } from "../_shared/utils.js";
-import { apiRequest, esc, openBootstrapModal } from './dom.js';
+import { apiRequest } from './api.js';
+import { esc, openBootstrapModal } from './dom.js';
 
-                                          
+                                           
                      
                      
-                                      
+                                                               
+                    
  
 
                         
@@ -20,8 +22,6 @@ import { apiRequest, esc, openBootstrapModal } from './dom.js';
                        
  
 
-let currentOptions                                 = null;
-
 function buildRoleSelectHtml(selectedRole        )         {
   const options = TEAM_MEMBER_ROLES.map(
     (role) =>
@@ -34,7 +34,7 @@ function buildRoleSelectHtml(selectedRole        )         {
   return `<select class="form-select form-select-sm tm-role">${options}${customOpt}</select>`;
 }
 
-function renderMemberEditorRow(member            , idx        )         {
+function renderMemberEditorRow(member            , radioGroupName        )         {
   const isCap = Boolean(member.isCaptain);
   const roleVal = member.role || (isCap ? TEAM_MEMBER_ROLES[0] : TEAM_MEMBER_ROLES[1]);
   return `
@@ -57,7 +57,7 @@ function renderMemberEditorRow(member            , idx        )         {
         </div>
         <div class="col-md-2 d-flex flex-column align-items-end justify-content-between gap-1">
           <div class="form-check mb-0">
-            <input class="form-check-input tm-captain" type="radio" name="tm-captain-radio" ${isCap ? 'checked' : ''} title="Designar como Capitán">
+            <input class="form-check-input tm-captain" type="radio" name="${esc(radioGroupName)}" ${isCap ? 'checked' : ''} title="Designar como Capitán">
             <label class="form-check-label small fw-semibold" style="font-size: 0.72rem;">Capitán</label>
           </div>
           <button type="button" class="btn btn-xs btn-outline-danger tm-remove" title="Quitar integrante">
@@ -68,93 +68,93 @@ function renderMemberEditorRow(member            , idx        )         {
     </div>`;
 }
 
-function refreshRowControls(modalEl             )       {
-  if (!currentOptions) return;
-  const rows = modalEl.querySelectorAll('.tm-row');
-  const addBtn = modalEl.querySelector                   ('#tm-add-member-btn');
-  if (addBtn) {
-    addBtn.disabled = rows.length >= currentOptions.maxMembers;
-  }
-  rows.forEach((row) => {
-    const rmBtn = row.querySelector                   ('.tm-remove');
-    if (rmBtn) {
-      rmBtn.disabled = rows.length <= 1;
-    }
-  });
-}
+/**
+ * Mounts an interactive, prefilled team & repository editor inside `hostEl`.
+ * Shared by the Captain's inline "Editar Equipo" tab and the modal used in Session/Admin.
+ */
+export function mountTeamMembersEditor(
+  hostEl             ,
+  options                          
+)       {
+  const prefix = options.idPrefix || 'tm';
+  const radioName = `${prefix}-captain-radio`;
+  let currentTeam = options.team;
+  const maxMembers = options.maxMembers;
 
-function ensureTeamMembersModal()              {
-  let modalEl = document.getElementById('uptpc-team-members-modal');
-  if (modalEl) return modalEl;
+  const normalizedMembers = currentTeam.members.map((m, idx) => ({
+    ...m,
+    isCaptain: currentTeam.members.some((x) => x.isCaptain) ? Boolean(m.isCaptain) : idx === 0,
+  }));
 
-  modalEl = document.createElement('div');
-  modalEl.id = 'uptpc-team-members-modal';
-  modalEl.className = 'modal fade';
-  modalEl.tabIndex = -1;
-  modalEl.setAttribute('aria-hidden', 'true');
-  modalEl.innerHTML = `
-    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
-          <div>
-            <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-people-fill me-1"></i>Gestionar Integrantes, Roles y Permisos GitHub</h2>
-            <div id="tm-modal-subtitle" class="small text-white-50"></div>
-          </div>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+  hostEl.innerHTML = `
+    <form class="tm-editor-form">
+      <div class="tm-alert-box"></div>
+      <div class="row g-2 mb-3 p-2 rounded border" style="background: rgba(255, 255, 255, 0.03);">
+        <div class="col-md-4">
+          <label for="${esc(prefix)}-project-name" class="form-label mb-1 small fw-bold">Nombre del Proyecto *</label>
+          <input type="text" id="${esc(prefix)}-project-name" class="form-control form-control-sm tm-project-name" maxlength="100" required value="${esc(currentTeam.projectName)}">
         </div>
-        <form id="tm-modal-form">
-          <div class="modal-body p-3 p-md-4">
-            <div id="tm-modal-alert"></div>
-            <div class="row g-2 mb-3 p-2 rounded border" style="background: rgba(255, 255, 255, 0.03);">
-              <div class="col-md-4">
-                <label for="tm-project-name" class="form-label mb-1 small fw-bold">Nombre del Proyecto *</label>
-                <input type="text" id="tm-project-name" class="form-control form-control-sm" maxlength="100" required>
-              </div>
-              <div class="col-md-4">
-                <label for="tm-team-name" class="form-label mb-1 small fw-bold">Nombre del Equipo *</label>
-                <input type="text" id="tm-team-name" class="form-control form-control-sm" maxlength="80" required>
-              </div>
-              <div class="col-md-4">
-                <label for="tm-github-repo" class="form-label mb-1 small fw-bold">Nombre del Repositorio *</label>
-                <div class="input-group input-group-sm">
-                  <span class="input-group-text">UPTPC/</span>
-                  <input type="text" id="tm-github-repo" class="form-control" maxlength="100" required>
-                </div>
-              </div>
-              <div class="col-12 small text-muted">
-                Si cambias el equipo o repositorio, se renombrará en GitHub y se validará/actualizará automáticamente en <code>README.md</code>.
-              </div>
-            </div>
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <div class="small text-muted">
-                Al guardar, se <strong>revocan los permisos en GitHub</strong> a quienes salgan del equipo y se <strong>envía invitación push</strong> a los nuevos integrantes.
-              </div>
-              <button type="button" id="tm-add-member-btn" class="btn btn-sm btn-outline-uptpc">
-                <i class="bi bi-person-plus me-1"></i>Agregar integrante
-              </button>
-            </div>
-            <div id="tm-rows-container" class="mb-3"></div>
-            <div>
-              <label for="tm-reason-input" class="form-label small fw-bold">
-                Justificación del cambio (obligatorio para bitácora) *
-              </label>
-              <textarea id="tm-reason-input" class="form-control form-control-sm" rows="2" minlength="5" maxlength="500" required
-                placeholder="Ej: Reemplazo por retiro de integrante y reasignación de rol de Verificador/QA y Fusionador."></textarea>
-            </div>
+        <div class="col-md-4">
+          <label for="${esc(prefix)}-team-name" class="form-label mb-1 small fw-bold">Nombre del Equipo *</label>
+          <input type="text" id="${esc(prefix)}-team-name" class="form-control form-control-sm tm-team-name" maxlength="80" required value="${esc(currentTeam.teamName)}">
+        </div>
+        <div class="col-md-4">
+          <label for="${esc(prefix)}-github-repo" class="form-label mb-1 small fw-bold">Nombre del Repositorio *</label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text">UPTPC/</span>
+            <input type="text" id="${esc(prefix)}-github-repo" class="form-control tm-github-repo" maxlength="100" required value="${esc(currentTeam.githubRepo)}">
           </div>
-          <div class="modal-footer bg-light d-flex flex-wrap justify-content-between gap-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
-            <button type="submit" id="tm-save-btn" class="btn btn-sm btn-uptpc px-4">
-              <i class="bi bi-check2-circle me-1"></i>Guardar Cambios y Sincronizar GitHub
-            </button>
-          </div>
-        </form>
+        </div>
+        <div class="col-12 small text-muted">
+          Si cambias el equipo o repositorio, se renombrará en GitHub y se validará/actualizará automáticamente en <code>README.md</code>.
+        </div>
       </div>
-    </div>`;
 
-  document.body.appendChild(modalEl);
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="small text-muted">
+          Al guardar, se <strong>revocan los permisos en GitHub</strong> a quienes salgan del equipo y se <strong>envía invitación push</strong> a los nuevos integrantes (máx. ${maxMembers}).
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-uptpc tm-add-btn">
+          <i class="bi bi-person-plus me-1"></i>Agregar integrante
+        </button>
+      </div>
 
-  const container = modalEl.querySelector             ('#tm-rows-container') ;
+      <div class="tm-rows-container mb-3">
+        ${normalizedMembers.map((m) => renderMemberEditorRow(m, radioName)).join('')}
+      </div>
+
+      <div class="mb-3">
+        <label for="${esc(prefix)}-reason-input" class="form-label small fw-bold">
+          Justificación del cambio (obligatorio para bitácora) *
+        </label>
+        <textarea id="${esc(prefix)}-reason-input" class="form-control form-control-sm tm-reason-input" rows="2" minlength="5" maxlength="500" required
+          placeholder="Ej: Reemplazo por retiro de integrante, actualización de repositorio o reasignación de roles."></textarea>
+      </div>
+
+      <div class="d-flex justify-content-end">
+        <button type="submit" class="btn btn-sm btn-uptpc px-4 tm-save-btn">
+          <i class="bi bi-check2-circle me-1"></i>Guardar Cambios y Sincronizar GitHub
+        </button>
+      </div>
+    </form>`;
+
+  const container = hostEl.querySelector             ('.tm-rows-container') ;
+  const addBtn = hostEl.querySelector                   ('.tm-add-btn') ;
+  const form = hostEl.querySelector                 ('.tm-editor-form') ;
+  const alertBox = hostEl.querySelector             ('.tm-alert-box') ;
+  const saveBtn = hostEl.querySelector                   ('.tm-save-btn') ;
+
+  function refreshControls()       {
+    const rows = container.querySelectorAll('.tm-row');
+    addBtn.disabled = rows.length >= maxMembers;
+    rows.forEach((row) => {
+      const rmBtn = row.querySelector                   ('.tm-remove');
+      if (rmBtn) rmBtn.disabled = rows.length <= 1;
+    });
+  }
+
+  refreshControls();
+
   container.addEventListener('click', (e) => {
     const rmBtn = (e.target               ).closest('.tm-remove');
     if (!rmBtn) return;
@@ -167,35 +167,31 @@ function ensureTeamMembersModal()              {
       const firstRadio = container.querySelector                  ('.tm-captain');
       if (firstRadio) firstRadio.checked = true;
     }
-    refreshRowControls(modalEl );
+    refreshControls();
   });
 
-  modalEl.querySelector('#tm-add-member-btn')?.addEventListener('click', () => {
-    if (!currentOptions) return;
+  addBtn.addEventListener('click', () => {
     const rows = container.querySelectorAll('.tm-row');
-    if (rows.length >= currentOptions.maxMembers) return;
+    if (rows.length >= maxMembers) return;
     container.insertAdjacentHTML(
       'beforeend',
-      renderMemberEditorRow({ name: '', github: '', role: TEAM_MEMBER_ROLES[1], isCaptain: false }, rows.length)
+      renderMemberEditorRow({ name: '', github: '', role: TEAM_MEMBER_ROLES[1], isCaptain: false }, radioName)
     );
-    refreshRowControls(modalEl );
+    refreshControls();
   });
 
-  modalEl.querySelector('#tm-modal-form')?.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!currentOptions) return;
-    const alertBox = modalEl .querySelector             ('#tm-modal-alert') ;
-    const saveBtn = modalEl .querySelector                   ('#tm-save-btn') ;
-    const reasonEl = modalEl .querySelector                     ('#tm-reason-input') ;
+    const reasonEl = hostEl.querySelector                     ('.tm-reason-input') ;
     const reason = reasonEl.value.trim();
     if (reason.length < 5) {
       alertBox.innerHTML = '<div class="alert alert-warning small py-2">Debes ingresar una justificación de al menos 5 caracteres.</div>';
       return;
     }
 
-    const projectName = modalEl .querySelector                  ('#tm-project-name')?.value.trim() || '';
-    const teamName = modalEl .querySelector                  ('#tm-team-name')?.value.trim() || '';
-    const githubRepo = (modalEl .querySelector                  ('#tm-github-repo')?.value.trim() || '').replace(/^UPTPC\//i, '');
+    const projectName = hostEl.querySelector                  ('.tm-project-name')?.value.trim() || '';
+    const teamName = hostEl.querySelector                  ('.tm-team-name')?.value.trim() || '';
+    const githubRepo = (hostEl.querySelector                  ('.tm-github-repo')?.value.trim() || '').replace(/^UPTPC\//i, '');
     if (!projectName || !teamName || !githubRepo) {
       alertBox.innerHTML = '<div class="alert alert-warning small py-2">Proyecto, equipo y repositorio son obligatorios.</div>';
       return;
@@ -223,7 +219,7 @@ function ensureTeamMembersModal()              {
     alertBox.innerHTML = '';
 
     try {
-      const res = await apiRequest              (`/teams/${currentOptions.team.id}/members`, {
+      const res = await apiRequest              (`/teams/${currentTeam.id}/members`, {
         method: 'PUT',
         body: { projectName, teamName, githubRepo, members, reason },
       });
@@ -247,14 +243,10 @@ function ensureTeamMembersModal()              {
           ${removedBadges || addedBadges ? `<ul class="mb-0 mt-1 ps-3">${removedBadges}${addedBadges}</ul>` : ''}
         </div>`;
       reasonEl.value = '';
-      currentOptions.team = res.team;
-      const subtitle = modalEl .querySelector             ('#tm-modal-subtitle');
-      if (subtitle) {
-        subtitle.textContent = `${res.team.projectName} (${res.team.teamName}) • UPTPC/${res.team.githubRepo} • Máx. ${currentOptions.maxMembers} integrantes`;
-      }
-      const repoInput = modalEl .querySelector                  ('#tm-github-repo');
+      currentTeam = res.team;
+      const repoInput = hostEl.querySelector                  ('.tm-github-repo');
       if (repoInput) repoInput.value = res.team.githubRepo;
-      await currentOptions.onSaved();
+      await options.onSaved(res.team);
     } catch (err) {
       alertBox.innerHTML = `<div class="alert alert-danger small py-2 mb-3">${esc(err instanceof Error ? err.message : 'Error guardando cambios.')}</div>`;
     } finally {
@@ -262,37 +254,56 @@ function ensureTeamMembersModal()              {
       saveBtn.innerHTML = prevHtml;
     }
   });
+}
 
+function ensureTeamMembersModal()              {
+  let modalEl = document.getElementById('uptpc-team-members-modal');
+  if (modalEl) return modalEl;
+
+  modalEl = document.createElement('div');
+  modalEl.id = 'uptpc-team-members-modal';
+  modalEl.className = 'modal fade';
+  modalEl.tabIndex = -1;
+  modalEl.setAttribute('aria-hidden', 'true');
+  modalEl.innerHTML = `
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
+          <div>
+            <h2 class="modal-title h6 fw-bold mb-0"><i class="bi bi-people-fill me-1"></i>Gestionar Equipo, Integrantes, Roles y Repositorio</h2>
+            <div id="tm-modal-subtitle" class="small text-white-50"></div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div id="tm-modal-body-host" class="modal-body p-3 p-md-4"></div>
+        <div class="modal-footer bg-light d-flex justify-content-end">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(modalEl);
   return modalEl;
 }
 
-export function openTeamMembersModal(options                         )       {
-  currentOptions = options;
+export function openTeamMembersModal(options                          )       {
   const modalEl = ensureTeamMembersModal();
   const subtitle = modalEl.querySelector             ('#tm-modal-subtitle');
+  const host = modalEl.querySelector             ('#tm-modal-body-host') ;
   if (subtitle) {
     subtitle.textContent = `${options.team.projectName} (${options.team.teamName}) • UPTPC/${options.team.githubRepo} • Máx. ${options.maxMembers} integrantes`;
   }
-  const alertBox = modalEl.querySelector             ('#tm-modal-alert');
-  if (alertBox) alertBox.innerHTML = '';
 
-  const reasonEl = modalEl.querySelector                     ('#tm-reason-input');
-  if (reasonEl) reasonEl.value = '';
-
-  const projEl = modalEl.querySelector                  ('#tm-project-name');
-  if (projEl) projEl.value = options.team.projectName;
-  const teamEl = modalEl.querySelector                  ('#tm-team-name');
-  if (teamEl) teamEl.value = options.team.teamName;
-  const repoEl = modalEl.querySelector                  ('#tm-github-repo');
-  if (repoEl) repoEl.value = options.team.githubRepo;
-
-  const container = modalEl.querySelector             ('#tm-rows-container') ;
-  const normalizedMembers = options.team.members.map((m, idx) => ({
-    ...m,
-    isCaptain: options.team.members.some((x) => x.isCaptain) ? Boolean(m.isCaptain) : idx === 0,
-  }));
-  container.innerHTML = normalizedMembers.map((m, idx) => renderMemberEditorRow(m, idx)).join('');
-  refreshRowControls(modalEl);
+  mountTeamMembersEditor(host, {
+    ...options,
+    idPrefix: 'tm-modal',
+    onSaved: async (updatedTeam) => {
+      if (subtitle) {
+        subtitle.textContent = `${updatedTeam.projectName} (${updatedTeam.teamName}) • UPTPC/${updatedTeam.githubRepo} • Máx. ${options.maxMembers} integrantes`;
+      }
+      await options.onSaved(updatedTeam);
+    },
+  });
 
   openBootstrapModal(modalEl);
 }

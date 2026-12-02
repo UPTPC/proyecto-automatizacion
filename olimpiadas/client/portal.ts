@@ -11,7 +11,7 @@ import type {
 import { isTeamCaptain, MAX_TEAM_MEMBERS, TEAM_MEMBER_ROLES } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
-import { openTeamMembersModal } from './shared/teamMembersModal.js';
+import { mountTeamMembersEditor, openTeamMembersModal } from './shared/teamMembersModal.js';
 import {
   byId,
   esc,
@@ -277,6 +277,7 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
   if (myTeamsInOly.length === 0) {
     panel.classList.add('d-none');
     panel.innerHTML = '';
+    delete panel.dataset.mountedKey;
     form.classList.remove('d-none');
     if (tabBtn) tabBtn.innerHTML = '<i class="bi bi-rocket-takeoff me-1"></i>Registrar Equipo';
     if (titleEl) titleEl.textContent = 'Inscripción Automática en GitHub (UPTPC)';
@@ -305,6 +306,33 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
       'Solo se permite 1 equipo por integrante en cada olimpiada. Desde aquí puedes revisar el equipo y (si eres Capitán) editar usuarios, roles, nombre del equipo o repositorio.';
   }
 
+  form.classList.add('d-none');
+  panel.classList.remove('d-none');
+
+  const mountKey = `${team.id}:${isCap ? 'cap' : 'mem'}:${team.teamName}:${team.githubRepo}:${team.projectName}:${team.members.map((m) => `${m.github}:${m.role || ''}:${m.isCaptain ? 1 : 0}`).join(',')}`;
+  if (panel.dataset.mountedKey === mountKey) return;
+  panel.dataset.mountedKey = mountKey;
+
+  if (isCap) {
+    panel.innerHTML = `
+      <div class="alert alert-info small py-2 mb-3">
+        <i class="bi bi-star-fill text-warning me-1"></i>
+        <strong>Modo Capitán activo:</strong> Ya estás inscrito en esta olimpiada (1 equipo por participante). Edita abajo tu proyecto, nombre del equipo, repositorio (<code>UPTPC/${esc(team.githubRepo)}</code>) o integrantes con sus roles.
+      </div>
+      <div id="inline-team-editor-host"></div>`;
+    const host = panel.querySelector<HTMLElement>('#inline-team-editor-host')!;
+    mountTeamMembersEditor(host, {
+      team,
+      maxMembers: current.maxMembers,
+      idPrefix: 'tm-inline',
+      onSaved: async () => {
+        await loadMyTeams();
+        await refreshOlympiadData();
+      },
+    });
+    return;
+  }
+
   const membersHtml = team.members
     .map((m) => {
       const capTag = m.isCaptain ? ' <span class="badge bg-warning text-dark">Capitán</span>' : '';
@@ -313,14 +341,6 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     })
     .join('');
 
-  const manageAction = isCap
-    ? `<button type="button" id="btn-tab-manage-team" class="btn btn-sm btn-uptpc mt-2">
-         <i class="bi bi-pencil-square me-1"></i>Editar Equipo, Integrantes, Roles y Repositorio
-       </button>`
-    : `<div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>`;
-
-  form.classList.add('d-none');
-  panel.classList.remove('d-none');
   panel.innerHTML = `
     <div class="alert alert-info mb-0">
       <div class="fw-bold mb-1">
@@ -332,19 +352,8 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
         <strong>Repositorio:</strong> <a href="${esc(team.githubUrl)}" target="_blank" rel="noopener">UPTPC/${esc(team.githubRepo)}</a>
       </div>
       <ul class="small mb-1 ps-3">${membersHtml}</ul>
-      ${manageAction}
+      <div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>
     </div>`;
-
-  panel.querySelector('#btn-tab-manage-team')?.addEventListener('click', () => {
-    openTeamMembersModal({
-      team,
-      maxMembers: current.maxMembers,
-      onSaved: async () => {
-        await loadMyTeams();
-        await refreshOlympiadData();
-      },
-    });
-  });
 }
 
 function renderMyTeamProgressSelector(): void {
