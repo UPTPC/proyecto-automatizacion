@@ -1200,6 +1200,27 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         );
       }
 
+      const existingTeamsRes = await client.execute({
+        sql: 'SELECT id, team_name, members_json FROM olympiad_teams WHERE olympiad_id = ?',
+        args: [olympiadId],
+      });
+      const memberToTeam = new Map<string, string>();
+      for (const row of existingTeamsRes.rows) {
+        const tName = String(row.team_name ?? '');
+        for (const m of parseMembersJson(String(row.members_json ?? '[]'))) {
+          memberToTeam.set(m.github.toLowerCase(), tName);
+        }
+      }
+      for (const member of members) {
+        const conflictTeam = memberToTeam.get(member.github.toLowerCase());
+        if (conflictTeam) {
+          throw new HttpError(
+            409,
+            `El integrante @${member.github} ya pertenece al equipo "${conflictTeam}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+          );
+        }
+      }
+
       const cfg = getServerConfig();
       if (!cfg.githubToken) {
         throw new HttpError(
@@ -1443,6 +1464,27 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       for (const m of nextMembers) {
         if (!isValidGitHubUsername(m.github)) {
           throw new HttpError(400, `El usuario de GitHub "${m.github}" no tiene un formato válido.`);
+        }
+      }
+
+      const otherTeamsRes = await client.execute({
+        sql: 'SELECT team_name, members_json FROM olympiad_teams WHERE olympiad_id = ? AND id != ?',
+        args: [currentTeam.olympiadId, teamId],
+      });
+      const otherMembersMap = new Map<string, string>();
+      for (const row of otherTeamsRes.rows) {
+        const tName = String(row.team_name ?? '');
+        for (const m of parseMembersJson(String(row.members_json ?? '[]'))) {
+          otherMembersMap.set(m.github.toLowerCase(), tName);
+        }
+      }
+      for (const m of nextMembers) {
+        const conflictTeam = otherMembersMap.get(m.github.toLowerCase());
+        if (conflictTeam) {
+          throw new HttpError(
+            409,
+            `El integrante @${m.github} ya pertenece al equipo "${conflictTeam}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+          );
         }
       }
 

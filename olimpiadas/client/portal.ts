@@ -257,11 +257,69 @@ function renderOlympiadSelector(): void {
 
     submitBtn.disabled = current.status !== 'ACTIVE';
     syncMemberRowsToLimit();
+    renderAlreadyRegisteredPanel(current);
   }
 
   if (!hasActive) {
     byId<HTMLButtonElement>('tab-btn-leaderboard').click();
   }
+}
+
+function renderAlreadyRegisteredPanel(current: Olympiad): void {
+  const panel = document.getElementById('already-registered-panel');
+  const form = document.getElementById('team-register-form');
+  if (!panel || !form) return;
+
+  const myTeamsInOly = getMyTeamsInSelectedOlympiad();
+  if (myTeamsInOly.length === 0) {
+    panel.classList.add('d-none');
+    panel.innerHTML = '';
+    form.classList.remove('d-none');
+    return;
+  }
+
+  const team = myTeamsInOly[0]!;
+  const isCap = isTeamCaptain(team.members, state.participant?.githubUsername || '');
+  const membersHtml = team.members
+    .map((m) => {
+      const capTag = m.isCaptain ? ' <span class="badge bg-warning text-dark">Capitán</span>' : '';
+      const roleTag = m.role ? ` <span class="text-muted">(${esc(m.role)})</span>` : '';
+      return `<li><strong>${esc(m.name)}</strong> <code>@${esc(m.github)}</code>${capTag}${roleTag}</li>`;
+    })
+    .join('');
+
+  const manageAction = isCap
+    ? `<button type="button" id="btn-tab-manage-team" class="btn btn-sm btn-uptpc mt-2">
+         <i class="bi bi-people-fill me-1"></i>Gestionar Equipo, Integrantes, Roles y Repositorio
+       </button>`
+    : `<div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>`;
+
+  form.classList.add('d-none');
+  panel.classList.remove('d-none');
+  panel.innerHTML = `
+    <div class="alert alert-info mb-0">
+      <div class="fw-bold mb-1">
+        <i class="bi bi-check-circle-fill me-1"></i>Ya estás inscrito en esta olimpiada (máximo 1 equipo por participante)
+      </div>
+      <div class="small mb-2">
+        <strong>Proyecto:</strong> ${esc(team.projectName)} &bull;
+        <strong>Equipo:</strong> ${esc(team.teamName)} &bull;
+        <strong>Repositorio:</strong> <a href="${esc(team.githubUrl)}" target="_blank" rel="noopener">UPTPC/${esc(team.githubRepo)}</a>
+      </div>
+      <ul class="small mb-1 ps-3">${membersHtml}</ul>
+      ${manageAction}
+    </div>`;
+
+  panel.querySelector('#btn-tab-manage-team')?.addEventListener('click', () => {
+    openTeamMembersModal({
+      team,
+      maxMembers: current.maxMembers,
+      onSaved: async () => {
+        await loadMyTeams();
+        await refreshOlympiadData();
+      },
+    });
+  });
 }
 
 function renderMyTeamProgressSelector(): void {
@@ -325,6 +383,8 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
 
 function renderParticipantSessionCard(): void {
   updateGateVisibility();
+  const curOly = getSelectedOlympiad();
+  if (curOly) renderAlreadyRegisteredPanel(curOly);
   if (!state.participant) return;
 
   const avatar = byId<HTMLImageElement>('participant-avatar');
