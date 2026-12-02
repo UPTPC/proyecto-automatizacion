@@ -28,6 +28,10 @@ import {
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import {
+  renderReadmeTemplate,
+  validateReadmeContainsTeamAndRepo,
+} from '../shared/readme.js';
+import {
   buildClearParticipantCookie,
   buildClearSessionCookie,
   buildParticipantCookie,
@@ -52,7 +56,9 @@ import {
   applyGitHubBranchFreeze,
   applyGitHubMainFreeze,
   inspectRepositoryForDeterministicEval,
+  renameGitHubRepository,
   syncTeamRepositoryCollaborators,
+  updateRepositoryReadme,
   createOlympiadRepository,
   exchangeOAuthCodeForUser,
   setupInstitutionalEditionAndMainRuleset,
@@ -1375,6 +1381,51 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         throw new HttpError(400, 'La justificación debe tener al menos 5 caracteres.');
       }
 
+      const nextProjectName =
+        body.projectName !== undefined
+          ? requireNonEmptyString(body.projectName, 'nombre del proyecto', 100)
+          : currentTeam.projectName;
+      const nextTeamName =
+        body.teamName !== undefined
+          ? requireNonEmptyString(body.teamName, 'nombre del equipo', 80)
+          : currentTeam.teamName;
+      const nextTeamSlug = slugify(nextTeamName, 44);
+      if (!nextTeamSlug) {
+        throw new HttpError(400, 'El nombre del equipo debe contener letras o números válidos.');
+      }
+
+      const rawRepoInput =
+        body.githubRepo !== undefined
+          ? requireNonEmptyString(body.githubRepo, 'nombre del repositorio', 100)
+          : currentTeam.githubRepo;
+      const nextGithubRepo =
+        rawRepoInput === currentTeam.githubRepo
+          ? currentTeam.githubRepo
+          : slugify(rawRepoInput.replace(/^UPTPC\//i, ''), 100);
+      if (!nextGithubRepo) {
+        throw new HttpError(400, 'El nombre del repositorio no es válido.');
+      }
+
+      if (nextTeamSlug !== currentTeam.teamSlug) {
+        const dupSlug = await client.execute({
+          sql: 'SELECT id FROM olympiad_teams WHERE olympiad_id = ? AND team_slug = ? AND id != ? LIMIT 1',
+          args: [currentTeam.olympiadId, nextTeamSlug, teamId],
+        });
+        if (dupSlug.rows.length > 0) {
+          throw new HttpError(409, 'Ya existe otro equipo con ese nombre en esta olimpiada.');
+        }
+      }
+
+      if (nextGithubRepo.toLowerCase() !== currentTeam.githubRepo.toLowerCase()) {
+        const dupRepo = await client.execute({
+          sql: 'SELECT id FROM olympiad_teams WHERE LOWER(github_repo) = LOWER(?) AND id != ? LIMIT 1',
+          args: [nextGithubRepo, teamId],
+        });
+        if (dupRepo.rows.length > 0) {
+          throw new HttpError(409, 'Ya existe otro repositorio registrado con ese nombre.');
+        }
+      }
+
       if (!Array.isArray(body.members)) {
         throw new HttpError(400, 'Debes enviar el arreglo de integrantes.');
       }
@@ -1410,6 +1461,16 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const addedUsernames: string[] = [];
       const changeParts: string[] = [];
 
+      if (nextProjectName !== currentTeam.projectName) {
+        changeParts.push(`Proyecto: "${currentTeam.projectName}" → "${nextProjectName}"`);
+      }
+      if (nextTeamName !== currentTeam.teamName) {
+        changeParts.push(`Equipo: "${currentTeam.teamName}" → "${nextTeamName}"`);
+      }
+      if (nextGithubRepo !== currentTeam.githubRepo) {
+        changeParts.push(`Repositorio: "${currentTeam.githubRepo}" → "${nextGithubRepo}"`);
+      }
+
       for (const [key, oldM] of oldMap.entries()) {
         if (!newMap.has(key)) {
           removedUsernames.push(oldM.github);
@@ -1437,25 +1498,73 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       }
 
       if (changeParts.length === 0) {
-        throw new HttpError(400, 'No se detectaron cambios en integrantes, roles o capitanía.');
+        throw new HttpError(400, 'No se detectaron cambios en el equipo, repositorio, integrantes o roles.');
+      }
+
+      let finalRepoName = currentTeam.githubRepo;
+      let finalRepoUrl = currentTeam.githubUrl;
+      if (nextGithubRepo !== currentTeam.githubRepo) {
+        const renamed = await renameGitHubRepository(
+          currentTeam.githubRepo,
+          nextGithubRepo,
+          cfg.githubToken
+        );
+        finalRepoName = renamed.repoName;
+        finalRepoUrl = renamed.htmlUrl;
       }
 
       const ghSync = await syncTeamRepositoryCollaborators(
-        currentTeam.githubRepo,
+        finalRepoName,
         addedUsernames,
         removedUsernames,
         cfg.githubToken
       );
 
+      let renderedReadme = renderReadmeTemplate(olympiad.readmeTemplate, {
+        projectName: nextProjectName,
+        teamName: nextTeamName,
+        description: currentTeam.description,
+        members: nextMembers,
+        repoUrl: finalRepoUrl,
+        repoSlug: finalRepoName,
+        olympiadName: olympiad.name,
+      });
+
+      if (!validateReadmeContainsTeamAndRepo(renderedReadme, nextTeamName, finalRepoName)) {
+        renderedReadme = `${renderedReadme.trim()}\n\n## Datos Oficiales del Equipo\n- **Equipo:** ${nextTeamName}\n- **Repositorio:** ${finalRepoName} (${finalRepoUrl})\n`;
+      }
+      const readmeValidated = validateReadmeContainsTeamAndRepo(
+        renderedReadme,
+        nextTeamName,
+        finalRepoName
+      );
+
+      const readmeResult = await updateRepositoryReadme(
+        finalRepoName,
+        renderedReadme,
+        `docs: actualizar datos del equipo (${nextTeamName}) y repositorio (${finalRepoName})`,
+        cfg.githubToken
+      );
+
       await client.execute({
-        sql: 'UPDATE olympiad_teams SET members_json = ? WHERE id = ?',
-        args: [JSON.stringify(nextMembers), teamId],
+        sql: `UPDATE olympiad_teams
+              SET project_name = ?, team_name = ?, team_slug = ?, github_repo = ?, github_url = ?, members_json = ?
+              WHERE id = ?`,
+        args: [
+          nextProjectName,
+          nextTeamName,
+          nextTeamSlug,
+          finalRepoName,
+          finalRepoUrl,
+          JSON.stringify(nextMembers),
+          teamId,
+        ],
       });
 
       const actorUsername = isSuperAdmin
         ? `SUPER_ADMIN:${adminUser!.username}`
         : participant!.githubUsername;
-      const auditSummary = `[Bitácora de Equipo] ${changeParts.join(' • ')} | Justificación: ${reason}`;
+      const auditSummary = `[Bitácora de Equipo] ${changeParts.join(' • ')} | README validado: ${readmeValidated ? 'Sí' : 'No'} | Justificación: ${reason}`;
 
       await client.execute({
         sql: `INSERT INTO olympiad_activity_logs
@@ -1477,6 +1586,9 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       return ok({
         team: mapTeamRow(updatedRes.rows[0]!),
         collaborators: ghSync,
+        readmeUpdated: readmeResult.updated,
+        readmeValidated,
+        ...(readmeResult.warning ? { readmeWarning: readmeResult.warning } : {}),
         auditSummary,
       });
     }

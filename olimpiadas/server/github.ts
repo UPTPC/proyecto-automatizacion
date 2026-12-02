@@ -297,6 +297,95 @@ export async function syncTeamRepositoryCollaborators(
   return { added, removed };
 }
 
+/**
+ * Renames a repository inside the UPTPC organization via GitHub REST API.
+ */
+export async function renameGitHubRepository(
+  currentRepoName: string,
+  newRepoName: string,
+  token?: string
+): Promise<{ repoName: string; htmlUrl: string }> {
+  if (!token) {
+    throw new HttpError(
+      500,
+      'Falta configurar GITHUB_TOKEN en el servidor para renombrar el repositorio en GitHub.'
+    );
+  }
+
+  const res = await githubFetch(
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(currentRepoName)}`,
+    {
+      method: 'PATCH',
+      token,
+      body: { name: newRepoName },
+    }
+  );
+
+  if (!res.ok) {
+    const msg = await readGitHubErrorMessage(res);
+    throw new HttpError(
+      res.status >= 400 && res.status < 500 ? 409 : 502,
+      `No se pudo renombrar el repositorio en GitHub (${currentRepoName} → ${newRepoName}): ${msg}`
+    );
+  }
+
+  const json = (await res.json()) as { name?: string; html_url?: string };
+  const finalName = json.name || newRepoName;
+  const htmlUrl = json.html_url || `https://github.com/${GITHUB_ORG}/${finalName}`;
+  return { repoName: finalName, htmlUrl };
+}
+
+/**
+ * Updates README.md on the `main` branch of a GitHub repository.
+ */
+export async function updateRepositoryReadme(
+  repoName: string,
+  readmeContent: string,
+  commitMessage: string,
+  token?: string
+): Promise<{ updated: boolean; warning?: string }> {
+  if (!token) {
+    return {
+      updated: false,
+      warning: 'Sin GITHUB_TOKEN configurado para actualizar README.md en GitHub.',
+    };
+  }
+
+  let existingSha: string | undefined;
+  const getRes = await githubFetch(
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/contents/README.md?ref=main`,
+    { token }
+  );
+  if (getRes.ok) {
+    const json = (await getRes.json()) as { sha?: string };
+    existingSha = json.sha;
+  }
+
+  const putRes = await githubFetch(
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/contents/README.md`,
+    {
+      method: 'PUT',
+      token,
+      body: {
+        message: commitMessage,
+        content: Buffer.from(readmeContent, 'utf8').toString('base64'),
+        branch: 'main',
+        ...(existingSha ? { sha: existingSha } : {}),
+      },
+    }
+  );
+
+  if (putRes.ok) {
+    return { updated: true };
+  }
+
+  const msg = await readGitHubErrorMessage(putRes);
+  return {
+    updated: false,
+    warning: `No se pudo actualizar README.md en GitHub (verifica si main está congelada): ${msg}`,
+  };
+}
+
 export interface GitHubBranchInfo {
   name: string;
   headSha: string;

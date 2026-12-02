@@ -124,7 +124,9 @@ export function renderReadmeTemplate(template: string, vars: ReadmeTemplateVars)
     const member = vars.members[i - 1];
 
     if (member) {
-      const formatted = `${member.name} (@${member.github})`;
+      const roleSuffix = member.role ? ` [${member.role}]` : '';
+      const capSuffix = member.isCaptain ? ' (Capitán)' : '';
+      const formatted = `${member.name} (@${member.github})${capSuffix}${roleSuffix}`;
       if (tokenRegex.test(rendered)) {
         rendered = rendered.replace(tokenRegex, formatted);
       } else {
@@ -151,7 +153,13 @@ export function renderReadmeTemplate(template: string, vars: ReadmeTemplateVars)
   }
 
   // Optional single-block {{INTEGRANTES}} support
-  const allMembersBullets = vars.members.map((m) => `- ${m.name} (@${m.github})`).join('\n');
+  const allMembersBullets = vars.members
+    .map((m) => {
+      const roleSuffix = m.role ? ` [${m.role}]` : '';
+      const capSuffix = m.isCaptain ? ' (Capitán)' : '';
+      return `- ${m.name} (@${m.github})${capSuffix}${roleSuffix}`;
+    })
+    .join('\n');
   rendered = rendered.replace(/\{\{\s*INTEGRANTES\s*\}\}/g, allMembersBullets);
 
   const replacements: Array<[RegExp, string]> = [
@@ -171,4 +179,19 @@ export function renderReadmeTemplate(template: string, vars: ReadmeTemplateVars)
   }
 
   return `${rendered.replace(/\n{3,}/g, '\n\n').trim()}\n`;
+}
+
+/**
+ * Validates that the rendered README.md explicitly contains both the team name
+ * and the repository name/slug.
+ */
+export function validateReadmeContainsTeamAndRepo(
+  readmeContent: string,
+  teamName: string,
+  repoSlug: string
+): boolean {
+  const normalized = readmeContent.toLowerCase();
+  const hasTeam = teamName.trim().length > 0 && normalized.includes(teamName.trim().toLowerCase());
+  const hasRepo = repoSlug.trim().length > 0 && normalized.includes(repoSlug.trim().toLowerCase());
+  return hasTeam && hasRepo;
 }

@@ -14,6 +14,9 @@ interface SyncResponse {
     added: Array<{ username: string; status: string; detail?: string }>;
     removed: Array<{ username: string; status: string; detail?: string }>;
   };
+  readmeUpdated?: boolean;
+  readmeValidated?: boolean;
+  readmeWarning?: string;
   auditSummary: string;
 }
 
@@ -102,6 +105,26 @@ function ensureTeamMembersModal(): HTMLElement {
         <form id="tm-modal-form">
           <div class="modal-body p-3 p-md-4">
             <div id="tm-modal-alert"></div>
+            <div class="row g-2 mb-3 p-2 rounded border" style="background: rgba(255, 255, 255, 0.03);">
+              <div class="col-md-4">
+                <label for="tm-project-name" class="form-label mb-1 small fw-bold">Nombre del Proyecto *</label>
+                <input type="text" id="tm-project-name" class="form-control form-control-sm" maxlength="100" required>
+              </div>
+              <div class="col-md-4">
+                <label for="tm-team-name" class="form-label mb-1 small fw-bold">Nombre del Equipo *</label>
+                <input type="text" id="tm-team-name" class="form-control form-control-sm" maxlength="80" required>
+              </div>
+              <div class="col-md-4">
+                <label for="tm-github-repo" class="form-label mb-1 small fw-bold">Nombre del Repositorio *</label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text">UPTPC/</span>
+                  <input type="text" id="tm-github-repo" class="form-control" maxlength="100" required>
+                </div>
+              </div>
+              <div class="col-12 small text-muted">
+                Si cambias el equipo o repositorio, se renombrará en GitHub y se validará/actualizará automáticamente en <code>README.md</code>.
+              </div>
+            </div>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <div class="small text-muted">
                 Al guardar, se <strong>revocan los permisos en GitHub</strong> a quienes salgan del equipo y se <strong>envía invitación push</strong> a los nuevos integrantes.
@@ -170,6 +193,14 @@ function ensureTeamMembersModal(): HTMLElement {
       return;
     }
 
+    const projectName = modalEl!.querySelector<HTMLInputElement>('#tm-project-name')?.value.trim() || '';
+    const teamName = modalEl!.querySelector<HTMLInputElement>('#tm-team-name')?.value.trim() || '';
+    const githubRepo = (modalEl!.querySelector<HTMLInputElement>('#tm-github-repo')?.value.trim() || '').replace(/^UPTPC\//i, '');
+    if (!projectName || !teamName || !githubRepo) {
+      alertBox.innerHTML = '<div class="alert alert-warning small py-2">Proyecto, equipo y repositorio son obligatorios.</div>';
+      return;
+    }
+
     const members: TeamMember[] = [];
     container.querySelectorAll('.tm-row').forEach((row) => {
       const name = row.querySelector<HTMLInputElement>('.tm-name')?.value.trim() || '';
@@ -194,7 +225,7 @@ function ensureTeamMembersModal(): HTMLElement {
     try {
       const res = await apiRequest<SyncResponse>(`/teams/${currentOptions.team.id}/members`, {
         method: 'PUT',
-        body: { members, reason },
+        body: { projectName, teamName, githubRepo, members, reason },
       });
 
       const removedBadges = res.collaborators.removed
@@ -203,14 +234,26 @@ function ensureTeamMembersModal(): HTMLElement {
       const addedBadges = res.collaborators.added
         .map((a) => `<li>Ingreso <code>@${esc(a.username)}</code> — <span class="badge ${a.status === 'invited' || a.status === 'already_collaborator' ? 'bg-success' : 'bg-warning text-dark'}">${esc(a.status === 'invited' ? 'Invitación enviada' : a.status === 'already_collaborator' ? 'Colaborador activo' : a.detail || a.status)}</span></li>`)
         .join('');
+      const readmeStatusLine = res.readmeUpdated
+        ? `<div><span class="badge bg-success me-1">README.md actualizado y validado</span><code>UPTPC/${esc(res.team.githubRepo)}</code> (${esc(res.team.teamName)})</div>`
+        : res.readmeWarning
+          ? `<div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle me-1"></i>${esc(res.readmeWarning)}</div>`
+          : '';
 
       alertBox.innerHTML = `
         <div class="alert alert-success small py-2 mb-3">
           <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i>Cambios guardados y registrados en la bitácora</div>
-          ${removedBadges || addedBadges ? `<ul class="mb-0 ps-3">${removedBadges}${addedBadges}</ul>` : '<div>Roles/tareas actualizados correctamente.</div>'}
+          ${readmeStatusLine}
+          ${removedBadges || addedBadges ? `<ul class="mb-0 mt-1 ps-3">${removedBadges}${addedBadges}</ul>` : ''}
         </div>`;
       reasonEl.value = '';
       currentOptions.team = res.team;
+      const subtitle = modalEl!.querySelector<HTMLElement>('#tm-modal-subtitle');
+      if (subtitle) {
+        subtitle.textContent = `${res.team.projectName} (${res.team.teamName}) • UPTPC/${res.team.githubRepo} • Máx. ${currentOptions.maxMembers} integrantes`;
+      }
+      const repoInput = modalEl!.querySelector<HTMLInputElement>('#tm-github-repo');
+      if (repoInput) repoInput.value = res.team.githubRepo;
       await currentOptions.onSaved();
     } catch (err) {
       alertBox.innerHTML = `<div class="alert alert-danger small py-2 mb-3">${esc(err instanceof Error ? err.message : 'Error guardando cambios.')}</div>`;
@@ -235,6 +278,13 @@ export function openTeamMembersModal(options: TeamMembersModalOptions): void {
 
   const reasonEl = modalEl.querySelector<HTMLTextAreaElement>('#tm-reason-input');
   if (reasonEl) reasonEl.value = '';
+
+  const projEl = modalEl.querySelector<HTMLInputElement>('#tm-project-name');
+  if (projEl) projEl.value = options.team.projectName;
+  const teamEl = modalEl.querySelector<HTMLInputElement>('#tm-team-name');
+  if (teamEl) teamEl.value = options.team.teamName;
+  const repoEl = modalEl.querySelector<HTMLInputElement>('#tm-github-repo');
+  if (repoEl) repoEl.value = options.team.githubRepo;
 
   const container = modalEl.querySelector<HTMLElement>('#tm-rows-container')!;
   const normalizedMembers = options.team.members.map((m, idx) => ({
