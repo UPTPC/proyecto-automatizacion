@@ -268,6 +268,9 @@ function renderOlympiadSelector(): void {
 function renderAlreadyRegisteredPanel(current: Olympiad): void {
   const panel = document.getElementById('already-registered-panel');
   const form = document.getElementById('team-register-form');
+  const tabBtn = document.getElementById('tab-btn-register');
+  const titleEl = document.getElementById('tab-register-title');
+  const subtitleEl = document.getElementById('tab-register-subtitle');
   if (!panel || !form) return;
 
   const myTeamsInOly = getMyTeamsInSelectedOlympiad();
@@ -275,11 +278,33 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     panel.classList.add('d-none');
     panel.innerHTML = '';
     form.classList.remove('d-none');
+    if (tabBtn) tabBtn.innerHTML = '<i class="bi bi-rocket-takeoff me-1"></i>Registrar Equipo';
+    if (titleEl) titleEl.textContent = 'Inscripción Automática en GitHub (UPTPC)';
+    if (subtitleEl) {
+      subtitleEl.innerHTML =
+        'Al registrar tu equipo, el sistema crea el repositorio en <code>github.com/UPTPC</code> con licencia <strong>GNU GPL v3.0</strong>, el <code>README.md</code> oficial de la olimpiada y envía las invitaciones con permisos de <code>push</code>.';
+    }
     return;
   }
 
   const team = myTeamsInOly[0]!;
   const isCap = isTeamCaptain(team.members, state.participant?.githubUsername || '');
+
+  if (tabBtn) {
+    tabBtn.innerHTML = isCap
+      ? '<i class="bi bi-pencil-square me-1"></i>Editar Equipo'
+      : '<i class="bi bi-people-fill me-1"></i>Mi Equipo';
+  }
+  if (titleEl) {
+    titleEl.textContent = isCap
+      ? 'Editar Equipo, Integrantes, Roles y Repositorio'
+      : 'Tu Equipo Inscrito en esta Olimpiada';
+  }
+  if (subtitleEl) {
+    subtitleEl.textContent =
+      'Solo se permite 1 equipo por integrante en cada olimpiada. Desde aquí puedes revisar el equipo y (si eres Capitán) editar usuarios, roles, nombre del equipo o repositorio.';
+  }
+
   const membersHtml = team.members
     .map((m) => {
       const capTag = m.isCaptain ? ' <span class="badge bg-warning text-dark">Capitán</span>' : '';
@@ -290,7 +315,7 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
 
   const manageAction = isCap
     ? `<button type="button" id="btn-tab-manage-team" class="btn btn-sm btn-uptpc mt-2">
-         <i class="bi bi-people-fill me-1"></i>Gestionar Equipo, Integrantes, Roles y Repositorio
+         <i class="bi bi-pencil-square me-1"></i>Editar Equipo, Integrantes, Roles y Repositorio
        </button>`
     : `<div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>`;
 

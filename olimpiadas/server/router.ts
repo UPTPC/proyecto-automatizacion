@@ -27,10 +27,7 @@ import {
   slugify,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
-import {
-  renderReadmeTemplate,
-  validateReadmeContainsTeamAndRepo,
-} from '../shared/readme.js';
+import { validateReadmeContainsTeamAndRepo } from '../shared/readme.js';
 import {
   buildClearParticipantCookie,
   buildClearSessionCookie,
@@ -624,7 +621,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         client.execute({
           sql: `SELECT team_id,
                        SUM(CASE WHEN activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
-                       SUM(CASE WHEN activity_type = 'BRANCH' THEN 1 ELSE 0 END) AS branches,
+                       SUM(CASE WHEN activity_type = 'BRANCH' AND event_subtype != 'MEMBER_CHANGE' THEN 1 ELSE 0 END) AS branches,
                        SUM(CASE WHEN activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges
                 FROM olympiad_activity_logs
                 GROUP BY team_id`,

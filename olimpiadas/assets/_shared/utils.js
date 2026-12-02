@@ -1,0 +1,466 @@
+                                                       
+
+export const GITHUB_ORG = 'UPTPC';
+export const MAX_TEAM_MEMBERS = 4;
+
+export const TEAM_MEMBER_ROLES = [
+  'Capitán / Líder Técnico',
+  'Programador Full-Stack',
+  'Programador Backend',
+  'Programador Frontend',
+  'Diseñador UI/UX',
+  'Fusionador (Integrador Git / Merges)',
+  'Verificador / QA (Pruebas)',
+  'Remaster / Refactorizador',
+  'Arquitecto de Software',
+  'Base de Datos / DevOps',
+  'Documentador / Presentación',
+  'Seguridad / Auditor',
+]         ;
+
+export const OLYMPIAD_CATEGORIES = [
+  'Desarrollo de Software',
+  'Desarrollo de Juegos',
+  'Desarrollo de APK',
+  'Desarrollo de APP Productivas',
+  'Hackatón de Desarrollo',
+  'Entrenamiento de Inteligencia Artificial',
+  'IoT y Automatización',
+  'Ciberseguridad',
+]         ;
+
+export const DEFAULT_OLYMPIAD_CATEGORY = OLYMPIAD_CATEGORIES[0];
+
+                                        
+                
+                
+                      
+ 
+
+export const RUBRIC_PRESET_CRITERIA                                   = [
+  // 1. Uso de Inteligencia Artificial y Prompts
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Uso estratégico de IA en el desarrollo',
+    description:
+      'Integra asistentes y herramientas de IA de manera efectiva para acelerar diseño, codificación, depuración y refactorización manteniendo criterio técnico humano.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Ingeniería de Prompts y especificación',
+    description:
+      'Formula instrucciones y contexto claros, con restricciones verificables, logrando resultados coherentes con la arquitectura del proyecto.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Auditoría y validación del código asistido por IA',
+    description:
+      'Revisa críticamente, prueba y adapta el código generado por IA para corregir alucinaciones, errores lógicos o patrones incompatibles.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Integración funcional de modelos o APIs de IA',
+    description:
+      'Incorpora capacidades de IA (LLM, NLP, visión o automatización inteligente) dentro del sistema de forma estable y con valor real para el usuario.',
+  },
+  {
+    group: 'Uso de IA para Desarrollo de Software',
+    title: 'Uso ético de IA y protección de datos',
+    description:
+      'Evita exponer credenciales o datos sensibles en prompts/modelos y asegura respeto a licencias y propiedad intelectual en activos generados.',
+  },
+
+  // 2. Estructuras de Datos, Algoritmos y Arquitectura
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Aplicación de estructuras de datos',
+    description:
+      'Selecciona e implementa adecuadamente listas, mapas/diccionarios, conjuntos, pilas, colas, árboles o grafos según las necesidades del problema.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Eficiencia algorítmica y lógica',
+    description:
+      'Diseña algoritmos claros y eficientes en tiempo y memoria, evitando ciclos redundantes, bloqueos o complejidad innecesaria.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Arquitectura modular y separación de capas',
+    description:
+      'Organiza el proyecto separando claramente interfaz, lógica de negocio, acceso a datos y utilidades compartidas con bajo acoplamiento.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Modelado de base de datos y persistencia',
+    description:
+      'Define esquemas normalizados o consistentes, relaciones, índices y consultas seguras garantizando integridad de la información.',
+  },
+  {
+    group: 'Estructuras, Algoritmos y Arquitectura',
+    title: 'Manejo de errores y casos borde',
+    description:
+      'Valida entradas, contempla valores límite o fallos de red/servicios y ofrece respuestas controladas sin caídas inesperadas.',
+  },
+
+  // 3. Buenas Prácticas, Seguridad y Pruebas
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Buenas prácticas y Clean Code',
+    description:
+      'Aplica nomenclatura clara, funciones cohesivas, tipado estricto, estilo uniforme y evita duplicación de lógica (principio DRY).',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Seguridad y manejo seguro de credenciales',
+    description:
+      'Protege rutas y roles, sanea entradas para evitar inyecciones/XSS y resguarda tokens o contraseñas fuera del repositorio público.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Pruebas automatizadas (unitarias e integración)',
+    description:
+      'Incluye pruebas reproducibles que verifican funciones clave, reglas de negocio, permisos y casos de error críticos.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Mantenibilidad y gestión de dependencias',
+    description:
+      'Mantiene dependencias limpias, scripts de compilación/ejecución claros y configuración ordenada mediante variables de entorno.',
+  },
+  {
+    group: 'Buenas Prácticas, Seguridad y Pruebas',
+    title: 'Rendimiento y optimización de recursos',
+    description:
+      'Optimiza consultas, cargas de archivos y renderizado en cliente para ofrecer tiempos de respuesta ágiles y estables.',
+  },
+
+  // 4. Documentación y Control de Versiones (Git / GitHub)
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Documentación técnica y README.md completo',
+    description:
+      'Presenta un README.md claro con problema sociotecnológico, integrantes, arquitectura, tecnologías, instalación y guía de uso.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Comentarios y documentación del código/API',
+    description:
+      'Documenta contratos de API, módulos principales y decisiones técnicas no evidentes de forma concisa y actualizada.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Calidad y frecuencia del historial de commits',
+    description:
+      'Registra commits incrementales, comprensibles y descriptivos que reflejan la evolución real del proyecto durante la competencia.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Organización de ramas e integración (Git Flow)',
+    description:
+      'Utiliza correctamente las ramas de trabajo (avance, produccion) y mantiene la rama oficial main estable, limpia y evaluable.',
+  },
+  {
+    group: 'Documentación y Control de Versiones (Git)',
+    title: 'Colaboración y participación equilibrada',
+    description:
+      'Evidencia aportes verificables y trabajo colaborativo entre todos los integrantes registrados del equipo en GitHub.',
+  },
+
+  // 5. Funcionalidad, UX/UI e Impacto Sociotecnológico
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Cumplimiento funcional y solución del reto',
+    description:
+      'La aplicación resuelve de forma completa, funcional y verificable los requerimientos y problemática planteados en la olimpiada.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Diseño de interfaz y experiencia de usuario (UI/UX)',
+    description:
+      'Interfaz intuitiva, visualmente coherente y adaptable a escritorio y móviles, con retroalimentación clara ante cada acción.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Accesibilidad, validación y usabilidad',
+    description:
+      'Formularios comprensibles, etiquetas claras, contraste legible y mensajes de error orientados al usuario final.',
+  },
+  {
+    group: 'Funcionalidad, UX/UI e Impacto',
+    title: 'Despliegue en vivo e impacto sociotecnológico',
+    description:
+      'Producto desplegado y operativo en producción (rama produccion) con utilidad práctica, viabilidad e impacto en la comunidad o institución.',
+  },
+]         ;
+
+/**
+ * Suggests next edition metadata when duplicating an olympiad (e.g., 2026 -> 2027).
+ */
+export function suggestNextEdition(source   
+               
+               
+                      
+ )                                                      {
+  const bumpYear = (text        )                                    => {
+    let bumped = false;
+    const next = text.replace(/\b(20\d{2})\b/g, (match) => {
+      bumped = true;
+      return String(Number(match) + 1);
+    });
+    return { next, bumped };
+  };
+
+  const bumpedName = bumpYear(source.name);
+  const bumpedSlug = bumpYear(source.slug);
+  const bumpedTopic = bumpYear(source.githubTopic);
+
+  return {
+    name: bumpedName.bumped ? bumpedName.next : `${source.name} (Nueva Edición)`.slice(0, 120),
+    slug: bumpedSlug.bumped ? slugify(bumpedSlug.next, 40) : slugify(`${source.slug}-edicion`, 40),
+    githubTopic: bumpedTopic.bumped
+      ? slugify(bumpedTopic.next, 35)
+      : slugify(`${source.githubTopic}-nueva`, 35),
+  };
+}
+
+/**
+ * Normalizes arbitrary text into a lowercase URL/GitHub-safe slug.
+ */
+export function slugify(input        , maxLength = 48)         {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, maxLength)
+    .replace(/-+$/g, '');
+}
+
+/**
+ * Validates standard GitHub username rules (1-39 chars, alphanumeric or single hyphens, no leading/trailing hyphen).
+ */
+export function isValidGitHubUsername(username        )          {
+  return /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(username.trim());
+}
+
+/**
+ * Cleans and deduplicates team members up to `maxMembers`.
+ */
+export function sanitizeMembers(raw         , maxMembers = MAX_TEAM_MEMBERS)               {
+  if (!Array.isArray(raw)) return [];
+  const limit = Math.max(1, Math.min(20, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
+  const seen = new Set        ();
+  const cleaned               = [];
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item                           ;
+    const name = typeof record.name === 'string' ? record.name.trim() : '';
+    const githubRaw = typeof record.github === 'string' ? record.github.trim().replace(/^@+/, '') : '';
+    if (!name || !githubRaw) continue;
+    const key = githubRaw.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const roleRaw = typeof record.role === 'string' ? record.role.trim().slice(0, 60) : '';
+    const isCaptain = Boolean(record.isCaptain);
+    cleaned.push({
+      name: name.slice(0, 80),
+      github: githubRaw.slice(0, 39),
+      ...(roleRaw ? { role: roleRaw } : {}),
+      ...(isCaptain ? { isCaptain: true } : {}),
+    });
+    if (cleaned.length >= limit) break;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Returns the team's designated captain (or the first member for legacy teams).
+ */
+export function getTeamCaptain(members              )                    {
+  if (!Array.isArray(members) || members.length === 0) return null;
+  return members.find((m) => m.isCaptain) ?? members[0] ?? null;
+}
+
+/**
+ * Checks whether the given GitHub username is the team's captain.
+ */
+export function isTeamCaptain(members              , githubUsername        )          {
+  const captain = getTeamCaptain(members);
+  if (!captain || !githubUsername) return false;
+  return captain.github.toLowerCase() === githubUsername.trim().replace(/^@+/, '').toLowerCase();
+}
+
+/**
+ * Safely parses members_json stored in Turso.
+ */
+export function parseMembersJson(jsonText        )               {
+  try {
+    return sanitizeMembers(JSON.parse(jsonText));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Computes final score consistently across client and server:
+ * Total = Rubric Score + Evaluator Manual Bonus Score.
+ */
+export function computeTotalScore(rubricScore        , manualBonusScore        )         {
+  const total = (Number(rubricScore) || 0) + (Number(manualBonusScore) || 0);
+  return Math.round(total * 100) / 100;
+}
+
+/**
+ * Builds deterministic repository name inside UPTPC org while respecting GitHub's 100-char limit.
+ */
+export function buildGitHubRepoName(olympiadSlug        , teamSlug        )         {
+  const cleanOly = slugify(olympiadSlug, 32) || 'olimpiada';
+  const cleanTeam = slugify(teamSlug, 48) || 'equipo';
+  return `${cleanOly}-${cleanTeam}`.slice(0, 85);
+}
+
+/**
+ * Builds institutional repository name matching UPTPC convention:
+ * `<github-username-lowercase>-<sanitized-project-name>` (max 80 chars).
+ */
+export function buildInstitutionalRepoName(githubUsername        , projectName        )         {
+  const cleanUser = githubUsername
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30) || 'usuario';
+  const projectSlug = slugify(projectName, 60) || 'proyecto';
+  const maxProjectLen = Math.max(8, 80 - cleanUser.length - 1);
+  return `${cleanUser}-${projectSlug.slice(0, maxProjectLen).replace(/-+$/g, '')}`;
+}
+
+export function renderInstitutionalReadme(input   
+                      
+                             
+                   
+                  
+                         
+              
+                   
+                      
+                  
+                             
+                             
+                            
+ )         {
+  const lines           = [
+    `# ${input.projectName}`,
+    '',
+    `> Repositorio institucional generado en **UPTPC • Unidad de Ciencia y Tecnología**`,
+    '',
+    '## 📋 Descripción del Proyecto',
+    input.projectDescription,
+    '',
+    '## 🏛️ Datos Académicos e Institucionales',
+    `- **Repositorio Oficial:** ${input.repoUrl}`,
+    `- **Usuario GitHub Registrante:** @${input.githubUsername}`,
+    `- **Rol del Solicitante:** ${input.rol}`,
+    `- **Programa de Formación:** ${input.programa}`,
+  ];
+
+  if (input.tipoTitulo) {
+    lines.push(`- **Para optar al título / producción:** ${input.tipoTitulo}`);
+  }
+
+  lines.push('', '## 🔬 Línea(s) de Investigación / Área(s) Temática(s)');
+  for (const area of input.areas) {
+    lines.push(`- ${area}`);
+  }
+
+  lines.push('', '## 👥 Autores / Participantes');
+  for (const author of input.authorsFormatted) {
+    lines.push(`- ${author}`);
+  }
+
+  if (input.tutorMetodologico || input.tutorEmpresarial) {
+    lines.push('', '## 🎓 Asesoría y Tutoría');
+    if (input.tutorMetodologico) {
+      lines.push(`- **Tutor Metodológico:** ${input.tutorMetodologico}`);
+    }
+    if (input.tutorEmpresarial) {
+      lines.push(`- **Tutor Empresarial o de Contenido:** ${input.tutorEmpresarial}`);
+    }
+  }
+
+  lines.push(
+    '',
+    '## ⚖️ Licencia',
+    'Este proyecto se publica bajo la **Licencia Pública General de GNU v3.0 (GNU GPL v3.0)** — consulta el archivo [`LICENSE`](./LICENSE).',
+    ''
+  );
+
+  return lines.join('\n');
+}
+
+/**
+ * Role capability helpers (single source of truth).
+ */
+export function canManageUsers(role          )          {
+  return role === 'SUPER_ADMIN';
+}
+
+export function canManageOlympiads(role          )          {
+  return role === 'SUPER_ADMIN';
+}
+
+export function canEditTemplateAndRubrics(role          )          {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN';
+}
+
+export function canFreezeMain(role          )          {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN';
+}
+
+export function canScoreBonus(role          )          {
+  return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'EVALUADOR';
+}
+
+/**
+ * Formats ISO/SQLite UTC timestamps into readable local Venezuela/Spanish format.
+ */
+export function formatDateTime(value                           )         {
+  if (!value) return 'Sin registro';
+  const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('es-VE', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+/**
+ * Updates the `# Integrantes` bullet placeholders (`- {{INTEGRANTE_1}} ... - {{INTEGRANTE_N}}`)
+ * in a README template so it matches the configured `maxMembers` (1..20).
+ */
+export function syncReadmeTemplateMembers(template        , maxMembers        )         {
+  const count = Math.max(1, Math.min(20, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
+  const normalized = template.replace(/\r\n/g, '\n');
+  const memberLines = Array.from({ length: count }, (_, i) => `- {{INTEGRANTE_${i + 1}}}`).join('\n');
+
+  const blockPattern = '(?:^[ \\t]*[-*][ \\t]*\\{\\{\\s*INTEGRANTE_\\d+\\s*\\}\\}[ \\t]*(?:\\n|$))+';
+  if (new RegExp(blockPattern, 'm').test(normalized)) {
+    return normalized.replace(new RegExp(blockPattern, 'gm'), `${memberLines}\n`);
+  }
+
+  const headingRegex = /^(#[ \t]*Integrantes[^\n]*\n)/im;
+  if (headingRegex.test(normalized)) {
+    return normalized.replace(headingRegex, `$1${memberLines}\n`);
+  }
+
+  return normalized;
+}
+
+
+//# sourceURL=/home/marketingjh/Descargas/proyecto-automatizacion/olimpiadas/shared/utils.ts
