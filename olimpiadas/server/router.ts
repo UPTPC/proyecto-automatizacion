@@ -1778,12 +1778,12 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           }),
         ]);
 
-        const actRow = actRes.rows[0] ?? {};
+        const actRow = actRes.rows[0];
         const activitySignals = {
-          commits: Number(actRow.commits ?? 0),
-          branches: Number(actRow.branches ?? 0),
-          merges: Number(actRow.merges ?? 0),
-          uniqueAuthors: Number(actRow.authors ?? 0),
+          commits: Number(actRow?.commits ?? 0),
+          branches: Number(actRow?.branches ?? 0),
+          merges: Number(actRow?.merges ?? 0),
+          uniqueAuthors: Number(actRow?.authors ?? 0),
         };
 
         for (const rubric of rubrics) {
