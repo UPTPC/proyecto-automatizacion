@@ -56,7 +56,7 @@ export function renderLeaderboardRows(
 
       const membersText = team.members.map((m) => `@${m.github}`).join(', ');
       const notesCol = options.showNotes
-        ? `<td class="small text-muted text-break">${esc(team.evaluatorNotes || '—')}</td>`
+        ? `<td class="small text-muted text-break" style="white-space: pre-line;">${esc(team.evaluatorNotes || '—')}</td>`
         : '';
       const mineBadge = isMine
         ? '<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>'

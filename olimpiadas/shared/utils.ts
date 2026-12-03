@@ -315,6 +315,23 @@ export function computeTotalScore(rubricScore: number, manualBonusScore: number)
 }
 
 /**
+ * Separates human evaluator notes from the automated `[Auto-Eval] ...` telemetry line.
+ */
+export function splitEvaluatorNotes(rawNotes: string | null | undefined): {
+  humanNotes: string;
+  autoEvalSummary: string;
+} {
+  const text = String(rawNotes ?? '').replace(/\r\n/g, '\n');
+  const autoMatches = text.match(/\[Auto-Eval\][^\n]*/g);
+  const autoEvalSummary = autoMatches ? autoMatches[autoMatches.length - 1]!.trim() : '';
+  const humanNotes = text
+    .replace(/\[Auto-Eval\][^\n]*/g, '')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+  return { humanNotes, autoEvalSummary };
+}
+
+/**
  * Builds deterministic repository name inside UPTPC org while respecting GitHub's 100-char limit.
  */
 export function buildGitHubRepoName(olympiadSlug: string, teamSlug: string): string {

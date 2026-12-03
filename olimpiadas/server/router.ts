@@ -25,6 +25,7 @@ import {
   renderInstitutionalReadme,
   sanitizeMembers,
   slugify,
+  splitEvaluatorNotes,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
 import { validateReadmeContainsTeamAndRepo } from '../shared/readme.js';
@@ -1851,8 +1852,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           ? ''
           : ` [Inspección GitHub incompleta: ${repoSignals.inspectionWarning || 'error'}]`;
         const autoSummary = `[Auto-Eval] Archivos:${repoSignals.totalFiles} (código:${repoSignals.codeFiles}, tests:${repoSignals.testFiles}), README:${repoSignals.readmeLength}c, Licencia:${repoSignals.hasLicense ? 'Sí' : 'No'}, Commits:${activitySignals.commits}, Ramas:${activitySignals.branches}, Merges:${activitySignals.merges}.${inspectionTag}`;
-        const prevNotes = team.evaluatorNotes.replace(/\[Auto-Eval\][^\n]*/g, '').trim();
-        const nextNotes = prevNotes ? `${prevNotes}\n${autoSummary}` : autoSummary;
+        const { humanNotes } = splitEvaluatorNotes(team.evaluatorNotes);
+        const nextNotes = humanNotes ? `${humanNotes}\n${autoSummary}` : autoSummary;
 
         await client.execute({
           sql: 'UPDATE olympiad_teams SET evaluator_notes = ? WHERE id = ?',
@@ -1888,18 +1889,22 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN', 'EVALUADOR']);
       const teamId = parsePositiveInt(bonusMatch[0], 'teamId');
       const teamRes = await client.execute({
-        sql: 'SELECT id FROM olympiad_teams WHERE id = ? LIMIT 1',
+        sql: 'SELECT id, evaluator_notes FROM olympiad_teams WHERE id = ? LIMIT 1',
         args: [teamId],
       });
-      if (!teamRes.rows[0]) throw new HttpError(404, 'Equipo no encontrado.');
+      const existingRow = teamRes.rows[0];
+      if (!existingRow) throw new HttpError(404, 'Equipo no encontrado.');
 
       const body = parseBody(req.rawBody);
       const manualBonusScore = requireFiniteNumber(body.manualBonusScore, 'puntaje manual adicional', -500, 1000);
-      const evaluatorNotes = optionalString(body.evaluatorNotes, 2000);
+      const rawInputNotes = optionalString(body.evaluatorNotes, 2000);
+      const { humanNotes } = splitEvaluatorNotes(rawInputNotes);
+      const { autoEvalSummary } = splitEvaluatorNotes(String(existingRow.evaluator_notes ?? ''));
+      const combinedNotes = [humanNotes, autoEvalSummary].filter(Boolean).join('\n').slice(0, 2000);
 
       await client.execute({
         sql: 'UPDATE olympiad_teams SET manual_bonus_score = ?, evaluator_notes = ? WHERE id = ?',
-        args: [manualBonusScore, evaluatorNotes, teamId],
+        args: [manualBonusScore, combinedNotes, teamId],
       });
 
       const updated = await client.execute({

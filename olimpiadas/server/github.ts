@@ -871,10 +871,15 @@ export async function inspectRepositoryForDeterministicEval(
     const treeJson = (await treeRes.json()) as { tree?: Array<{ path?: string; type?: string }> };
     const entries = Array.isArray(treeJson.tree) ? treeJson.tree : [];
 
-    const codeExtRe = /\.(ts|tsx|js|jsx|py|php|java|cs|go|rs|cpp|c|h|html|css|scss|sql|vue|svelte|dart|kt|rb)$/i;
-    const manifestRe = /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|composer\.json|pom\.xml|cargo\.toml|go\.mod|pubspec\.yaml)$/i;
-    const testPathRe = /(^|\/)(__tests__|tests?|specs?)(\/|$)|\.(test|spec)\.[^/]+$|(_test|_spec)\.[^/]+$|^(test|spec)_/i;
-    const modularRe = /^(src|app|server|client|api|components|routes|models|controllers|services|utils|shared|tests|sql|db|lib|modules)(\/|$)/i;
+    const codeExtRe =
+      /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|php|java|cs|vb|go|rs|cpp|cxx|cc|hpp|hh|hxx|c|h|html|htm|css|scss|sass|less|sql|vue|svelte|astro|ejs|hbs|pug|dart|kt|kts|rb|gd|gdscript|gdshader|shader|hlsl|glsl|wgsl|lua|gml|rpy|ipynb|ino|pde|asm|swift|scala|ex|exs|erl|clj|hs|r|jl|pl|sh|bash|ps1|bat|xaml|fxml|proto|graphql|gql|prisma)$/i;
+    const manifestRe =
+      /(^|\/)(package\.json|deno\.json|requirements\.txt|pyproject\.toml|composer\.json|pom\.xml|build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|cargo\.toml|go\.mod|pubspec\.yaml|project\.godot|platformio\.ini|cmakelists\.txt|makefile|gemfile|mix\.exs|package\.swift|[^/]+\.(?:csproj|sln))$/i;
+    const sidecarMetaRe = /\.(uid|import|meta|lock)$/i;
+    const testPathRe =
+      /(^|\/)(__tests__|tests?|specs?)(\/|$)|\.(test|spec)\.[^/]+$|(_test|_spec)\.[^/]+$|^(test|spec)_/i;
+    const modularRe =
+      /^(src|app|server|client|api|components|routes|models|controllers|services|utils|shared|tests|sql|db|lib|modules|scenes|scripts|shaders|addons|resources|core|autoload)(\/|$)/i;
 
     for (const item of entries) {
       if (item.type !== 'blob' || !item.path) continue;
@@ -883,7 +888,7 @@ export async function inspectRepositoryForDeterministicEval(
 
       if (/^(LICENSE|LICENSE\.md|LICENSE\.txt|COPYING|COPYING\.md)$/i.test(p)) hasLicense = true;
       if (codeExtRe.test(p)) codeFiles += 1;
-      if (testPathRe.test(p)) testFiles += 1;
+      if (!sidecarMetaRe.test(p) && testPathRe.test(p)) testFiles += 1;
       if (manifestRe.test(p)) hasPackageOrManifest = true;
       if (/(\.sql$|schema|migration|prisma|sqlite|turso)/i.test(p)) hasDbOrSchema = true;
       if (/(dockerfile|docker-compose|\.github\/workflows|vercel\.json|netlify\.toml|render\.yaml|railway\.json|fly\.toml|\.gitlab-ci\.yml|procfile)/i.test(p)) {

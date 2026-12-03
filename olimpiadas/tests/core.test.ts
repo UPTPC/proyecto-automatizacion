@@ -9,6 +9,7 @@ import {
   RUBRIC_PRESET_CRITERIA,
   sanitizeMembers,
   slugify,
+  splitEvaluatorNotes,
   suggestNextEdition,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
@@ -28,6 +29,7 @@ import {
   resolveParticipantSession,
 } from '../server/auth.js';
 import { scoreRubricDeterministically } from '../server/autoEvaluate.js';
+import { inspectRepositoryForDeterministicEval } from '../server/github.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
@@ -1667,11 +1669,79 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
       assert.ok(scorePayload.team.evaluatorNotes.includes('Commits:6'));
       assert.ok(scorePayload.team.evaluatorNotes.includes('Ramas:3'));
       assert.ok(scorePayload.team.evaluatorNotes.includes('tests:3'));
+
+      // Saving manual bonus & human notes preserves existing [Auto-Eval] line without duplicating it
+      const saveBonusRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${topResult.teamId}/bonus`,
+        query: {},
+        headers: { cookie: evalCookie },
+        rawBody: JSON.stringify({
+          manualBonusScore: 5,
+          evaluatorNotes: 'Excelente arquitectura y demo en vivo.',
+        }),
+        isHttps: false,
+      });
+      assert.equal(saveBonusRes.status, 200);
+      const updatedNotes = (
+        saveBonusRes.body as { data: { team: { evaluatorNotes: string } } }
+      ).data.team.evaluatorNotes;
+      const splitNotes = splitEvaluatorNotes(updatedNotes);
+      assert.equal(splitNotes.humanNotes, 'Excelente arquitectura y demo en vivo.');
+      assert.ok(splitNotes.autoEvalSummary.startsWith('[Auto-Eval]'));
     } finally {
       globalThis.fetch = originalFetch;
       setDbClientForTests(null);
       if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
       else process.env.GITHUB_TOKEN = prevGhToken;
+    }
+  });
+
+  it('recognizes Godot (.gd/.gdshader/project.godot) and excludes .uid/.import sidecars from test counts', async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes('/git/trees/HEAD')) {
+          return new Response(
+            JSON.stringify({
+              tree: [
+                { type: 'blob', path: 'LICENSE' },
+                { type: 'blob', path: 'README.md' },
+                { type: 'blob', path: '.gitignore' },
+                { type: 'blob', path: 'project.godot' },
+                { type: 'blob', path: 'assets/textures/bg.jpg' },
+                { type: 'blob', path: 'assets/textures/bg.jpg.import' },
+                { type: 'blob', path: 'shaders/crt.gdshader' },
+                { type: 'blob', path: 'scripts/player.gd' },
+                { type: 'blob', path: 'scripts/player.gd.uid' },
+                { type: 'blob', path: 'scenes/tests/test_runner.tscn' },
+                { type: 'blob', path: 'scripts/tests/run_tests.gd' },
+                { type: 'blob', path: 'scripts/tests/run_tests.gd.uid' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/readme')) {
+          return new Response(
+            JSON.stringify({ content: Buffer.from('# Juego Godot\nDetalles completos del juego.', 'utf8').toString('base64') }),
+            { status: 200 }
+          );
+        }
+        return new Response('', { status: 404 });
+      }) as typeof fetch;
+
+      const signals = await inspectRepositoryForDeterministicEval('godot-demo-repo', 'ghp_test');
+      assert.equal(signals.inspectionOk, true);
+      assert.equal(signals.totalFiles, 12);
+      assert.equal(signals.codeFiles, 3); // crt.gdshader + player.gd + run_tests.gd
+      assert.equal(signals.testFiles, 2); // test_runner.tscn + run_tests.gd (ignores .uid)
+      assert.equal(signals.hasPackageOrManifest, true); // project.godot
+      assert.equal(signals.hasLicense, true);
+      assert.equal(signals.hasGitignoreOrEnvExample, true);
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

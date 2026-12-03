@@ -18,6 +18,7 @@ import {
   formatDateTime,
   OLYMPIAD_CATEGORIES,
   RUBRIC_PRESET_CRITERIA,
+  splitEvaluatorNotes,
   suggestNextEdition,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
@@ -602,6 +603,8 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
   if (!team) {
     detailsEl.textContent = 'No hay equipos inscritos en esta olimpiada.';
     byId('rubric-score-inputs').innerHTML = '';
+    byId('eval-auto-summary').classList.add('d-none');
+    byId('eval-auto-summary').innerHTML = '';
     byId<HTMLInputElement>('eval-bonus-score').value = '0';
     byId<HTMLInputElement>('eval-notes').value = '';
     return;
@@ -614,8 +617,18 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
     <strong style="color: var(--uptpc-blue);">${team.totalScore.toFixed(2)} pts</strong>
   `;
 
+  const { humanNotes, autoEvalSummary } = splitEvaluatorNotes(team.evaluatorNotes);
+  const autoBox = byId('eval-auto-summary');
+  if (autoEvalSummary) {
+    autoBox.classList.remove('d-none');
+    autoBox.innerHTML = `<i class="bi bi-cpu me-1 text-primary"></i><strong>Diagnóstico Auto-Eval:</strong> ${esc(autoEvalSummary.replace(/^\[Auto-Eval\]\s*/i, ''))}`;
+  } else {
+    autoBox.classList.add('d-none');
+    autoBox.innerHTML = '';
+  }
+
   byId<HTMLInputElement>('eval-bonus-score').value = String(team.manualBonusScore);
-  byId<HTMLInputElement>('eval-notes').value = team.evaluatorNotes;
+  byId<HTMLInputElement>('eval-notes').value = humanNotes;
 
   const freezeLabel = byId('freeze-status-label');
   const freezeBtn = byId<HTMLButtonElement>('btn-toggle-freeze');
