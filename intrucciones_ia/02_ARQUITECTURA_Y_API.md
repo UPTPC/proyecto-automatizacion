@@ -31,8 +31,8 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /resources/git-cheatsheet` (`?download=1` opcional): Sirve la Hoja de Referencia GitHub Git (PDF en Cloudflare R2 `docs/hoja-referencia-github-git.pdf`) en modo `inline` (para visor modal) o `attachment` (descarga directa).
 - `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Consulta pública de criterios (usada por `/olimpiadas/` y `/olimpiadas/admin/`) y gestión CRUD (`SUPER_ADMIN`/`ADMIN`).
 - `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M` (excluye `MEMBER_CHANGE`).
-- `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).
-- `PUT /teams/:id/members`: Permite al Capitán del equipo (`isTeamCaptain`) o a `SUPER_ADMIN` editar proyecto, nombre del equipo, nombre de repositorio (renombrado en GitHub), integrantes, roles y capitanía, sincronizando colaboradores, regenerando/validando `README.md` y registrando bitácora `MEMBER_CHANGE`.
+- `PATCH /teams/:id`, `DELETE /teams/:id`: Edición (respetando `max_members`, preservando roles/capitanía y sincronizando colaboradores) y eliminación de equipos en Turso (`SUPER_ADMIN`).
+- `PUT /teams/:id/members`: Permite al Capitán del equipo (`isTeamCaptain`), a `ADMIN` o a `SUPER_ADMIN` editar proyecto, descripción, nombre del equipo, nombre de repositorio (renombrado en GitHub con respaldo `GITHUB_TOKEN_OLIMPIADAS` → `GITHUB_TOKEN`), integrantes (hasta `max_members`), roles, capitanía y reenvío de invitaciones (`reinviteAll`), sincronizando colaboradores, regenerando/validando `README.md` y registrando bitácora `MEMBER_CHANGE`.
 - `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso respetando `max_members` y `max_repos_per_captain`.
 - `GET /teams/:id/scores`: Detalle de rúbricas y puntajes del equipo (staff).
 - `PUT /teams/:id/rubric-scores`: Guarda puntajes de rúbrica y recalcula `rubric_score` (`SUPER_ADMIN`/`ADMIN`).

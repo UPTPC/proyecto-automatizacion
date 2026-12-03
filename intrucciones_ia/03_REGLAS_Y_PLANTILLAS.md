@@ -8,8 +8,8 @@
   - Gestiona equipos, integrantes/roles, rúbricas (`RUBRIC_PRESET_CRITERIA` o personalizadas), ejecuta auto-evaluación determinística, califica, congela `main` y asigna bonos.
 - **`ADMIN`**:
   - Edita `readme_template` y `max_repos_per_captain` (cantidad máxima de repositorios por capitán) de la olimpiada seleccionada.
-  - Configura rúbricas, ejecuta auto-evaluación determinística (`POST /olympiads/:id/auto-evaluate`), califica rúbricas por equipo y congela/descongela `main`.
-  - NO puede crear `SUPER_ADMIN`, crear usuarios ni alterar `CIENCIA_TECNOLOGIA`.
+  - Gestiona integrantes, roles y repositorios de equipos (`PUT /teams/:id/members`), configura rúbricas, ejecuta auto-evaluación determinística (`POST /olympiads/:id/auto-evaluate`), califica rúbricas por equipo y congela/descongela `main`.
+  - NO puede crear `SUPER_ADMIN`, crear usuarios, eliminar equipos ni alterar `CIENCIA_TECNOLOGIA`.
 - **`EVALUADOR`**:
   - Ve exclusivamente los proyectos participantes de la olimpiada.
   - Asigna `manual_bonus_score` y `evaluator_notes` (`Puntaje Total = Rúbrica + Manual`).
