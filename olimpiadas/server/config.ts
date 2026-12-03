@@ -19,6 +19,8 @@ export interface ServerConfig {
   githubToken: string | undefined;
   /** Token dedicado para Olimpiadas (`GITHUB_TOKEN_OLIMPIADAS` con respaldo en `GITHUB_TOKEN`). */
   olympiadsGithubToken: string | undefined;
+  /** Lista priorizada de tokens para Olimpiadas: primero `GITHUB_TOKEN_OLIMPIADAS`, luego `GITHUB_TOKEN` si es distinto. */
+  olympiadsGithubTokens: string[];
   githubClientId: string | undefined;
   githubClientSecret: string | undefined;
   githubWebhookSecret: string | undefined;
@@ -38,6 +40,9 @@ export function getServerConfig(): ServerConfig {
   const olympiadsGithubToken =
     process.env.GITHUB_TOKEN_OLIMPIADAS?.trim() || baseGithubToken;
   const githubToken = baseGithubToken || olympiadsGithubToken;
+  const olympiadsGithubTokens = Array.from(
+    new Set([olympiadsGithubToken, baseGithubToken].filter((t): t is string => Boolean(t)))
+  );
   const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || undefined;
   const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || undefined;
   const githubWebhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() || undefined;
@@ -80,6 +85,7 @@ export function getServerConfig(): ServerConfig {
     tursoAuthToken,
     githubToken,
     olympiadsGithubToken,
+    olympiadsGithubTokens,
     githubClientId,
     githubClientSecret,
     githubWebhookSecret,

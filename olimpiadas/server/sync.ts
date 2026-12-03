@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client';
 import type { ActivitySubtype, ActivityType, OlympiadTeam, SyncReport } from '../shared/types.js';
-import { fetchRepoBranches, fetchRepoCommits } from './github.js';
+import { fetchRepoBranches, fetchRepoCommits, type GitHubTokenInput } from './github.js';
 import { mapTeamRow } from './mappers.js';
 
 interface InsertLogInput {
@@ -45,7 +45,7 @@ export async function insertActivityLogIdempotent(
 export async function syncSingleTeam(
   client: Client,
   team: OlympiadTeam,
-  githubToken?: string
+  githubToken?: GitHubTokenInput
 ): Promise<number> {
   let insertedCount = 0;
 
@@ -174,7 +174,7 @@ export async function syncTeamsForOlympiad(
   client: Client,
   olympiadId: number,
   teamId?: number,
-  githubToken?: string
+  githubToken?: GitHubTokenInput
 ): Promise<SyncReport> {
   const query = teamId
     ? {

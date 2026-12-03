@@ -94,6 +94,8 @@ export interface ParticipantTeamOverview extends LeaderboardEntry {
   olympiadName: string;
   olympiadCategory: string;
   olympiadStatus: OlympiadStatus;
+  olympiadMaxMembers?: number;
+  olympiadMaxReposPerCaptain?: number;
 }
 
 export interface OlympiadRubric {

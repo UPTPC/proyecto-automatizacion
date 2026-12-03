@@ -1,33 +1,72 @@
 import type { CollaboratorInviteResult, GitHubPagesInfo, TeamMember } from '../shared/types.js';
-import { GITHUB_ORG, slugify } from '../shared/utils.js';
+import { GITHUB_ORG, normalizeGitHubUsername, slugify } from '../shared/utils.js';
 import { HttpError } from './validation.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
+export type GitHubTokenInput = string | readonly (string | undefined)[] | undefined;
+
+export function resolveGitHubTokens(token?: GitHubTokenInput): string[] {
+  if (!token) return [];
+  if (typeof token === 'string') {
+    const clean = token.trim();
+    return clean ? [clean] : [];
+  }
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const item of token) {
+    const clean = item?.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      tokens.push(clean);
+    }
+  }
+  return tokens;
+}
+
 interface GitHubRequestOptions {
   method?: string;
-  token?: string;
+  token?: GitHubTokenInput;
   body?: unknown;
+  /** HTTP statuses that trigger retrying with the next fallback token when multiple tokens are supplied. */
+  fallbackStatuses?: readonly number[];
 }
 
 async function githubFetch(path: string, options: GitHubRequestOptions = {}): Promise<Response> {
-  const headers: Record<string, string> = {
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'UPTPC-Olimpiadas-System/1.0',
-    'X-GitHub-Api-Version': '2022-11-28',
-  };
-  if (options.token) {
-    headers.Authorization = `Bearer ${options.token}`;
-  }
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
+  const tokens = resolveGitHubTokens(options.token);
+  const fallbackStatuses = options.fallbackStatuses ?? [401, 403];
+  const attempts: Array<string | undefined> = tokens.length > 0 ? tokens : [undefined];
+  const payload = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+
+  let lastRes: Response | null = null;
+  for (let i = 0; i < attempts.length; i++) {
+    const activeToken = attempts[i];
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'UPTPC-Olimpiadas-System/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    if (activeToken) {
+      headers.Authorization = `Bearer ${activeToken}`;
+    }
+    if (payload !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    const res = await fetch(`${GITHUB_API_BASE}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: payload,
+    });
+    lastRes = res;
+
+    const hasNextToken = i + 1 < attempts.length;
+    if (res.ok || !hasNextToken || !fallbackStatuses.includes(res.status)) {
+      return res;
+    }
   }
 
-  return fetch(`${GITHUB_API_BASE}${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  return lastRes!;
 }
 
 async function readGitHubErrorMessage(res: Response): Promise<string> {
@@ -46,7 +85,7 @@ export interface CreateOrgRepoParams {
   topics: string[];
   readmeContent: string;
   members: TeamMember[];
-  token: string;
+  token: GitHubTokenInput;
   commitMessage?: string;
 }
 
@@ -62,9 +101,17 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function getReadmeShaWithRetry(repoName: string, token: string): Promise<string | undefined> {
+async function getReadmeShaWithRetry(
+  repoName: string,
+  token: GitHubTokenInput,
+  fallbackStatuses: readonly number[] = [401, 403]
+): Promise<string | undefined> {
+  const encodedRepo = encodeURIComponent(repoName);
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/contents/README.md`, { token });
+    const res = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/contents/README.md`, {
+      token,
+      fallbackStatuses,
+    });
     if (res.ok) {
       const data = (await res.json()) as { sha?: string };
       return data.sha;
@@ -83,9 +130,10 @@ async function getReadmeShaWithRetry(repoName: string, token: string): Promise<s
  */
 export async function createOlympiadRepository(params: CreateOrgRepoParams): Promise<CreateOrgRepoResult> {
   const { repoName, description, topics, readmeContent, members, token } = params;
+  const encodedInitialRepo = encodeURIComponent(repoName);
 
   // 1. Ensure repo does not already exist in UPTPC
-  const existingCheck = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}`, { token });
+  const existingCheck = await githubFetch(`/repos/${GITHUB_ORG}/${encodedInitialRepo}`, { token });
   if (existingCheck.ok) {
     throw new HttpError(
       409,
@@ -113,6 +161,7 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
 
   const createdData = (await createRes.json()) as { html_url?: string; name?: string };
   const finalRepoName = createdData.name || repoName;
+  const encodedFinalRepo = encodeURIComponent(finalRepoName);
   const htmlUrl = createdData.html_url || `https://github.com/${GITHUB_ORG}/${finalRepoName}`;
 
   // 3. Apply sanitized GitHub topics (max 20, lowercase alphanumeric + hyphens)
@@ -125,18 +174,20 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
   ).slice(0, 10);
 
   if (cleanTopics.length > 0) {
-    await githubFetch(`/repos/${GITHUB_ORG}/${finalRepoName}/topics`, {
+    await githubFetch(`/repos/${GITHUB_ORG}/${encodedFinalRepo}/topics`, {
       method: 'PUT',
       token,
+      fallbackStatuses: [401, 403, 404],
       body: { names: cleanTopics },
     });
   }
 
   // 4. Write/overwrite README.md on main with the rendered olympiad template
   const existingSha = await getReadmeShaWithRetry(finalRepoName, token);
-  const putReadmeRes = await githubFetch(`/repos/${GITHUB_ORG}/${finalRepoName}/contents/README.md`, {
+  const putReadmeRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedFinalRepo}/contents/README.md`, {
     method: 'PUT',
     token,
+    fallbackStatuses: [401, 403, 404],
     body: {
       message: params.commitMessage || 'docs: inicializar README oficial de Olimpiadas UPTPC',
       content: Buffer.from(readmeContent, 'utf8').toString('base64'),
@@ -149,10 +200,11 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
   const collaborators: CollaboratorInviteResult[] = [];
   for (const member of members) {
     const inviteRes = await githubFetch(
-      `/repos/${GITHUB_ORG}/${finalRepoName}/collaborators/${encodeURIComponent(member.github)}`,
+      `/repos/${GITHUB_ORG}/${encodedFinalRepo}/collaborators/${encodeURIComponent(member.github)}`,
       {
         method: 'PUT',
         token,
+        fallbackStatuses: [401, 403, 404],
         body: { permission: 'push' },
       }
     );
@@ -197,15 +249,16 @@ export async function syncTeamRepositoryCollaborators(
   repoName: string,
   addedUsernames: string[],
   removedUsernames: string[],
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{
   added: CollaboratorInviteResult[];
   removed: CollaboratorRemovalResult[];
 }> {
   const added: CollaboratorInviteResult[] = [];
   const removed: CollaboratorRemovalResult[] = [];
+  const tokens = resolveGitHubTokens(token);
 
-  if (!token) {
+  if (tokens.length === 0) {
     return {
       added: addedUsernames.map((username) => ({
         username,
@@ -220,10 +273,15 @@ export async function syncTeamRepositoryCollaborators(
     };
   }
 
+  const encodedRepo = encodeURIComponent(repoName);
+
   // Fetch pending invitations once if we need to remove anyone
   let pendingInvites: Array<{ id: number; invitee?: { login?: string } }> = [];
   if (removedUsernames.length > 0) {
-    const invRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/invitations`, { token });
+    const invRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/invitations`, {
+      token: tokens,
+      fallbackStatuses: [401, 403, 404],
+    });
     if (invRes.ok) {
       const data = (await invRes.json()) as Array<{ id: number; invitee?: { login?: string } }>;
       if (Array.isArray(data)) pendingInvites = data;
@@ -231,7 +289,7 @@ export async function syncTeamRepositoryCollaborators(
   }
 
   for (const username of removedUsernames) {
-    const clean = username.trim().replace(/^@+/, '');
+    const clean = normalizeGitHubUsername(username);
     if (!clean) continue;
 
     // 1) Revoke pending invitation if present
@@ -241,8 +299,8 @@ export async function syncTeamRepositoryCollaborators(
     let inviteRevoked = false;
     if (pending) {
       const delInvRes = await githubFetch(
-        `/repos/${GITHUB_ORG}/${repoName}/invitations/${pending.id}`,
-        { method: 'DELETE', token }
+        `/repos/${GITHUB_ORG}/${encodedRepo}/invitations/${pending.id}`,
+        { method: 'DELETE', token: tokens, fallbackStatuses: [401, 403, 404] }
       );
       if (delInvRes.ok || delInvRes.status === 204) {
         inviteRevoked = true;
@@ -251,14 +309,21 @@ export async function syncTeamRepositoryCollaborators(
 
     // 2) Remove active collaborator access
     const delRes = await githubFetch(
-      `/repos/${GITHUB_ORG}/${repoName}/collaborators/${encodeURIComponent(clean)}`,
-      { method: 'DELETE', token }
+      `/repos/${GITHUB_ORG}/${encodedRepo}/collaborators/${encodeURIComponent(clean)}`,
+      { method: 'DELETE', token: tokens, fallbackStatuses: [401, 403, 404] }
     );
 
     if (delRes.ok || delRes.status === 204 || inviteRevoked) {
       removed.push({ username: clean, status: 'removed' });
     } else if (delRes.status === 404) {
       removed.push({ username: clean, status: 'not_found', detail: 'No era colaborador activo' });
+    } else if (delRes.status === 401 || delRes.status === 403) {
+      const msg = await readGitHubErrorMessage(delRes);
+      removed.push({
+        username: clean,
+        status: 'error',
+        detail: `Permiso insuficiente en token GitHub del servidor (requiere Administration: Read and write en ${GITHUB_ORG}): ${msg}`,
+      });
     } else {
       const msg = await readGitHubErrorMessage(delRes);
       removed.push({ username: clean, status: 'error', detail: msg });
@@ -266,14 +331,15 @@ export async function syncTeamRepositoryCollaborators(
   }
 
   for (const username of addedUsernames) {
-    const clean = username.trim().replace(/^@+/, '');
+    const clean = normalizeGitHubUsername(username);
     if (!clean) continue;
 
     const inviteRes = await githubFetch(
-      `/repos/${GITHUB_ORG}/${repoName}/collaborators/${encodeURIComponent(clean)}`,
+      `/repos/${GITHUB_ORG}/${encodedRepo}/collaborators/${encodeURIComponent(clean)}`,
       {
         method: 'PUT',
-        token,
+        token: tokens,
+        fallbackStatuses: [401, 403, 404],
         body: { permission: 'push' },
       }
     );
@@ -283,10 +349,30 @@ export async function syncTeamRepositoryCollaborators(
     } else if (inviteRes.status === 204) {
       added.push({ username: clean, status: 'already_collaborator' });
     } else if (inviteRes.status === 404) {
+      // Distinguish a non-existent GitHub user from a Fine-Grained PAT lacking repo scope/admin access.
+      const userProbe = await githubFetch(`/users/${encodeURIComponent(clean)}`, {
+        token: tokens,
+        fallbackStatuses: [401, 403],
+      }).catch(() => null);
+      if (userProbe && userProbe.ok) {
+        added.push({
+          username: clean,
+          status: 'error',
+          detail: `El usuario @${clean} existe en GitHub, pero el token del servidor no tiene acceso de Administración sobre ${GITHUB_ORG}/${repoName} (verifica permisos Administration: Read and write y alcance de repositorios en ${GITHUB_ORG}).`,
+        });
+      } else {
+        added.push({
+          username: clean,
+          status: 'not_found',
+          detail: 'Usuario de GitHub no encontrado (verifica que esté escrito exactamente igual)',
+        });
+      }
+    } else if (inviteRes.status === 401 || inviteRes.status === 403) {
+      const msg = await readGitHubErrorMessage(inviteRes);
       added.push({
         username: clean,
-        status: 'not_found',
-        detail: 'Usuario de GitHub no encontrado',
+        status: 'error',
+        detail: `Permiso insuficiente en token GitHub del servidor (requiere Administration: Read and write en ${GITHUB_ORG}): ${msg}`,
       });
     } else {
       const msg = await readGitHubErrorMessage(inviteRes);
@@ -303,12 +389,13 @@ export async function syncTeamRepositoryCollaborators(
 export async function renameGitHubRepository(
   currentRepoName: string,
   newRepoName: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{ repoName: string; htmlUrl: string }> {
-  if (!token) {
+  const tokens = resolveGitHubTokens(token);
+  if (tokens.length === 0) {
     throw new HttpError(
       500,
-      'Falta configurar GITHUB_TOKEN en el servidor para renombrar el repositorio en GitHub.'
+      'Falta configurar GITHUB_TOKEN o GITHUB_TOKEN_OLIMPIADAS en el servidor para renombrar el repositorio en GitHub.'
     );
   }
 
@@ -316,13 +403,26 @@ export async function renameGitHubRepository(
     `/repos/${GITHUB_ORG}/${encodeURIComponent(currentRepoName)}`,
     {
       method: 'PATCH',
-      token,
+      token: tokens,
+      fallbackStatuses: [401, 403, 404],
       body: { name: newRepoName },
     }
   );
 
   if (!res.ok) {
     const msg = await readGitHubErrorMessage(res);
+    if (res.status === 401 || res.status === 403) {
+      throw new HttpError(
+        403,
+        `El token de GitHub del servidor no tiene permiso "Administration (Read and write)" en ${GITHUB_ORG} para renombrar el repositorio (${currentRepoName} → ${newRepoName}): ${msg}`
+      );
+    }
+    if (res.status === 404) {
+      throw new HttpError(
+        404,
+        `No se encontró el repositorio "${GITHUB_ORG}/${currentRepoName}" en GitHub o el token del servidor no tiene acceso sobre él: ${msg}`
+      );
+    }
     throw new HttpError(
       res.status >= 400 && res.status < 500 ? 409 : 502,
       `No se pudo renombrar el repositorio en GitHub (${currentRepoName} → ${newRepoName}): ${msg}`
@@ -342,38 +442,54 @@ export async function updateRepositoryReadme(
   repoName: string,
   readmeContent: string,
   commitMessage: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{ updated: boolean; warning?: string }> {
-  if (!token) {
+  const tokens = resolveGitHubTokens(token);
+  if (tokens.length === 0) {
     return {
       updated: false,
       warning: 'Sin GITHUB_TOKEN configurado para actualizar README.md en GitHub.',
     };
   }
 
-  let existingSha: string | undefined;
-  const getRes = await githubFetch(
-    `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/contents/README.md?ref=main`,
-    { token }
-  );
-  if (getRes.ok) {
-    const json = (await getRes.json()) as { sha?: string };
-    existingSha = json.sha;
-  }
+  const encodedRepo = encodeURIComponent(repoName);
+  const fetchCurrentSha = async (): Promise<string | undefined> => {
+    const getRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${encodedRepo}/contents/README.md?ref=main`,
+      { token: tokens, fallbackStatuses: [401, 403, 404] }
+    );
+    if (getRes.ok) {
+      const json = (await getRes.json()) as { sha?: string };
+      return json.sha;
+    }
+    return undefined;
+  };
 
-  const putRes = await githubFetch(
-    `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/contents/README.md`,
-    {
+  let existingSha = await fetchCurrentSha();
+
+  const submitPut = (sha?: string) =>
+    githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/contents/README.md`, {
       method: 'PUT',
-      token,
+      token: tokens,
+      fallbackStatuses: [401, 403, 404],
       body: {
         message: commitMessage,
         content: Buffer.from(readmeContent, 'utf8').toString('base64'),
         branch: 'main',
-        ...(existingSha ? { sha: existingSha } : {}),
+        ...(sha ? { sha } : {}),
       },
+    });
+
+  let putRes = await submitPut(existingSha);
+
+  // If GitHub rejected due to stale/missing SHA (e.g. immediately after renaming repo), refresh SHA and retry once.
+  if (putRes.status === 409 || putRes.status === 422) {
+    const refreshedSha = await fetchCurrentSha();
+    if (refreshedSha && refreshedSha !== existingSha) {
+      existingSha = refreshedSha;
+      putRes = await submitPut(existingSha);
     }
-  );
+  }
 
   if (putRes.ok) {
     return { updated: true };
@@ -382,7 +498,7 @@ export async function updateRepositoryReadme(
   const msg = await readGitHubErrorMessage(putRes);
   return {
     updated: false,
-    warning: `No se pudo actualizar README.md en GitHub (verifica si main está congelada): ${msg}`,
+    warning: `No se pudo actualizar README.md en GitHub (verifica si main está congelada o si el token tiene Contents: Read and write): ${msg}`,
   };
 }
 
@@ -399,8 +515,11 @@ export interface GitHubCommitInfo {
   isMerge: boolean;
 }
 
-export async function fetchRepoBranches(repoName: string, token?: string): Promise<GitHubBranchInfo[]> {
-  const res = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/branches?per_page=100`, { token });
+export async function fetchRepoBranches(repoName: string, token?: GitHubTokenInput): Promise<GitHubBranchInfo[]> {
+  const res = await githubFetch(`/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/branches?per_page=100`, {
+    token,
+    fallbackStatuses: [401, 403, 404],
+  });
   if (!res.ok) {
     const msg = await readGitHubErrorMessage(res);
     throw new Error(`Error leyendo ramas de ${repoName}: ${msg}`);
@@ -412,11 +531,11 @@ export async function fetchRepoBranches(repoName: string, token?: string): Promi
 export async function fetchRepoCommits(
   repoName: string,
   branchName: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<GitHubCommitInfo[]> {
   const res = await githubFetch(
-    `/repos/${GITHUB_ORG}/${repoName}/commits?sha=${encodeURIComponent(branchName)}&per_page=40`,
-    { token }
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/commits?sha=${encodeURIComponent(branchName)}&per_page=40`,
+    { token, fallbackStatuses: [401, 403, 404] }
   );
   if (res.status === 409) {
     // Empty repository
@@ -460,18 +579,19 @@ export async function applyGitHubBranchFreeze(
   repoName: string,
   branchName: string,
   freeze: boolean,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{ applied: boolean; branchMissing?: boolean; warning?: string }> {
-  if (!token) {
+  const tokens = resolveGitHubTokens(token);
+  if (tokens.length === 0) {
     return { applied: false, warning: 'Estado guardado en Turso; sin GITHUB_TOKEN para proteger rama en GitHub.' };
   }
 
   const encodedBranch = encodeURIComponent(branchName);
-  const path = `/repos/${GITHUB_ORG}/${repoName}/branches/${encodedBranch}/protection`;
+  const path = `/repos/${GITHUB_ORG}/${encodeURIComponent(repoName)}/branches/${encodedBranch}/protection`;
   const res = freeze
     ? await githubFetch(path, {
         method: 'PUT',
-        token,
+        token: tokens,
         body: {
           required_status_checks: null,
           enforce_admins: true,
@@ -482,7 +602,7 @@ export async function applyGitHubBranchFreeze(
       })
     : await githubFetch(path, {
         method: 'DELETE',
-        token,
+        token: tokens,
       });
 
   if (res.ok || (!freeze && res.status === 404)) {
@@ -510,7 +630,7 @@ export async function applyGitHubBranchFreeze(
 export async function applyGitHubMainFreeze(
   repoName: string,
   freeze: boolean,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{ applied: boolean; warning?: string }> {
   return applyGitHubBranchFreeze(repoName, 'main', freeze, token);
 }
@@ -650,10 +770,12 @@ export interface InstitutionalProtectionResult {
   warning?: string;
 }
 
-async function resolveMainBranchSha(repoName: string, token: string): Promise<string> {
+async function resolveMainBranchSha(repoName: string, token: GitHubTokenInput): Promise<string> {
+  const encodedRepo = encodeURIComponent(repoName);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const refRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/ref/heads/main`, {
+    const refRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/git/ref/heads/main`, {
       token,
+      fallbackStatuses: [401, 403, 404],
     });
     if (refRes.ok) {
       const refData = (await refRes.json()) as { object?: { sha?: string } };
@@ -714,7 +836,7 @@ function buildMainProtectionRulesetPayload(includeOrgAdmin: boolean) {
 async function ensureRepoBranch(
   repoName: string,
   branchName: string,
-  token: string
+  token: GitHubTokenInput
 ): Promise<{ exists: boolean; created: boolean; warning?: string }> {
   const cleanRepo = repoName.trim();
   const encodedRepo = encodeURIComponent(cleanRepo);
@@ -737,6 +859,7 @@ async function ensureRepoBranch(
   const branchRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/git/refs`, {
     method: 'POST',
     token,
+    fallbackStatuses: [401, 403, 404],
     body: {
       ref: `refs/heads/${branchName}`,
       sha: mainSha,
@@ -834,7 +957,7 @@ export async function setupInstitutionalEditionAndMainRuleset(
  */
 export async function getGitHubPagesStatus(
   repoName: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<GitHubPagesInfo> {
   const cleanRepo = repoName.trim();
   const emptyInfo: GitHubPagesInfo = {
@@ -846,7 +969,8 @@ export async function getGitHubPagesStatus(
     httpsEnforced: false,
     buildType: null,
   };
-  if (!token) {
+  const tokens = resolveGitHubTokens(token);
+  if (tokens.length === 0) {
     return {
       ...emptyInfo,
       warning: 'Falta configurar GITHUB_TOKEN_OLIMPIADAS o GITHUB_TOKEN en el servidor.',
@@ -855,7 +979,7 @@ export async function getGitHubPagesStatus(
 
   const res = await githubFetch(
     `/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}/pages`,
-    { token }
+    { token: tokens }
   );
   if (res.status === 404) {
     return emptyInfo;
@@ -895,21 +1019,22 @@ export async function configureGitHubPages(params: {
   repoName: string;
   branch: 'produccion' | 'main';
   path?: '/' | '/docs';
-  token?: string;
+  token?: GitHubTokenInput;
 }): Promise<GitHubPagesInfo> {
   const cleanRepo = params.repoName.trim();
   const encodedRepo = encodeURIComponent(cleanRepo);
   const branch = params.branch;
   const path: '/' | '/docs' = params.path === '/docs' ? '/docs' : '/';
+  const tokens = resolveGitHubTokens(params.token);
 
-  if (!params.token) {
+  if (tokens.length === 0) {
     throw new HttpError(
       503,
       'Falta configurar GITHUB_TOKEN_OLIMPIADAS (o GITHUB_TOKEN) en el servidor para activar GitHub Pages.'
     );
   }
 
-  const branchRes = await ensureRepoBranch(cleanRepo, branch, params.token);
+  const branchRes = await ensureRepoBranch(cleanRepo, branch, tokens);
   if (!branchRes.exists) {
     throw new HttpError(
       422,
@@ -1000,7 +1125,7 @@ export async function configureGitHubPages(params: {
  */
 export async function inspectRepositoryForDeterministicEval(
   repoName: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<{
   hasLicense: boolean;
   readmeLength: number;

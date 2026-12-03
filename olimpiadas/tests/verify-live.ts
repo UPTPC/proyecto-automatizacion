@@ -104,10 +104,11 @@ async function main(): Promise<void> {
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'UPTPC-Verify/1.0',
     };
-    const [userRes, orgRes, pagesRes] = await Promise.all([
+    const [userRes, orgRes, pagesRes, collabRes] = await Promise.all([
       fetch('https://api.github.com/user', { headers }),
       fetch('https://api.github.com/orgs/UPTPC', { headers }),
       fetch('https://api.github.com/repos/UPTPC/proyecto-automatizacion/pages', { headers }),
+      fetch('https://api.github.com/repos/UPTPC/proyecto-automatizacion/invitations?per_page=1', { headers }),
     ]);
     assert.equal(userRes.status, 200, `${label} inválido o rechazado (HTTP ${userRes.status})`);
     assert.equal(orgRes.status, 200, `${label} sin acceso a organización UPTPC (HTTP ${orgRes.status})`);
@@ -117,8 +118,12 @@ async function main(): Promise<void> {
     );
     const ghUser = (await userRes.json()) as { login: string };
     const ghOrg = (await orgRes.json()) as { login: string; public_repos: number };
+    const adminHint =
+      collabRes.status === 200
+        ? 'Administration OK'
+        : `⚠️ Administration/Invitations HTTP ${collabRes.status} (verifica permiso Administration: Read and write en UPTPC)`;
     console.log(
-      `${label} OK -> @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos) • Pages read HTTP ${pagesRes.status}`
+      `${label} OK -> @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos) • Pages HTTP ${pagesRes.status} • ${adminHint}`
     );
   }
 

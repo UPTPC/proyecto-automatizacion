@@ -6,6 +6,9 @@ import {
   buildPersonalizedGitGuide,
   computeTotalScore,
   isValidGitHubUsername,
+  normalizeGitHubRepoInput,
+  normalizeGitHubUsername,
+  parseMembersJson,
   renderInstitutionalReadme,
   RUBRIC_PRESET_CRITERIA,
   sanitizeMembers,
@@ -51,11 +54,26 @@ describe('Shared utilities & README generator', () => {
     const cleaned = sanitizeMembers([
       { name: 'Ana Pérez', github: '@AnaDev' },
       { name: 'Ana Repetida', github: 'anadev' },
-      { name: 'Luis Gómez', github: 'luisg' },
+      { name: 'Luis Gómez', github: 'https://github.com/luisg/' },
       { name: 'Sin GitHub', github: '' },
     ]);
     assert.equal(cleaned.length, 2);
     assert.equal(cleaned[0]?.github, 'AnaDev');
+    assert.equal(cleaned[1]?.github, 'luisg');
+
+    assert.equal(normalizeGitHubUsername('https://github.com/OctoCat?tab=repositories'), 'OctoCat');
+    assert.equal(normalizeGitHubRepoInput('https://github.com/UPTPC/mi-repo.git'), 'mi-repo');
+    assert.equal(normalizeGitHubRepoInput('UPTPC/otro-repo/'), 'otro-repo');
+
+    // parseMembersJson must NOT truncate teams with > 4 members (up to 20 allowed)
+    const sixMembers = Array.from({ length: 6 }, (_, idx) => ({
+      name: `Integrante ${idx + 1}`,
+      github: `member${idx + 1}`,
+      ...(idx === 0 ? { isCaptain: true } : {}),
+    }));
+    const parsedSix = parseMembersJson(JSON.stringify(sixMembers));
+    assert.equal(parsedSix.length, 6);
+    assert.equal(parsedSix[5]?.github, 'member6');
   });
 
   it('renders official README template and omits empty member lines', () => {
@@ -2291,6 +2309,507 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
         isHttps: false,
       });
       assert.equal(blockedAfterClose.status, 409);
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
+      if (prevGh === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGh;
+      if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
+      else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
+    }
+  });
+});
+
+describe('Team repository editing, >4 members persistence, quota rules & GitHub token fallback', () => {
+  it('supports adding 5th/6th members, renaming repos with GITHUB_TOKEN fallback, lowered quotas, reinviteAll and ADMIN access', async () => {
+    const prevGh = process.env.GITHUB_TOKEN;
+    const prevOlimp = process.env.GITHUB_TOKEN_OLIMPIADAS;
+    process.env.GITHUB_TOKEN = 'ghp_admin_fallback_token';
+    process.env.GITHUB_TOKEN_OLIMPIADAS = 'github_pat_pages_only_403';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    const invitedLog: Array<{ repo: string; user: string; token: string }> = [];
+    const renamedLog: Array<{ from: string; to: string; token: string }> = [];
+    let readmePutAttempts = 0;
+
+    try {
+      const loginRes = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      const superCookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      // Create ADMIN and EVALUADOR accounts
+      await routeRequest({
+        method: 'POST',
+        route: '/users',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          username: 'ADMIN_TEAM',
+          displayName: 'Admin Equipos',
+          role: 'ADMIN',
+          password: 'adminpassword',
+        }),
+        isHttps: false,
+      });
+      await routeRequest({
+        method: 'POST',
+        route: '/users',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          username: 'EVAL_TEAM',
+          displayName: 'Eval Equipos',
+          role: 'EVALUADOR',
+          password: 'evalpassword',
+        }),
+        isHttps: false,
+      });
+      const adminLogin = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'ADMIN_TEAM', password: 'adminpassword' }),
+        isHttps: false,
+      });
+      const adminCookie = (adminLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+      const evalLogin = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'EVAL_TEAM', password: 'evalpassword' }),
+        isHttps: false,
+      });
+      const evalCookie = (evalLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      // Olympiad allows 6 members per team and initially 2 repos per captain
+      const olyRes = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada Hexa 2026',
+          slug: 'olimpiada-hexa-2026',
+          githubTopic: 'hexa-2026',
+          maxMembers: 6,
+          maxReposPerCaptain: 2,
+          status: 'ACTIVE',
+        }),
+        isHttps: false,
+      });
+      assert.equal(olyRes.status, 201);
+      const olympiadId = (olyRes.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const method = init?.method || 'GET';
+        const auth =
+          init?.headers instanceof Headers
+            ? init.headers.get('Authorization') || ''
+            : ((init?.headers as Record<string, string> | undefined)?.Authorization ?? '');
+        const isPrimaryPagesOnly = auth === 'Bearer github_pat_pages_only_403';
+
+        // Simulate GITHUB_TOKEN_OLIMPIADAS lacking Administration: Read & Write (403),
+        // while GITHUB_TOKEN has full org Administration + Contents permissions.
+        if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
+          if (isPrimaryPagesOnly) {
+            return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+              status: 403,
+            });
+          }
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { name?: string };
+          const repo = bodyObj.name || 'repo-demo';
+          return new Response(JSON.stringify({ name: repo, html_url: `https://github.com/UPTPC/${repo}` }), {
+            status: 201,
+          });
+        }
+        if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
+          return new Response('', { status: 404 });
+        }
+        if (/\/repos\/UPTPC\/([^/]+)$/.test(url) && method === 'PATCH') {
+          if (isPrimaryPagesOnly) {
+            return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+              status: 403,
+            });
+          }
+          const from = url.match(/\/repos\/UPTPC\/([^/]+)$/)?.[1] || '';
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { name?: string };
+          const to = bodyObj.name || from;
+          renamedLog.push({ from, to, token: auth });
+          return new Response(JSON.stringify({ name: to, html_url: `https://github.com/UPTPC/${to}` }), {
+            status: 200,
+          });
+        }
+        if (url.includes('/topics') && method === 'PUT') {
+          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md') && method === 'GET') {
+          return new Response(JSON.stringify({ sha: readmePutAttempts > 0 ? 'sha-fresh-2' : 'sha-stale-1' }), {
+            status: 200,
+          });
+        }
+        if (url.includes('/contents/README.md') && method === 'PUT') {
+          if (isPrimaryPagesOnly) {
+            return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+              status: 403,
+            });
+          }
+          readmePutAttempts += 1;
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { sha?: string };
+          if (readmePutAttempts === 1 && bodyObj.sha === 'sha-stale-1') {
+            return new Response(JSON.stringify({ message: 'README.md does not match sha-stale-1' }), {
+              status: 409,
+            });
+          }
+          return new Response(JSON.stringify({ content: {} }), { status: 200 });
+        }
+        if (url.includes('/invitations') && method === 'GET') {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        const collabMatch = url.match(/\/repos\/UPTPC\/([^/]+)\/collaborators\/([^/]+)$/);
+        if (collabMatch && method === 'PUT') {
+          if (isPrimaryPagesOnly) {
+            return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+              status: 403,
+            });
+          }
+          const repo = decodeURIComponent(collabMatch[1]!);
+          const user = decodeURIComponent(collabMatch[2]!);
+          if (user === 'ghost404user') {
+            return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+          }
+          if (user === 'scope404user') {
+            return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+          }
+          invitedLog.push({ repo, user, token: auth });
+          return new Response(user === 'capalpha' ? null : '', { status: user === 'capalpha' ? 204 : 201 });
+        }
+        if (collabMatch && method === 'DELETE') {
+          if (isPrimaryPagesOnly) {
+            return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+              status: 403,
+            });
+          }
+          return new Response(null, { status: 204 });
+        }
+        if (url.endsWith('/users/ghost404user') && method === 'GET') {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        }
+        if (url.endsWith('/users/scope404user') && method === 'GET') {
+          return new Response(JSON.stringify({ login: 'scope404user' }), { status: 200 });
+        }
+        if (url.endsWith('/pages') && method === 'GET') {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        }
+        return new Response(`Unhandled mock URL: ${method} ${url}`, { status: 500 });
+      }) as typeof fetch;
+
+      // Register Team 1 (4 initial members) and Team 2 (same captain @capalpha while maxReposPerCaptain=2)
+      const reg1 = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Hexa Uno',
+          teamName: 'Hexa Uno',
+          description: 'Descripción inicial',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', isCaptain: true },
+            { name: 'Dev Dos', github: 'devdos' },
+            { name: 'Dev Tres', github: 'devtres' },
+            { name: 'Dev Cuatro', github: 'devcuatro' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg1.status, 201);
+      const team1Id = (reg1.body as { data: { team: { id: number } } }).data.team.id;
+
+      const reg2 = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Hexa Dos',
+          teamName: 'Hexa Dos',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', isCaptain: true },
+            { name: 'Otro Dev', github: 'otrodev' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg2.status, 201);
+
+      // Now lower maxReposPerCaptain back to 1! Existing captain @capalpha must STILL be able
+      // to edit Team 1's repository and add 5th & 6th members without getting trapped by 409.
+      const lowerRes = await routeRequest({
+        method: 'PATCH',
+        route: `/olympiads/${olympiadId}`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({ maxReposPerCaptain: 1 }),
+        isHttps: false,
+      });
+      assert.equal(lowerRes.status, 200);
+
+      const capCookie = buildParticipantCookie(
+        { githubUsername: 'capalpha', displayName: 'Cap Alpha', avatarUrl: '', authMode: 'github_oauth' },
+        false
+      ).split(';')[0]!;
+      const nonCapCookie = buildParticipantCookie(
+        { githubUsername: 'devdos', displayName: 'Dev Dos', avatarUrl: '', authMode: 'github_oauth' },
+        false
+      ).split(';')[0]!;
+
+      // Non-captain gets 403 mentioning current captain @capalpha; EVALUADOR also gets 403
+      const nonCapRes = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: nonCapCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Uno',
+          teamName: 'Hexa Uno',
+          members: [{ name: 'Cap Alpha', github: 'capalpha', isCaptain: true }],
+          reason: 'Intento sin permisos de capitán',
+        }),
+        isHttps: false,
+      });
+      assert.equal(nonCapRes.status, 403);
+      assert.ok((nonCapRes.body as { error: string }).error.includes('@capalpha'));
+
+      const evalForbidden = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: evalCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Uno',
+          teamName: 'Hexa Uno',
+          members: [{ name: 'Cap Alpha', github: 'capalpha', isCaptain: true }],
+          reason: 'Intento de evaluador',
+        }),
+        isHttps: false,
+      });
+      assert.equal(evalForbidden.status, 403);
+
+      // Adding a NEW member who already belongs to Team 2 (@otrodev) while maxReposPerCaptain===1 IS still blocked (409)
+      const dupNewMemberRes = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: capCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Uno',
+          teamName: 'Hexa Uno',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', isCaptain: true },
+            { name: 'Dev Dos', github: 'devdos' },
+            { name: 'Dev Tres', github: 'devtres' },
+            { name: 'Dev Cuatro', github: 'devcuatro' },
+            { name: 'Otro Dev', github: 'otrodev' },
+          ],
+          reason: 'Agregar integrante que ya está en otro equipo',
+        }),
+        isHttps: false,
+      });
+      assert.equal(dupNewMemberRes.status, 409);
+
+      // Captain renames repo (even pasting full GitHub URL!), edits description, and adds 5th & 6th members!
+      // Primary token GITHUB_TOKEN_OLIMPIADAS returns 403 -> must automatically fall back to GITHUB_TOKEN.
+      readmePutAttempts = 0;
+      const editRes = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: capCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Renombrado',
+          teamName: 'Hexa Uno Pro',
+          description: 'Descripción actualizada del equipo Hexa',
+          githubRepo: 'https://github.com/UPTPC/olimpiada-hexa-pro.git',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', role: 'Capitán / Líder Técnico', isCaptain: true },
+            { name: 'Dev Dos', github: 'devdos', role: 'Programador Backend' },
+            { name: 'Dev Tres', github: 'devtres', role: 'Programador Frontend' },
+            { name: 'Dev Cuatro', github: 'devcuatro', role: 'Diseñador UI/UX' },
+            { name: 'Dev Cinco', github: 'https://github.com/devcinco', role: 'Verificador / QA (Pruebas)' },
+            { name: 'Dev Seis', github: '@devseis', role: 'Base de Datos / DevOps' },
+          ],
+          reason: 'Renombrar repositorio e incorporar 5to y 6to integrante',
+        }),
+        isHttps: false,
+      });
+      assert.equal(editRes.status, 200);
+      const editData = (
+        editRes.body as {
+          data: {
+            team: {
+              projectName: string;
+              teamName: string;
+              description: string;
+              githubRepo: string;
+              members: Array<{ github: string }>;
+            };
+            invitationsUrl: string;
+            readmeUpdated: boolean;
+            collaborators: { added: Array<{ username: string; status: string }> };
+          };
+        }
+      ).data;
+      assert.equal(editData.team.githubRepo, 'olimpiada-hexa-pro');
+      assert.equal(editData.team.description, 'Descripción actualizada del equipo Hexa');
+      assert.equal(editData.team.members.length, 6, 'Debe devolver los 6 integrantes sin truncar a 4');
+      assert.equal(editData.team.members[4]?.github, 'devcinco');
+      assert.equal(editData.team.members[5]?.github, 'devseis');
+      assert.equal(editData.invitationsUrl, 'https://github.com/UPTPC/olimpiada-hexa-pro/invitations');
+      assert.equal(editData.readmeUpdated, true, 'Debe reintentar SHA stale y actualizar README vía fallback token');
+      assert.equal(renamedLog.length, 1);
+      assert.equal(renamedLog[0]?.to, 'olimpiada-hexa-pro');
+      assert.equal(renamedLog[0]?.token, 'Bearer ghp_admin_fallback_token');
+      assert.ok(editData.collaborators.added.some((a) => a.username === 'devcinco' && a.status === 'invited'));
+      assert.ok(editData.collaborators.added.some((a) => a.username === 'devseis' && a.status === 'invited'));
+
+      // 6th member logs in: GET /my-teams, GET /progress, and GET /teams/:id/pages must recognize them!
+      const member6Cookie = buildParticipantCookie(
+        { githubUsername: 'devseis', displayName: 'Dev Seis', avatarUrl: '', authMode: 'github_oauth' },
+        false
+      ).split(';')[0]!;
+      const myTeams6Res = await routeRequest({
+        method: 'GET',
+        route: '/my-teams',
+        query: {},
+        headers: { cookie: member6Cookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(myTeams6Res.status, 200);
+      const myTeams6 = (
+        myTeams6Res.body as {
+          data: { teams: Array<{ id: number; members: unknown[]; olympiadMaxMembers?: number }> };
+        }
+      ).data.teams;
+      assert.equal(myTeams6.length, 1);
+      assert.equal(myTeams6[0]?.id, team1Id);
+      assert.equal(myTeams6[0]?.members.length, 6);
+      assert.equal(myTeams6[0]?.olympiadMaxMembers, 6);
+
+      const prog6Res = await routeRequest({
+        method: 'GET',
+        route: '/progress',
+        query: { olympiadId: String(olympiadId), teamId: String(team1Id) },
+        headers: { cookie: member6Cookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(prog6Res.status, 200);
+
+      const pages6Res = await routeRequest({
+        method: 'GET',
+        route: `/teams/${team1Id}/pages`,
+        query: {},
+        headers: { cookie: member6Cookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(pages6Res.status, 200);
+
+      // ADMIN can use PUT /teams/:id/members with reinviteAll: true without changing fields
+      invitedLog.length = 0;
+      const reinviteRes = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Renombrado',
+          teamName: 'Hexa Uno Pro',
+          description: 'Descripción actualizada del equipo Hexa',
+          githubRepo: 'olimpiada-hexa-pro',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', role: 'Capitán / Líder Técnico', isCaptain: true },
+            { name: 'Dev Dos', github: 'devdos', role: 'Programador Backend' },
+            { name: 'Dev Tres', github: 'devtres', role: 'Programador Frontend' },
+            { name: 'Dev Cuatro', github: 'devcuatro', role: 'Diseñador UI/UX' },
+            { name: 'Dev Cinco', github: 'devcinco', role: 'Verificador / QA (Pruebas)' },
+            { name: 'Dev Seis', github: 'devseis', role: 'Base de Datos / DevOps' },
+          ],
+          reinviteAll: true,
+          reason: 'Reenviar invitaciones expiradas al equipo',
+        }),
+        isHttps: false,
+      });
+      assert.equal(reinviteRes.status, 200);
+      assert.equal(invitedLog.length, 6);
+
+      // Distinguish 404 non-existent GitHub user vs 404 repo-scope token error
+      const probeRes = await routeRequest({
+        method: 'PUT',
+        route: `/teams/${team1Id}/members`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          projectName: 'Proyecto Hexa Renombrado',
+          teamName: 'Hexa Uno Pro',
+          githubRepo: 'olimpiada-hexa-pro',
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha', isCaptain: true },
+            { name: 'Ghost', github: 'ghost404user' },
+            { name: 'ScopeIssue', github: 'scope404user' },
+          ],
+          reason: 'Verificar diagnóstico 404 usuario vs token',
+        }),
+        isHttps: false,
+      });
+      assert.equal(probeRes.status, 200);
+      const probeAdded = (
+        probeRes.body as { data: { collaborators: { added: Array<{ username: string; status: string; detail?: string }> } } }
+      ).data.collaborators.added;
+      const ghostRes = probeAdded.find((a) => a.username === 'ghost404user');
+      const scopeRes = probeAdded.find((a) => a.username === 'scope404user');
+      assert.equal(ghostRes?.status, 'not_found');
+      assert.equal(scopeRes?.status, 'error');
+      assert.ok(scopeRes?.detail?.includes('Administration'));
+
+      // SUPER_ADMIN PATCH /teams/:id preserves >4 members, preserves captaincy/roles & syncs collaborators
+      const patchRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${team1Id}`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          members: [
+            { name: 'Cap Alpha', github: 'capalpha' },
+            { name: 'Dev Dos', github: 'devdos' },
+            { name: 'Dev Tres', github: 'devtres' },
+            { name: 'Dev Cuatro', github: 'devcuatro' },
+            { name: 'Dev Cinco', github: 'devcinco' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(patchRes.status, 200);
+      const patchedTeam = (
+        patchRes.body as { data: { team: { members: Array<{ github: string; isCaptain?: boolean }> } } }
+      ).data.team;
+      assert.equal(patchedTeam.members.length, 5);
+      assert.equal(patchedTeam.members[0]?.isCaptain, true);
     } finally {
       globalThis.fetch = originalFetch;
       setDbClientForTests(null);

@@ -2,6 +2,7 @@ import type { TeamMember, UserRole } from './types.js';
 
 export const GITHUB_ORG = 'UPTPC';
 export const MAX_TEAM_MEMBERS = 4;
+export const MAX_ALLOWED_TEAM_MEMBERS = 20;
 
 export const TEAM_MEMBER_ROLES = [
   'Capitán / Líder Técnico',
@@ -239,6 +240,32 @@ export function slugify(input: string, maxLength = 48): string {
 }
 
 /**
+ * Normalizes a GitHub username input, accepting `@user`, `user`, or profile URLs (`https://github.com/user`).
+ */
+export function normalizeGitHubUsername(raw: string): string {
+  let clean = raw.trim();
+  if (!clean) return '';
+  clean = clean.replace(/^https?:\/\/(?:www\.)?github\.com\//i, '');
+  clean = clean.replace(/^(?:www\.)?github\.com\//i, '');
+  clean = clean.split(/[/?#]/)[0] ?? '';
+  return clean.trim().replace(/^@+/, '');
+}
+
+/**
+ * Normalizes a UPTPC repository name input, stripping full GitHub URLs, `UPTPC/` prefix, and `.git` suffix.
+ */
+export function normalizeGitHubRepoInput(raw: string): string {
+  let clean = raw.trim();
+  if (!clean) return '';
+  clean = clean.replace(/^https?:\/\/(?:www\.)?github\.com\//i, '');
+  clean = clean.replace(/^(?:www\.)?github\.com\//i, '');
+  clean = clean.replace(/^UPTPC\//i, '');
+  clean = clean.replace(/\.git$/i, '');
+  clean = clean.replace(/^\/+|\/+$/g, '');
+  return clean.trim();
+}
+
+/**
  * Validates standard GitHub username rules (1-39 chars, alphanumeric or single hyphens, no leading/trailing hyphen).
  */
 export function isValidGitHubUsername(username: string): boolean {
@@ -250,7 +277,7 @@ export function isValidGitHubUsername(username: string): boolean {
  */
 export function sanitizeMembers(raw: unknown, maxMembers = MAX_TEAM_MEMBERS): TeamMember[] {
   if (!Array.isArray(raw)) return [];
-  const limit = Math.max(1, Math.min(20, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
+  const limit = Math.max(1, Math.min(MAX_ALLOWED_TEAM_MEMBERS, Math.trunc(maxMembers) || MAX_TEAM_MEMBERS));
   const seen = new Set<string>();
   const cleaned: TeamMember[] = [];
 
@@ -258,7 +285,7 @@ export function sanitizeMembers(raw: unknown, maxMembers = MAX_TEAM_MEMBERS): Te
     if (!item || typeof item !== 'object') continue;
     const record = item as Record<string, unknown>;
     const name = typeof record.name === 'string' ? record.name.trim() : '';
-    const githubRaw = typeof record.github === 'string' ? record.github.trim().replace(/^@+/, '') : '';
+    const githubRaw = typeof record.github === 'string' ? normalizeGitHubUsername(record.github) : '';
     if (!name || !githubRaw) continue;
     const key = githubRaw.toLowerCase();
     if (seen.has(key)) continue;
@@ -291,15 +318,15 @@ export function getTeamCaptain(members: TeamMember[]): TeamMember | null {
 export function isTeamCaptain(members: TeamMember[], githubUsername: string): boolean {
   const captain = getTeamCaptain(members);
   if (!captain || !githubUsername) return false;
-  return captain.github.toLowerCase() === githubUsername.trim().replace(/^@+/, '').toLowerCase();
+  return captain.github.toLowerCase() === normalizeGitHubUsername(githubUsername).toLowerCase();
 }
 
 /**
- * Safely parses members_json stored in Turso.
+ * Safely parses members_json stored in Turso without truncating teams above 4 members.
  */
-export function parseMembersJson(jsonText: string): TeamMember[] {
+export function parseMembersJson(jsonText: string, maxMembers = MAX_ALLOWED_TEAM_MEMBERS): TeamMember[] {
   try {
-    return sanitizeMembers(JSON.parse(jsonText));
+    return sanitizeMembers(JSON.parse(jsonText), maxMembers);
   } catch {
     return [];
   }

@@ -21,7 +21,9 @@ import {
   getTeamCaptain,
   isTeamCaptain,
   isValidGitHubUsername,
+  MAX_ALLOWED_TEAM_MEMBERS,
   MAX_TEAM_MEMBERS,
+  normalizeGitHubRepoInput,
   parseMembersJson,
   renderInstitutionalReadme,
   sanitizeMembers,
@@ -707,7 +709,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
       const [teamsRes, countsRes] = await Promise.all([
         client.execute({
-          sql: `SELECT t.*, o.name AS olympiad_name, o.category AS olympiad_category, o.status AS olympiad_status
+          sql: `SELECT t.*, o.name AS olympiad_name, o.category AS olympiad_category, o.status AS olympiad_status,
+                       o.max_members AS olympiad_max_members, o.max_repos_per_captain AS olympiad_max_repos_per_captain
                 FROM olympiad_teams t
                 INNER JOIN olympiads o ON o.id = t.olympiad_id
                 ORDER BY t.created_at DESC`,
@@ -749,6 +752,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           olympiadName: String(row.olympiad_name),
           olympiadCategory: String(row.olympiad_category || 'Desarrollo de Software'),
           olympiadStatus: String(row.olympiad_status) as OlympiadStatus,
+          olympiadMaxMembers: Math.max(1, Number(row.olympiad_max_members ?? MAX_TEAM_MEMBERS)),
+          olympiadMaxReposPerCaptain: Math.max(1, Number(row.olympiad_max_repos_per_captain ?? 1)),
         });
       }
 
@@ -1109,8 +1114,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
             teamsRes.rows.map(async (row) => {
               const repoName = String(row.github_repo);
               const [mainRes, prodRes] = await Promise.all([
-                applyGitHubBranchFreeze(repoName, 'main', true, cfg.olympiadsGithubToken),
-                applyGitHubBranchFreeze(repoName, 'produccion', true, cfg.olympiadsGithubToken),
+                applyGitHubBranchFreeze(repoName, 'main', true, cfg.olympiadsGithubTokens),
+                applyGitHubBranchFreeze(repoName, 'produccion', true, cfg.olympiadsGithubTokens),
               ]);
 
               if (mainRes.applied) {
@@ -1352,7 +1357,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       }
 
       const cfg = getServerConfig();
-      if (!cfg.olympiadsGithubToken) {
+      if (cfg.olympiadsGithubTokens.length === 0) {
         throw new HttpError(
           503,
           'Falta configurar GITHUB_TOKEN_OLIMPIADAS o GITHUB_TOKEN en el servidor para crear repositorios en UPTPC.'
@@ -1376,7 +1381,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         topics: [olympiad.githubTopic, 'uptpc', 'olimpiadas-programacion'],
         readmeContent,
         members,
-        token: cfg.olympiadsGithubToken,
+        token: cfg.olympiadsGithubTokens,
       });
 
       const ins = await client.execute({
@@ -1396,7 +1401,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       });
 
       const teamId = Number(ins.lastInsertRowid);
-      const leadUser = members[0]?.github || teamSlug;
+      const leadUser = captain.github || members[0]?.github || teamSlug;
       await insertActivityLogIdempotent(client, {
         teamId,
         githubUsername: leadUser,
@@ -1427,7 +1432,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         responseHeaders['Set-Cookie'] = buildParticipantCookie(
           {
             githubUsername: leadUser,
-            displayName: members[0]?.name || leadUser,
+            displayName: captain.name || members[0]?.name || leadUser,
             avatarUrl: '',
             authMode: 'team_registration',
             teamId: createdTeam.id,
@@ -1470,8 +1475,18 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         body.description !== undefined ? optionalString(body.description, 1200) : cur.description;
 
       let members = cur.members;
+      let collaboratorsSync:
+        | Awaited<ReturnType<typeof syncTeamRepositoryCollaborators>>
+        | undefined;
       if (body.members !== undefined) {
-        const sanitized = sanitizeMembers(body.members);
+        const olympiad = await getOlympiadOrThrow(client, cur.olympiadId);
+        if (Array.isArray(body.members) && body.members.length > olympiad.maxMembers) {
+          throw new HttpError(
+            400,
+            `Esta olimpiada permite un máximo de ${olympiad.maxMembers} integrante(s) por equipo.`
+          );
+        }
+        const sanitized = sanitizeMembers(body.members, olympiad.maxMembers);
         if (sanitized.length === 0) {
           throw new HttpError(400, 'Debe permanecer al menos 1 integrante válido.');
         }
@@ -1480,7 +1495,46 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
             throw new HttpError(400, `Usuario GitHub "${m.github}" inválido.`);
           }
         }
-        members = sanitized;
+
+        // Preserve existing roles and captaincy when the simple modal only edits name | @github
+        const prevMap = new Map(cur.members.map((m) => [m.github.toLowerCase(), m]));
+        const merged = sanitized.map((m) => {
+          const prev = prevMap.get(m.github.toLowerCase());
+          return {
+            name: m.name,
+            github: m.github,
+            ...(m.role ? { role: m.role } : prev?.role ? { role: prev.role } : {}),
+            ...(m.isCaptain !== undefined
+              ? m.isCaptain
+                ? { isCaptain: true }
+                : {}
+              : prev?.isCaptain
+                ? { isCaptain: true }
+                : {}),
+          };
+        });
+        const capIdx = merged.findIndex((m) => m.isCaptain);
+        const resolvedCapIdx = capIdx >= 0 ? capIdx : 0;
+        merged.forEach((m, idx) => {
+          if (idx === resolvedCapIdx) m.isCaptain = true;
+          else delete m.isCaptain;
+        });
+
+        const nextKeys = new Set(merged.map((m) => m.github.toLowerCase()));
+        const added = merged.filter((m) => !prevMap.has(m.github.toLowerCase())).map((m) => m.github);
+        const removed = cur.members.filter((m) => !nextKeys.has(m.github.toLowerCase())).map((m) => m.github);
+        if (added.length > 0 || removed.length > 0) {
+          const cfg = getServerConfig();
+          if (cfg.olympiadsGithubTokens.length > 0) {
+            collaboratorsSync = await syncTeamRepositoryCollaborators(
+              cur.githubRepo,
+              added,
+              removed,
+              cfg.olympiadsGithubTokens
+            );
+          }
+        }
+        members = merged;
       }
 
       await client.execute({
@@ -1493,7 +1547,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
         args: [teamId],
       });
-      return ok({ team: mapTeamRow(updatedRes.rows[0]!) });
+      return ok({
+        team: mapTeamRow(updatedRes.rows[0]!),
+        ...(collaboratorsSync ? { collaborators: collaboratorsSync } : {}),
+      });
     }
 
     const teamMembersMatch = matchPath(route, /^\/teams\/(\d+)\/members$/);
@@ -1509,19 +1566,27 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const currentTeam = mapTeamRow(teamRow);
       const olympiad = await getOlympiadOrThrow(client, currentTeam.olympiadId);
 
-      // Autorización: SUPER_ADMIN o el Capitán del equipo autenticado por GitHub
+      // Autorización: SUPER_ADMIN, ADMIN o el Capitán del equipo autenticado por GitHub
       const adminUser = await resolveSessionUser(client, cookieHeader);
-      const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
-      const participant = isSuperAdmin ? null : resolveParticipantSession(cookieHeader);
+      const isStaffManager = adminUser?.role === 'SUPER_ADMIN' || adminUser?.role === 'ADMIN';
+      const participant = isStaffManager ? null : resolveParticipantSession(cookieHeader);
 
-      if (!isSuperAdmin) {
+      if (!isStaffManager) {
         if (!participant) {
-          throw new HttpError(401, 'Debes iniciar sesión con GitHub (como Capitán) o como SUPER_ADMIN.');
+          if (adminUser) {
+            throw new HttpError(
+              403,
+              `Tu rol (${adminUser.role}) no tiene permisos para modificar integrantes, roles ni repositorios.`
+            );
+          }
+          throw new HttpError(401, 'Debes iniciar sesión con GitHub (como Capitán) o como Administrador.');
         }
         if (!isTeamCaptain(currentTeam.members, participant.githubUsername)) {
+          const currentCap = getTeamCaptain(currentTeam.members);
+          const capHint = currentCap ? ` (Capitán actual: @${currentCap.github})` : '';
           throw new HttpError(
             403,
-            'Solo el Capitán del equipo o un SUPER_ADMIN pueden modificar integrantes, roles y permisos.'
+            `Solo el Capitán del equipo${capHint} o un Administrador pueden modificar integrantes, roles y repositorio.`
           );
         }
       }
@@ -1540,19 +1605,25 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         body.teamName !== undefined
           ? requireNonEmptyString(body.teamName, 'nombre del equipo', 80)
           : currentTeam.teamName;
+      const nextDescription =
+        body.description !== undefined
+          ? optionalString(body.description, 1200)
+          : currentTeam.description;
+      const reinviteAll = body.reinviteAll === true;
+
       const nextTeamSlug = slugify(nextTeamName, 44);
       if (!nextTeamSlug) {
         throw new HttpError(400, 'El nombre del equipo debe contener letras o números válidos.');
       }
 
-      const rawRepoInput =
+      const cleanedRepoInput =
         body.githubRepo !== undefined
-          ? requireNonEmptyString(body.githubRepo, 'nombre del repositorio', 100)
+          ? normalizeGitHubRepoInput(requireNonEmptyString(body.githubRepo, 'nombre del repositorio', 200))
           : currentTeam.githubRepo;
       const nextGithubRepo =
-        rawRepoInput === currentTeam.githubRepo
+        cleanedRepoInput === currentTeam.githubRepo
           ? currentTeam.githubRepo
-          : slugify(rawRepoInput.replace(/^UPTPC\//i, ''), 100);
+          : slugify(cleanedRepoInput, 100);
       if (!nextGithubRepo) {
         throw new HttpError(400, 'El nombre del repositorio no es válido.');
       }
@@ -1580,14 +1651,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       if (!Array.isArray(body.members)) {
         throw new HttpError(400, 'Debes enviar el arreglo de integrantes.');
       }
-      if (body.members.length > olympiad.maxMembers) {
-        throw new HttpError(
-          400,
-          `Esta olimpiada permite un máximo de ${olympiad.maxMembers} integrante(s) por equipo.`
-        );
-      }
 
-      const nextMembers = sanitizeMembers(body.members, olympiad.maxMembers);
+      const nextMembers = sanitizeMembers(body.members, MAX_ALLOWED_TEAM_MEMBERS);
       if (nextMembers.length === 0) {
         throw new HttpError(400, 'El equipo debe tener al menos 1 integrante.');
       }
@@ -1606,68 +1671,15 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       });
       const nextCaptain = nextMembers[resolvedCaptainIdx]!;
 
-      const otherTeamsRes = await client.execute({
-        sql: 'SELECT team_name, members_json FROM olympiad_teams WHERE olympiad_id = ? AND id != ?',
-        args: [currentTeam.olympiadId, teamId],
-      });
-      const maxReposPerCaptain = Math.max(1, olympiad.maxReposPerCaptain || 1);
-      const otherCaptainTeams: string[] = [];
-      const otherMembersMap = new Map<string, string[]>();
-
-      for (const row of otherTeamsRes.rows) {
-        const tName = String(row.team_name ?? '');
-        const parsedOther = parseMembersJson(String(row.members_json ?? '[]'));
-        if (isTeamCaptain(parsedOther, nextCaptain.github)) {
-          otherCaptainTeams.push(tName);
-        }
-        for (const m of parsedOther) {
-          const k = m.github.toLowerCase();
-          const list = otherMembersMap.get(k) ?? [];
-          list.push(tName);
-          otherMembersMap.set(k, list);
-        }
-      }
-
-      if (otherCaptainTeams.length >= maxReposPerCaptain) {
-        throw new HttpError(
-          409,
-          `@${nextCaptain.github} ya figura como capitán en ${otherCaptainTeams.length} repositorio(s) de esta olimpiada (máximo permitido: ${maxReposPerCaptain}).`
-        );
-      }
-
-      for (const m of nextMembers) {
-        const k = m.github.toLowerCase();
-        const joinedOther = otherMembersMap.get(k) ?? [];
-        if (maxReposPerCaptain === 1 && joinedOther.length > 0) {
-          throw new HttpError(
-            409,
-            `El integrante @${m.github} ya pertenece al equipo "${joinedOther[0]}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
-          );
-        }
-        if (maxReposPerCaptain > 1 && k !== nextCaptain.github.toLowerCase() && joinedOther.length >= maxReposPerCaptain) {
-          throw new HttpError(
-            409,
-            `El integrante @${m.github} ya participa en ${joinedOther.length} otro(s) equipo(s) de esta olimpiada (máximo ${maxReposPerCaptain}).`
-          );
-        }
-      }
-
       const oldMap = new Map(currentTeam.members.map((m) => [m.github.toLowerCase(), m]));
       const newMap = new Map(nextMembers.map((m) => [m.github.toLowerCase(), m]));
+      const currentCaptain = getTeamCaptain(currentTeam.members);
+      const captainChanged =
+        !currentCaptain || currentCaptain.github.toLowerCase() !== nextCaptain.github.toLowerCase();
 
       const removedUsernames: string[] = [];
       const addedUsernames: string[] = [];
       const changeParts: string[] = [];
-
-      if (nextProjectName !== currentTeam.projectName) {
-        changeParts.push(`Proyecto: "${currentTeam.projectName}" → "${nextProjectName}"`);
-      }
-      if (nextTeamName !== currentTeam.teamName) {
-        changeParts.push(`Equipo: "${currentTeam.teamName}" → "${nextTeamName}"`);
-      }
-      if (nextGithubRepo !== currentTeam.githubRepo) {
-        changeParts.push(`Repositorio: "${currentTeam.githubRepo}" → "${nextGithubRepo}"`);
-      }
 
       for (const [key, oldM] of oldMap.entries()) {
         if (!newMap.has(key)) {
@@ -1695,6 +1707,83 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         }
       }
 
+      if (
+        nextMembers.length > olympiad.maxMembers &&
+        (addedUsernames.length > 0 || nextMembers.length > currentTeam.members.length)
+      ) {
+        throw new HttpError(
+          400,
+          `Esta olimpiada permite un máximo de ${olympiad.maxMembers} integrante(s) por equipo.`
+        );
+      }
+
+      const otherTeamsRes = await client.execute({
+        sql: 'SELECT team_name, members_json FROM olympiad_teams WHERE olympiad_id = ? AND id != ?',
+        args: [currentTeam.olympiadId, teamId],
+      });
+      const maxReposPerCaptain = Math.max(1, olympiad.maxReposPerCaptain || 1);
+      const otherCaptainTeams: string[] = [];
+      const otherMembersMap = new Map<string, string[]>();
+
+      for (const row of otherTeamsRes.rows) {
+        const tName = String(row.team_name ?? '');
+        const parsedOther = parseMembersJson(String(row.members_json ?? '[]'));
+        if (isTeamCaptain(parsedOther, nextCaptain.github)) {
+          otherCaptainTeams.push(tName);
+        }
+        for (const m of parsedOther) {
+          const k = m.github.toLowerCase();
+          const list = otherMembersMap.get(k) ?? [];
+          list.push(tName);
+          otherMembersMap.set(k, list);
+        }
+      }
+
+      // Only enforce captain repo limit when transferring captaincy to a different user,
+      // so existing captains aren't blocked from editing their repos if the limit was later lowered.
+      if (captainChanged && otherCaptainTeams.length >= maxReposPerCaptain) {
+        throw new HttpError(
+          409,
+          `@${nextCaptain.github} ya figura como capitán en ${otherCaptainTeams.length} repositorio(s) de esta olimpiada (máximo permitido: ${maxReposPerCaptain}).`
+        );
+      }
+
+      // Only enforce cross-team membership conflicts for NEWLY added members so existing members
+      // never block renaming a repository or adding a different teammate.
+      for (const m of nextMembers) {
+        const k = m.github.toLowerCase();
+        if (oldMap.has(k)) continue;
+        const joinedOther = otherMembersMap.get(k) ?? [];
+        if (maxReposPerCaptain === 1 && joinedOther.length > 0) {
+          throw new HttpError(
+            409,
+            `El integrante @${m.github} ya pertenece al equipo "${joinedOther[0]}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+          );
+        }
+        if (maxReposPerCaptain > 1 && k !== nextCaptain.github.toLowerCase() && joinedOther.length >= maxReposPerCaptain) {
+          throw new HttpError(
+            409,
+            `El integrante @${m.github} ya participa en ${joinedOther.length} otro(s) equipo(s) de esta olimpiada (máximo ${maxReposPerCaptain}).`
+          );
+        }
+      }
+
+      if (nextProjectName !== currentTeam.projectName) {
+        changeParts.unshift(`Proyecto: "${currentTeam.projectName}" → "${nextProjectName}"`);
+      }
+      if (nextTeamName !== currentTeam.teamName) {
+        changeParts.unshift(`Equipo: "${currentTeam.teamName}" → "${nextTeamName}"`);
+      }
+      if (nextDescription !== currentTeam.description) {
+        changeParts.push('Descripción del proyecto actualizada');
+      }
+      if (nextGithubRepo !== currentTeam.githubRepo) {
+        changeParts.unshift(`Repositorio: "${currentTeam.githubRepo}" → "${nextGithubRepo}"`);
+      }
+      if (reinviteAll) {
+        changeParts.push('Reenvío de invitaciones push en GitHub a integrantes actuales');
+      }
+
       if (changeParts.length === 0) {
         throw new HttpError(400, 'No se detectaron cambios en el equipo, repositorio, integrantes o roles.');
       }
@@ -1706,23 +1795,24 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         const renamed = await renameGitHubRepository(
           currentTeam.githubRepo,
           nextGithubRepo,
-          cfg.olympiadsGithubToken
+          cfg.olympiadsGithubTokens
         );
         finalRepoName = renamed.repoName;
         finalRepoUrl = renamed.htmlUrl;
       }
 
+      const usernamesToInvite = reinviteAll ? nextMembers.map((m) => m.github) : addedUsernames;
       const ghSync = await syncTeamRepositoryCollaborators(
         finalRepoName,
-        addedUsernames,
+        usernamesToInvite,
         removedUsernames,
-        cfg.olympiadsGithubToken
+        cfg.olympiadsGithubTokens
       );
 
       let renderedReadme = renderReadmeTemplate(olympiad.readmeTemplate, {
         projectName: nextProjectName,
         teamName: nextTeamName,
-        description: currentTeam.description,
+        description: nextDescription,
         members: nextMembers,
         repoUrl: finalRepoUrl,
         repoSlug: finalRepoName,
@@ -1742,12 +1832,12 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         finalRepoName,
         renderedReadme,
         `docs: actualizar datos del equipo (${nextTeamName}) y repositorio (${finalRepoName})`,
-        cfg.olympiadsGithubToken
+        cfg.olympiadsGithubTokens
       );
 
       await client.execute({
         sql: `UPDATE olympiad_teams
-              SET project_name = ?, team_name = ?, team_slug = ?, github_repo = ?, github_url = ?, members_json = ?
+              SET project_name = ?, team_name = ?, team_slug = ?, github_repo = ?, github_url = ?, members_json = ?, description = ?
               WHERE id = ?`,
         args: [
           nextProjectName,
@@ -1756,12 +1846,13 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           finalRepoName,
           finalRepoUrl,
           JSON.stringify(nextMembers),
+          nextDescription,
           teamId,
         ],
       });
 
-      const actorUsername = isSuperAdmin
-        ? `SUPER_ADMIN:${adminUser!.username}`
+      const actorUsername = isStaffManager
+        ? `${adminUser!.role}:${adminUser!.username}`
         : participant!.githubUsername;
       const auditSummary = `[Bitácora de Equipo] ${changeParts.join(' • ')} | README validado: ${readmeValidated ? 'Sí' : 'No'} | Justificación: ${reason}`;
 
@@ -1784,6 +1875,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
       return ok({
         team: mapTeamRow(updatedRes.rows[0]!),
+        invitationsUrl: `${finalRepoUrl}/invitations`,
         collaborators: ghSync,
         readmeUpdated: readmeResult.updated,
         readmeValidated,
@@ -1924,14 +2016,14 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         team: ReturnType<typeof mapTeamRow>
       ): Promise<{ teamId: number; projectName: string; teamName: string; rubricScore: number }> => {
         try {
-          await syncSingleTeam(client, team, cfg.olympiadsGithubToken);
+          await syncSingleTeam(client, team, cfg.olympiadsGithubTokens);
         } catch (syncErr) {
           const msg = syncErr instanceof Error ? syncErr.message : 'No se pudo sincronizar actividad GitHub';
           warnings.push(`${team.githubRepo}: Sync GitHub omitido (${msg})`);
         }
 
         const [repoSignals, actRes] = await Promise.all([
-          inspectRepositoryForDeterministicEval(team.githubRepo, cfg.olympiadsGithubToken).catch((err) => {
+          inspectRepositoryForDeterministicEval(team.githubRepo, cfg.olympiadsGithubTokens).catch((err) => {
             const msg = err instanceof Error ? err.message : 'Error de red inspeccionando repositorio';
             return {
               hasLicense: false,
@@ -2082,7 +2174,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const ghFreeze = await applyGitHubMainFreeze(
         String(teamRow.github_repo),
         freeze,
-        cfg.olympiadsGithubToken
+        cfg.olympiadsGithubTokens
       );
 
       const updated = await client.execute({
@@ -2100,7 +2192,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const teamId = parsePositiveInt(teamPagesMatch[0], 'teamId');
       const { githubRepo } = await resolveTeamForPagesAccess(client, cookieHeader, teamId, false);
       const cfg = getServerConfig();
-      const pages = await getGitHubPagesStatus(githubRepo, cfg.olympiadsGithubToken);
+      const pages = await getGitHubPagesStatus(githubRepo, cfg.olympiadsGithubTokens);
       return ok({ teamId, githubRepo, pages });
     }
 
@@ -2127,7 +2219,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         repoName: githubRepo,
         branch: rawBranch,
         path: rawPath,
-        token: cfg.olympiadsGithubToken,
+        token: cfg.olympiadsGithubTokens,
       });
       return ok({ teamId, githubRepo, pages });
     }
@@ -2345,7 +2437,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         client,
         olympiadId,
         teamId,
-        cfg.olympiadsGithubToken
+        cfg.olympiadsGithubTokens
       );
       return ok(report);
     }
