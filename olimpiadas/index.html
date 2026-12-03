@@ -150,6 +150,13 @@
         <div id="my-teams-list" class="row g-2"></div>
       </div>
 
+      <!-- TARJETA LLAMATIVA DEL REPOSITORIO ACTIVO DE TRABAJO -->
+      <div id="portal-repo-spotlight" class="uptpc-card cyber-portal-card p-3 p-md-4 mb-4 d-none">
+        <div class="beam-laser"></div>
+        <div class="card-specular-glow"></div>
+        <div class="card-inner-content" id="portal-repo-spotlight-body"></div>
+      </div>
+
       <div id="no-active-banner" class="alert alert-info border-primary-subtle d-none align-items-center gap-2 small mb-4">
         <i class="bi bi-info-circle-fill fs-5 text-neon-cyan"></i>
         <div>
@@ -392,37 +399,20 @@
           </div>
 
           <div class="col-md-6">
-            <div class="uptpc-card p-4 h-100">
-              <h2 class="h5 fw-bold mb-3" style="color: var(--uptpc-blue);">
-                <i class="bi bi-terminal me-1"></i>Flujo Simple con Git (HTTPS o SSH)
-              </h2>
-              <p class="small text-muted">
-                Recomendamos trabajar por <strong>HTTPS</strong> usando tu usuario de GitHub y tu <em>Personal Access Token</em> (o el inicio de sesión de VS Code / Git Credential Manager). Si ya tienes SSH configurado, también puedes usarlo.
-              </p>
-              <div class="code-snippet mb-3"># 1. Aceptar invitación en https://github.com/UPTPC/&lt;tu-repo&gt;/invitations
-# 2. Clonar por HTTPS
-git clone https://github.com/UPTPC/&lt;tu-repo&gt;.git
-cd &lt;tu-repo&gt;
-
-# 3. Crear rama opcional de trabajo (ej: avance o produccion)
-git checkout -b avance
-git push -u origin avance
-
-# 4. Guardar cambios y subir avances
-git pull origin main
-git add .
-git commit -m "feat: describir avance realizado"
-git push
-
-# 5. Consolidar entrega en rama oficial main
-git checkout main
-git pull origin main
-git merge avance
-git push origin main</div>
-              <div class="alert alert-light border small mb-0">
-                <i class="bi bi-info-circle me-1 text-primary"></i>
-                Recuerda sincronizar tus avances en la pestaña <strong>Tabla de Avances</strong> para verificar tus commits, ramas y fusiones almacenados en Turso.
+            <div class="uptpc-card p-4 h-100" id="portal-git-guide-card">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h5 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                  <i class="bi bi-terminal me-1"></i>Flujo Simple con Git (HTTPS o SSH)
+                </h2>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Protocolo Git">
+                  <button type="button" id="git-mode-https" class="btn btn-outline-primary active">HTTPS (Recomendado)</button>
+                  <button type="button" id="git-mode-ssh" class="btn btn-outline-primary">SSH</button>
+                </div>
               </div>
+              <p class="small text-muted mb-3">
+                Guía paso a paso personalizada para tu cuenta. Si es tu primera vez usando Git, usa <strong>HTTPS</strong> con tu <em>Personal Access Token</em> o iniciando sesión en VS Code.
+              </p>
+              <div id="git-guide-personalized-box"></div>
             </div>
           </div>
         </div>

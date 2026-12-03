@@ -9,7 +9,13 @@ import type {
   TeamProgressSummaryRow,
   TeamRegistrationResponse,
 } from '../shared/types.js';
-import { isTeamCaptain, MAX_TEAM_MEMBERS, TEAM_MEMBER_ROLES } from '../shared/utils.js';
+import {
+  buildPersonalizedGitGuide,
+  type GitProtocolMode,
+  isTeamCaptain,
+  MAX_TEAM_MEMBERS,
+  TEAM_MEMBER_ROLES,
+} from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import {
   bindLeaderboardInspectClicks,
@@ -52,6 +58,7 @@ interface PortalState {
   timelineTypeFilter: 'ALL' | ActivityType;
   timelineUserFilter: string;
   timelineBranchFilter: string;
+  gitProtocolMode: GitProtocolMode;
 }
 
 const state: PortalState = {
@@ -68,6 +75,7 @@ const state: PortalState = {
   timelineTypeFilter: 'ALL',
   timelineUserFilter: '',
   timelineBranchFilter: '',
+  gitProtocolMode: 'https',
 };
 
 function getSelectedOlympiad(): Olympiad | undefined {
@@ -291,6 +299,8 @@ function renderOlympiadSelector(): void {
     renderAlreadyRegisteredPanel(current);
   }
 
+  renderWorkspaceRepoAndGitGuide();
+
   if (!hasActive) {
     byId<HTMLButtonElement>('tab-btn-leaderboard').click();
   }
@@ -448,10 +458,287 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
   await loadProgress();
 }
 
+async function copyTextWithFeedback(btn: HTMLButtonElement, text: string): Promise<void> {
+  const prevHtml = btn.innerHTML;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>¡Copiado!';
+    btn.disabled = true;
+    window.setTimeout(() => {
+      btn.innerHTML = prevHtml;
+      btn.disabled = false;
+    }, 1600);
+  } catch {
+    showAlert(
+      'portal-alert',
+      'No se pudo copiar automáticamente; selecciona el comando y copia con Ctrl+C.',
+      'warning'
+    );
+  }
+}
+
+function renderGitStepBlockHtml(params: {
+  stepNumber: number;
+  title: string;
+  hint: string;
+  commands: string;
+}): string {
+  return `
+    <div class="p-3 rounded border">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+        <div class="fw-bold small">
+          <span class="badge bg-primary me-1">Paso ${params.stepNumber}</span>${esc(params.title)}
+        </div>
+        <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${esc(params.commands)}">
+          <i class="bi bi-clipboard me-1"></i>Copiar
+        </button>
+      </div>
+      <div class="small text-muted mb-2">${params.hint}</div>
+      <div class="code-snippet mb-0">${esc(params.commands)}</div>
+    </div>`;
+}
+
+function renderWorkspaceRepoAndGitGuide(): void {
+  const spotlightEl = document.getElementById('portal-repo-spotlight');
+  const spotlightBody = document.getElementById('portal-repo-spotlight-body');
+  const guideBox = document.getElementById('git-guide-personalized-box');
+  const httpsBtn = document.getElementById('git-mode-https');
+  const sshBtn = document.getElementById('git-mode-ssh');
+
+  httpsBtn?.classList.toggle('active', state.gitProtocolMode === 'https');
+  sshBtn?.classList.toggle('active', state.gitProtocolMode === 'ssh');
+
+  if (!state.participant) {
+    spotlightEl?.classList.add('d-none');
+    if (spotlightBody) spotlightBody.innerHTML = '';
+    if (guideBox) guideBox.innerHTML = '';
+    return;
+  }
+
+  const curOly = getSelectedOlympiad();
+  const activeTeam = getMyTeamsInSelectedOlympiad()[0] ?? null;
+  const otherTeam = !activeTeam ? (state.myTeams[0] ?? null) : null;
+  const username = state.participant.githubUsername;
+  const displayName = state.participant.displayName || username;
+  const memberRecord = activeTeam?.members.find(
+    (m) => m.github.toLowerCase() === username.toLowerCase()
+  );
+  const myRoleLabel = memberRecord?.isCaptain
+    ? 'Capitán del Equipo'
+    : memberRecord?.role || 'Integrante';
+
+  const guide = buildPersonalizedGitGuide({
+    repoSlug: activeTeam?.githubRepo,
+    repoUrl: activeTeam?.githubUrl,
+    githubUsername: username,
+    displayName,
+    protocol: state.gitProtocolMode,
+  });
+
+  if (spotlightEl && spotlightBody) {
+    spotlightEl.classList.remove('d-none');
+    if (activeTeam) {
+      spotlightBody.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+          <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="badge bg-success-subtle border border-success-subtle">
+                <i class="bi bi-git me-1"></i>TU REPOSITORIO DE TRABAJO
+              </span>
+              <span class="badge bg-primary-subtle border border-primary-subtle">
+                <i class="bi bi-person-badge me-1"></i>@${esc(username)} &bull; ${esc(myRoleLabel)}
+              </span>
+            </div>
+            <h2 class="h4 fw-bold mb-1 text-break">
+              <a href="${esc(guide.repoUrl)}" target="_blank" rel="noopener" class="text-decoration-none text-neon-cyan">
+                <i class="bi bi-github me-2"></i>UPTPC/${esc(guide.repoSlug)}
+              </a>
+            </h2>
+            <div class="small text-muted">
+              Proyecto: <strong class="text-dark">${esc(activeTeam.projectName)}</strong> &bull;
+              Equipo: <strong class="text-dark">${esc(activeTeam.teamName)}</strong>
+              ${curOly ? ` &bull; ${esc(curOly.name)}` : ''}
+            </div>
+            <div class="small mt-2">
+              <span class="text-muted">Dirección Git (${state.gitProtocolMode.toUpperCase()}):</span>
+              <code class="ms-1 text-break">${esc(guide.cloneUrl)}</code>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <a href="${esc(guide.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-olimpiadas-cta">
+              <i class="bi bi-envelope-check me-1"></i>1. Aceptar Invitación
+            </a>
+            <a href="${esc(guide.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Repositorio
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-uptpc js-copy-text" data-copy-text="${esc(guide.cloneUrl)}">
+              <i class="bi bi-clipboard me-1"></i>Copiar URL ${state.gitProtocolMode.toUpperCase()}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-git-guide">
+              <i class="bi bi-terminal me-1"></i>Ver Comandos Git
+            </button>
+          </div>
+        </div>`;
+    } else if (otherTeam) {
+      spotlightBody.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <span class="badge bg-warning-subtle border border-warning-subtle mb-2">
+              <i class="bi bi-arrow-left-right me-1"></i>EQUIPO EN OTRA OLIMPIADA
+            </span>
+            <div class="fw-bold">
+              @${esc(username)}, aún no tienes repositorio en ${curOly ? `"${esc(curOly.name)}"` : 'esta olimpiada'}.
+            </div>
+            <div class="small text-muted mt-1">
+              Tu repositorio activo está en <strong>${esc(otherTeam.olympiadName)}</strong>:
+              <a href="${esc(otherTeam.githubUrl)}" target="_blank" rel="noopener" class="fw-semibold text-decoration-none">
+                UPTPC/${esc(otherTeam.githubRepo)}
+              </a>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-uptpc js-switch-olympiad" data-switch-olympiad="${otherTeam.olympiadId}">
+              <i class="bi bi-award me-1"></i>Cambiar a ${esc(otherTeam.olympiadName)}
+            </button>
+            ${curOly?.status === 'ACTIVE' ? '<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab"><i class="bi bi-rocket-takeoff me-1"></i>Registrar aquí</button>' : ''}
+          </div>
+        </div>`;
+    } else {
+      spotlightBody.innerHTML = `
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <span class="badge bg-primary-subtle border border-primary-subtle mb-2">
+              <i class="bi bi-compass me-1"></i>PRIMER PASO PARA PARTICIPAR
+            </span>
+            <div class="fw-bold">
+              ¡Hola @${esc(username)}! Aún no tienes un repositorio asignado para trabajar.
+            </div>
+            <div class="small text-muted mt-1">
+              Para crear tu repositorio oficial en <code>UPTPC/</code>, registra tu equipo o pídele al <strong>Capitán</strong> de tu grupo que agregue tu usuario <code>@${esc(username)}</code>.
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            ${curOly?.status === 'ACTIVE' ? '<button type="button" class="btn btn-sm btn-uptpc js-goto-register-tab"><i class="bi bi-rocket-takeoff me-1"></i>Registrar Mi Equipo</button>' : ''}
+            <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-git-guide">
+              <i class="bi bi-terminal me-1"></i>Ver Guía Git
+            </button>
+          </div>
+        </div>`;
+    }
+  }
+
+  if (guideBox) {
+    const targetBannerHtml = guide.hasRepo
+      ? `
+        <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small">
+              <div class="fw-bold text-neon-cyan">
+                <i class="bi bi-person-check-fill me-1"></i>Comandos listos para @${esc(username)}
+              </div>
+              <div class="mt-1">
+                Repositorio destino:
+                <a href="${esc(guide.repoUrl)}" target="_blank" rel="noopener" class="fw-bold text-decoration-none">
+                  UPTPC/${esc(guide.repoSlug)}
+                </a>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="btn btn-xs btn-uptpc js-copy-text" data-copy-text="${esc(guide.fullScript)}">
+                <i class="bi bi-clipboard-check me-1"></i>Copiar todos los pasos
+              </button>
+            </div>
+          </div>
+        </div>`
+      : `
+        <div class="alert alert-warning small mb-3">
+          <div class="fw-bold mb-1">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>Aún no tienes repositorio en esta olimpiada (@${esc(username)})
+          </div>
+          <div>
+            Los ejemplos debajo usan <code>&lt;tu-repo&gt;</code>. Registra tu equipo (o únete con tu Capitán) y esta guía se actualizará automáticamente con el enlace real de tu proyecto.
+          </div>
+          ${otherTeam ? `<button type="button" class="btn btn-xs btn-uptpc mt-2 js-switch-olympiad" data-switch-olympiad="${otherTeam.olympiadId}"><i class="bi bi-award me-1"></i>Usar mi repo de ${esc(otherTeam.olympiadName)} (UPTPC/${esc(otherTeam.githubRepo)})</button>` : ''}
+        </div>`;
+
+    const inviteStepHtml = `
+      <div class="p-3 rounded border" style="border-color: var(--uptpc-blue-border) !important;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+          <div class="fw-bold small">
+            <span class="badge bg-primary me-1">Paso 1</span>Acepta tu invitación en GitHub (Obligatorio)
+          </div>
+          <a href="${esc(guide.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-olimpiadas-cta">
+            <i class="bi bi-envelope-check me-1"></i>Abrir Invitaciones
+          </a>
+        </div>
+        <div class="small text-muted">
+          Antes de hacer <code>git push</code>, entra a
+          <a href="${esc(guide.invitationsUrl)}" target="_blank" rel="noopener" class="text-break">${esc(guide.invitationsUrl)}</a>
+          y pulsa <strong>Accept invitation</strong>. Sin esto, GitHub bloqueará tus subidas.
+        </div>
+      </div>`;
+
+    guideBox.innerHTML = `
+      ${targetBannerHtml}
+      <div class="d-flex flex-column gap-2 mb-3">
+        ${inviteStepHtml}
+        ${renderGitStepBlockHtml({
+          stepNumber: 2,
+          title: 'Configura tu usuario (solo la primera vez en esa PC)',
+          hint: `Si usas el correo de tu cuenta GitHub (o <code>${esc(guide.gitUserEmailHint)}</code>), tus commits contarán para <strong>@${esc(username)}</strong> en la Tabla de Avances.`,
+          commands: guide.firstTimeConfigCommands,
+        })}
+        ${renderGitStepBlockHtml({
+          stepNumber: 3,
+          title: `Descarga (clona) tu repositorio en tu PC (${state.gitProtocolMode.toUpperCase()})`,
+          hint:
+            state.gitProtocolMode === 'https'
+              ? 'Si Git te pide contraseña por HTTPS, pega tu <strong>Personal Access Token (PAT)</strong> de GitHub o inicia sesión en VS Code.'
+              : 'Usa este comando si ya agregaste tu llave pública SSH en tu cuenta de GitHub.',
+          commands: guide.cloneCommands,
+        })}
+        ${renderGitStepBlockHtml({
+          stepNumber: 4,
+          title: 'Crea tu rama de trabajo (opcional: avance o produccion)',
+          hint: 'Trabajar en <code>avance</code> evita dañar <code>main</code> mientras pruebas cambios.',
+          commands: guide.workBranchCommands,
+        })}
+        ${renderGitStepBlockHtml({
+          stepNumber: 5,
+          title: 'Guarda tus cambios y súbelos a GitHub',
+          hint: 'Ejecuta estos comandos cada vez que completes una mejora.',
+          commands: guide.saveAndPushCommands,
+        })}
+        ${renderGitStepBlockHtml({
+          stepNumber: 6,
+          title: 'Entrega final en la rama oficial main (la única que se evalúa)',
+          hint: 'Antes del cierre, fusiona tu trabajo en <code>main</code> y súbelo.',
+          commands: guide.deliverMainCommands,
+        })}
+      </div>
+      <div class="alert alert-light border small mb-0">
+        <i class="bi bi-info-circle me-1 text-primary"></i>
+        Después de hacer <code>git push</code>, entra a <strong>Tabla de Avances</strong> y presiona <strong>Sincronizar desde GitHub</strong> para ver tus commits en Turso.
+      </div>`;
+  }
+}
+
 function renderParticipantSessionCard(): void {
   updateGateVisibility();
   const curOly = getSelectedOlympiad();
   if (curOly) renderAlreadyRegisteredPanel(curOly);
+  renderWorkspaceRepoAndGitGuide();
   if (!state.participant) return;
 
   const avatar = byId<HTMLImageElement>('participant-avatar');
@@ -881,6 +1168,7 @@ async function refreshOlympiadData(): Promise<void> {
   await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
   const curOly = getSelectedOlympiad();
   if (curOly) renderAlreadyRegisteredPanel(curOly);
+  renderWorkspaceRepoAndGitGuide();
   await loadProgress();
 }
 
@@ -968,6 +1256,63 @@ async function initPortal(): Promise<void> {
         });
       }, 150);
     });
+  });
+
+  byId('git-mode-https').addEventListener('click', () => {
+    state.gitProtocolMode = 'https';
+    renderWorkspaceRepoAndGitGuide();
+  });
+
+  byId('git-mode-ssh').addEventListener('click', () => {
+    state.gitProtocolMode = 'ssh';
+    renderWorkspaceRepoAndGitGuide();
+  });
+
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+
+    const copyBtn = target.closest<HTMLButtonElement>('.js-copy-text');
+    if (copyBtn) {
+      const text = copyBtn.dataset.copyText ?? '';
+      if (text) void copyTextWithFeedback(copyBtn, text);
+      return;
+    }
+
+    if (target.closest('.js-goto-git-guide')) {
+      byId<HTMLButtonElement>('tab-btn-rules').click();
+      window.setTimeout(() => {
+        document.getElementById('portal-git-guide-card')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 150);
+      return;
+    }
+
+    if (target.closest('.js-goto-register-tab')) {
+      byId<HTMLButtonElement>('tab-btn-register').click();
+      window.setTimeout(() => {
+        document.getElementById('tab-register')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 150);
+      return;
+    }
+
+    const switchBtn = target.closest<HTMLElement>('.js-switch-olympiad');
+    if (switchBtn) {
+      const nextOlyId = Number(switchBtn.dataset.switchOlympiad);
+      if (nextOlyId && state.olympiads.some((o) => o.id === nextOlyId)) {
+        state.selectedOlympiadId = nextOlyId;
+        state.activeMyTeamId = null;
+        state.timelineUserFilter = '';
+        state.timelineBranchFilter = '';
+        renderOlympiadSelector();
+        void refreshOlympiadData();
+      }
+    }
   });
 
   document.querySelectorAll<HTMLButtonElement>('.js-open-git-pdf-modal').forEach((btn) => {

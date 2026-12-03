@@ -478,3 +478,111 @@ export function syncReadmeTemplateMembers(template: string, maxMembers: number):
 
   return normalized;
 }
+
+export type GitProtocolMode = 'https' | 'ssh';
+
+export interface PersonalizedGitGuide {
+  hasRepo: boolean;
+  repoSlug: string;
+  repoUrl: string;
+  invitationsUrl: string;
+  cloneUrl: string;
+  httpsUrl: string;
+  sshUrl: string;
+  gitUserName: string;
+  gitUserEmailHint: string;
+  firstTimeConfigCommands: string;
+  cloneCommands: string;
+  workBranchCommands: string;
+  saveAndPushCommands: string;
+  deliverMainCommands: string;
+  fullScript: string;
+}
+
+/**
+ * Generates beginner-friendly, personalized Git commands (HTTPS or SSH)
+ * tailored to the signed-in participant and their active repository.
+ */
+export function buildPersonalizedGitGuide(input: {
+  repoSlug?: string | null;
+  repoUrl?: string | null;
+  githubUsername?: string | null;
+  displayName?: string | null;
+  protocol?: GitProtocolMode;
+}): PersonalizedGitGuide {
+  const cleanRepo = (input.repoSlug ?? '').trim().replace(/^UPTPC\//i, '');
+  const hasRepo = cleanRepo.length > 0;
+  const repoSlug = hasRepo ? cleanRepo : '<tu-repo>';
+  const repoUrl = hasRepo
+    ? (input.repoUrl || `https://github.com/${GITHUB_ORG}/${repoSlug}`).replace(/\/+$/, '')
+    : `https://github.com/${GITHUB_ORG}/<tu-repo>`;
+  const invitationsUrl = `${repoUrl}/invitations`;
+  const httpsUrl = `${repoUrl}.git`;
+  const sshUrl = `git@github.com:${GITHUB_ORG}/${repoSlug}.git`;
+  const protocol: GitProtocolMode = input.protocol === 'ssh' ? 'ssh' : 'https';
+  const cloneUrl = protocol === 'ssh' ? sshUrl : httpsUrl;
+
+  const cleanUser = (input.githubUsername ?? '').trim().replace(/^@+/, '');
+  const rawName = (input.displayName ?? '').trim() || cleanUser || 'Tu Nombre';
+  const gitUserName = rawName.replace(/["`$\\]/g, '').trim() || cleanUser || 'Tu Nombre';
+  const gitUserEmailHint = cleanUser
+    ? `${cleanUser}@users.noreply.github.com`
+    : '<tu-usuario>@users.noreply.github.com';
+  const commitTag = cleanUser ? ` (${cleanUser})` : '';
+
+  const firstTimeConfigCommands = [
+    `git config --global user.name "${gitUserName}"`,
+    `git config --global user.email "${gitUserEmailHint}"`,
+  ].join('\n');
+
+  const cloneCommands = [`git clone ${cloneUrl}`, `cd ${repoSlug}`].join('\n');
+  const workBranchCommands = ['git checkout -b avance', 'git push -u origin avance'].join('\n');
+  const saveAndPushCommands = [
+    'git pull origin main',
+    'git add .',
+    `git commit -m "feat: describir avance realizado${commitTag}"`,
+    'git push',
+  ].join('\n');
+  const deliverMainCommands = [
+    'git checkout main',
+    'git pull origin main',
+    'git merge avance',
+    'git push origin main',
+  ].join('\n');
+
+  const fullScript = [
+    `# 1. Aceptar invitación primero en: ${invitationsUrl}`,
+    `# 2. Configurar Git (solo la primera vez en tu PC)`,
+    firstTimeConfigCommands,
+    '',
+    `# 3. Descargar (clonar) el repositorio en tu PC (${protocol.toUpperCase()})`,
+    cloneCommands,
+    '',
+    `# 4. Crear tu rama de trabajo opcional (avance o produccion)`,
+    workBranchCommands,
+    '',
+    `# 5. Guardar tus cambios y subir avances`,
+    saveAndPushCommands,
+    '',
+    `# 6. Consolidar entrega final en la rama oficial main (única evaluada)`,
+    deliverMainCommands,
+  ].join('\n');
+
+  return {
+    hasRepo,
+    repoSlug,
+    repoUrl,
+    invitationsUrl,
+    cloneUrl,
+    httpsUrl,
+    sshUrl,
+    gitUserName,
+    gitUserEmailHint,
+    firstTimeConfigCommands,
+    cloneCommands,
+    workBranchCommands,
+    saveAndPushCommands,
+    deliverMainCommands,
+    fullScript,
+  };
+}

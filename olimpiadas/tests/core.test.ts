@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { createClient } from '@libsql/client';
 import {
   buildInstitutionalRepoName,
+  buildPersonalizedGitGuide,
   computeTotalScore,
   isValidGitHubUsername,
   renderInstitutionalReadme,
@@ -160,6 +161,41 @@ describe('Shared utilities & README generator', () => {
 
   it('computes total score accurately', () => {
     assert.equal(computeTotalScore(75.5, 12.25), 87.75);
+  });
+
+  it('builds personalized HTTPS and SSH Git commands for signed-in users and falls back cleanly without a repo', () => {
+    const httpsGuide = buildPersonalizedGitGuide({
+      repoSlug: 'olimpiadas-2026-alfa',
+      repoUrl: 'https://github.com/UPTPC/olimpiadas-2026-alfa',
+      githubUsername: '@anadev',
+      displayName: 'Ana "Dev" Pérez',
+      protocol: 'https',
+    });
+    assert.equal(httpsGuide.hasRepo, true);
+    assert.equal(httpsGuide.cloneUrl, 'https://github.com/UPTPC/olimpiadas-2026-alfa.git');
+    assert.equal(httpsGuide.invitationsUrl, 'https://github.com/UPTPC/olimpiadas-2026-alfa/invitations');
+    assert.ok(httpsGuide.cloneCommands.includes('git clone https://github.com/UPTPC/olimpiadas-2026-alfa.git'));
+    assert.ok(httpsGuide.cloneCommands.includes('cd olimpiadas-2026-alfa'));
+    assert.ok(httpsGuide.firstTimeConfigCommands.includes('git config --global user.name "Ana Dev Pérez"'));
+    assert.ok(httpsGuide.firstTimeConfigCommands.includes('anadev@users.noreply.github.com'));
+    assert.ok(httpsGuide.saveAndPushCommands.includes('(anadev)'));
+
+    const sshGuide = buildPersonalizedGitGuide({
+      repoSlug: 'olimpiadas-2026-alfa',
+      githubUsername: 'anadev',
+      protocol: 'ssh',
+    });
+    assert.equal(sshGuide.cloneUrl, 'git@github.com:UPTPC/olimpiadas-2026-alfa.git');
+    assert.ok(sshGuide.cloneCommands.includes('git clone git@github.com:UPTPC/olimpiadas-2026-alfa.git'));
+
+    const fallbackGuide = buildPersonalizedGitGuide({
+      githubUsername: 'nuevo-user',
+      displayName: 'Usuario Nuevo',
+    });
+    assert.equal(fallbackGuide.hasRepo, false);
+    assert.equal(fallbackGuide.repoSlug, '<tu-repo>');
+    assert.ok(fallbackGuide.cloneCommands.includes('https://github.com/UPTPC/<tu-repo>.git'));
+    assert.ok(fallbackGuide.firstTimeConfigCommands.includes('nuevo-user@users.noreply.github.com'));
   });
 
   it('suggests next year edition cleanly when duplicating (2026 -> 2027)', () => {
