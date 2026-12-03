@@ -33,6 +33,7 @@ export function mapOlympiadRow(row: Row): Olympiad {
     githubTopic: String(row.github_topic),
     category: String(row.category || 'Desarrollo de Software'),
     maxMembers: Math.max(1, Number(row.max_members ?? 4)),
+    maxReposPerCaptain: Math.max(1, Number(row.max_repos_per_captain ?? 1)),
     description: row.description === null || row.description === undefined ? '' : String(row.description),
     imageUrl: row.image_url ? String(row.image_url) : null,
     readmeTemplate: String(row.readme_template),

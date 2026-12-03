@@ -608,7 +608,7 @@ describe('API router integration (in-memory libSQL)', () => {
     });
     assert.equal(rootProtected.status, 403);
 
-    // ADMIN can update readmeTemplate, and status stays ACTIVE even if sent
+    // ADMIN can update readmeTemplate and maxReposPerCaptain, while status stays ACTIVE even if sent
     const tplRes = await routeRequest({
       method: 'PATCH',
       route: `/olympiads/${olympiadId}`,
@@ -616,14 +616,39 @@ describe('API router integration (in-memory libSQL)', () => {
       headers: { cookie: adminCookie },
       rawBody: JSON.stringify({
         readmeTemplate: '# Nombre del Proyecto\n{{NOMBRE_PROYECTO}}\n# Nombre del Equipo\n{{NOMBRE_EQUIPO}}',
+        maxReposPerCaptain: 2,
         status: 'CLOSED',
       }),
       isHttps: false,
     });
     assert.equal(tplRes.status, 200);
-    const updatedOly = (tplRes.body as { data: { olympiad: { status: string; readmeTemplate: string } } }).data.olympiad;
+    const updatedOly = (
+      tplRes.body as { data: { olympiad: { status: string; readmeTemplate: string; maxReposPerCaptain: number } } }
+    ).data.olympiad;
     assert.equal(updatedOly.status, 'ACTIVE');
+    assert.equal(updatedOly.maxReposPerCaptain, 2);
     assert.ok(updatedOly.readmeTemplate.includes('{{NOMBRE_PROYECTO}}'));
+
+    // Restore maxReposPerCaptain back to 1 and reject out-of-range values
+    const invalidCapRes = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${olympiadId}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ maxReposPerCaptain: 0 }),
+      isHttps: false,
+    });
+    assert.equal(invalidCapRes.status, 400);
+
+    const restoreCapRes = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${olympiadId}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ maxReposPerCaptain: 1 }),
+      isHttps: false,
+    });
+    assert.equal(restoreCapRes.status, 200);
 
     // ADMIN can freeze main
     const freezeRes = await routeRequest({
@@ -1778,6 +1803,184 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
       assert.equal(signals.hasGitignoreOrEnvExample, true);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('enforces maxReposPerCaptain per selected olympiad configured from admin', async () => {
+    const prevGhToken = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = 'ghp_captain_limit_mock';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    try {
+      const loginRes = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      const superCookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      // Create an ADMIN user to test controlling maxReposPerCaptain from ADMIN role
+      await routeRequest({
+        method: 'POST',
+        route: '/users',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          username: 'ADMIN_CAP',
+          displayName: 'Admin Cap',
+          role: 'ADMIN',
+          password: 'adminpass123',
+        }),
+        isHttps: false,
+      });
+      const adminLogin = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'ADMIN_CAP', password: 'adminpass123' }),
+        isHttps: false,
+      });
+      const adminCookie = (adminLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      const olyRes = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada MultiRepo 2026',
+          slug: 'olimpiada-multirepo-2026',
+          githubTopic: 'multirepo-2026',
+          maxReposPerCaptain: 1,
+          status: 'ACTIVE',
+        }),
+        isHttps: false,
+      });
+      assert.equal(olyRes.status, 201);
+      const olympiadId = (olyRes.body as { data: { olympiad: { id: number; maxReposPerCaptain: number } } }).data.olympiad.id;
+
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const method = init?.method || 'GET';
+        if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
+          return new Response('', { status: 404 });
+        }
+        if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { name?: string };
+          const repo = bodyObj.name || 'repo-demo';
+          return new Response(
+            JSON.stringify({ name: repo, html_url: `https://github.com/UPTPC/${repo}` }),
+            { status: 201 }
+          );
+        }
+        if (url.includes('/topics') && method === 'PUT') {
+          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md')) {
+          return new Response(JSON.stringify({ sha: 'sha-readme', content: {} }), { status: 200 });
+        }
+        if (url.includes('/collaborators/') && method === 'PUT') {
+          return new Response('', { status: 201 });
+        }
+        return new Response('Unhandled mock URL: ' + url, { status: 500 });
+      }) as typeof fetch;
+
+      // 1st repo registration as captain @capuser succeeds
+      const reg1 = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Uno',
+          teamName: 'Equipo Cap Uno',
+          members: [
+            { name: 'Cap User', github: 'capuser', isCaptain: true },
+            { name: 'Mate Uno', github: 'mateone' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg1.status, 201);
+
+      // 2nd repo while maxReposPerCaptain === 1 is rejected with 409
+      const reg2Blocked = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Dos',
+          teamName: 'Equipo Cap Dos',
+          members: [{ name: 'Cap User', github: 'capuser', isCaptain: true }],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg2Blocked.status, 409);
+
+      // ADMIN raises maxReposPerCaptain to 2 for the selected olympiad
+      const raiseRes = await routeRequest({
+        method: 'PATCH',
+        route: `/olympiads/${olympiadId}`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({ maxReposPerCaptain: 2 }),
+        isHttps: false,
+      });
+      assert.equal(raiseRes.status, 200);
+      assert.equal(
+        (raiseRes.body as { data: { olympiad: { maxReposPerCaptain: number } } }).data.olympiad.maxReposPerCaptain,
+        2
+      );
+
+      // 2nd repo now succeeds for the same captain (even sharing teammate @mateone)
+      const reg2Allowed = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Dos',
+          teamName: 'Equipo Cap Dos',
+          members: [
+            { name: 'Cap User', github: 'capuser', isCaptain: true },
+            { name: 'Mate Uno', github: 'mateone' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg2Allowed.status, 201);
+
+      // 3rd repo exceeds maxReposPerCaptain === 2 -> blocked with 409
+      const reg3Blocked = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Proyecto Tres',
+          teamName: 'Equipo Cap Tres',
+          members: [{ name: 'Cap User', github: 'capuser', isCaptain: true }],
+        }),
+        isHttps: false,
+      });
+      assert.equal(reg3Blocked.status, 409);
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
+      if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGhToken;
     }
   });
 });

@@ -18,6 +18,7 @@ import {
   buildGitHubRepoName,
   buildInstitutionalRepoName,
   DEFAULT_OLYMPIAD_CATEGORY,
+  getTeamCaptain,
   isTeamCaptain,
   isValidGitHubUsername,
   MAX_TEAM_MEMBERS,
@@ -181,6 +182,14 @@ function sanitizeOlympiadImageUrl(raw: unknown): string | null {
   return trimmed;
 }
 
+function parseMaxReposPerCaptain(raw: unknown, fallback = 1): number {
+  const val = raw !== undefined ? Number(raw) : fallback;
+  if (!Number.isInteger(val) || val < 1 || val > 20) {
+    throw new HttpError(400, 'El máximo de repositorios por capitán debe estar entre 1 y 20.');
+  }
+  return val;
+}
+
 async function createOlympiadRecord(
   client: Client,
   userId: number,
@@ -190,6 +199,7 @@ async function createOlympiadRecord(
     githubTopic: unknown;
     category: unknown;
     maxMembers: unknown;
+    maxReposPerCaptain?: unknown;
     description?: unknown;
     imageUrl?: unknown;
     status: unknown;
@@ -217,6 +227,7 @@ async function createOlympiadRecord(
   if (!Number.isInteger(maxMembersRaw) || maxMembersRaw < 1 || maxMembersRaw > 20) {
     throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
   }
+  const maxReposPerCaptain = parseMaxReposPerCaptain(input.maxReposPerCaptain, 1);
 
   const description = sanitizeOlympiadDescription(input.description);
   const imageUrl = sanitizeOlympiadImageUrl(input.imageUrl);
@@ -241,9 +252,21 @@ async function createOlympiadRecord(
   }
 
   const ins = await client.execute({
-    sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, description, image_url, readme_template, status, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [name, slug, githubTopic, category, maxMembersRaw, description, imageUrl, readmeTemplate, status, userId],
+    sql: `INSERT INTO olympiads (name, slug, github_topic, category, max_members, max_repos_per_captain, description, image_url, readme_template, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      name,
+      slug,
+      githubTopic,
+      category,
+      maxMembersRaw,
+      maxReposPerCaptain,
+      description,
+      imageUrl,
+      readmeTemplate,
+      status,
+      userId,
+    ],
   });
 
   return getOlympiadOrThrow(client, Number(ins.lastInsertRowid));
@@ -853,6 +876,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         githubTopic: body.githubTopic,
         category: body.category,
         maxMembers: body.maxMembers,
+        maxReposPerCaptain: body.maxReposPerCaptain,
         description: body.description,
         imageUrl: body.imageUrl,
         status: body.status,
@@ -877,6 +901,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           githubTopic: body.githubTopic,
           category: body.category ?? source.category,
           maxMembers: body.maxMembers ?? source.maxMembers,
+          maxReposPerCaptain: body.maxReposPerCaptain ?? source.maxReposPerCaptain,
           description: body.description !== undefined ? body.description : source.description,
           imageUrl: body.imageUrl !== undefined ? body.imageUrl : source.imageUrl,
           status: body.status ?? 'DRAFT',
@@ -922,12 +947,13 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         body.readmeTemplate !== undefined
           ? requireNonEmptyString(body.readmeTemplate, 'plantilla README.md', 40000)
           : current.readmeTemplate;
+      const maxReposPerCaptain = parseMaxReposPerCaptain(body.maxReposPerCaptain, current.maxReposPerCaptain);
 
       if (user.role === 'ADMIN') {
-        // ADMIN can manage README template, while SUPER_ADMIN manages metadata/status
+        // ADMIN can manage README template and max_repos_per_captain, while SUPER_ADMIN manages metadata/status
         await client.execute({
-          sql: 'UPDATE olympiads SET readme_template = ? WHERE id = ?',
-          args: [readmeTemplate, olympiadId],
+          sql: 'UPDATE olympiads SET readme_template = ?, max_repos_per_captain = ? WHERE id = ?',
+          args: [readmeTemplate, maxReposPerCaptain, olympiadId],
         });
       } else {
         const name = body.name !== undefined ? requireNonEmptyString(body.name, 'nombre', 120) : current.name;
@@ -972,7 +998,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
         await client.execute({
           sql: `UPDATE olympiads
-                SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, description = ?, image_url = ?, readme_template = ?, status = ?
+                SET name = ?, slug = ?, github_topic = ?, category = ?, max_members = ?, max_repos_per_captain = ?, description = ?, image_url = ?, readme_template = ?, status = ?
                 WHERE id = ?`,
           args: [
             name,
@@ -980,6 +1006,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
             githubTopic,
             category,
             maxMembers,
+            maxReposPerCaptain,
             description,
             imageUrl,
             finalTemplate,
@@ -1215,19 +1242,48 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         sql: 'SELECT id, team_name, members_json FROM olympiad_teams WHERE olympiad_id = ?',
         args: [olympiadId],
       });
-      const memberToTeam = new Map<string, string>();
+      const maxReposPerCaptain = Math.max(1, olympiad.maxReposPerCaptain || 1);
+      const captain = getTeamCaptain(members)!;
+      const captainKey = captain.github.toLowerCase();
+      const captainTeams: string[] = [];
+      const memberTeamsMap = new Map<string, string[]>();
+
       for (const row of existingTeamsRes.rows) {
         const tName = String(row.team_name ?? '');
-        for (const m of parseMembersJson(String(row.members_json ?? '[]'))) {
-          memberToTeam.set(m.github.toLowerCase(), tName);
+        const parsedMembers = parseMembersJson(String(row.members_json ?? '[]'));
+        if (isTeamCaptain(parsedMembers, captain.github)) {
+          captainTeams.push(tName);
+        }
+        for (const m of parsedMembers) {
+          const k = m.github.toLowerCase();
+          const list = memberTeamsMap.get(k) ?? [];
+          list.push(tName);
+          memberTeamsMap.set(k, list);
         }
       }
+
+      if (captainTeams.length >= maxReposPerCaptain) {
+        throw new HttpError(
+          409,
+          maxReposPerCaptain === 1
+            ? `El capitán @${captain.github} ya creó 1 repositorio ("${captainTeams[0]}") en esta olimpiada. Máximo permitido: 1.`
+            : `El capitán @${captain.github} ya creó ${captainTeams.length} repositorio(s) en esta olimpiada (máximo permitido por capitán: ${maxReposPerCaptain}).`
+        );
+      }
+
       for (const member of members) {
-        const conflictTeam = memberToTeam.get(member.github.toLowerCase());
-        if (conflictTeam) {
+        const key = member.github.toLowerCase();
+        const joinedTeams = memberTeamsMap.get(key) ?? [];
+        if (maxReposPerCaptain === 1 && joinedTeams.length > 0) {
           throw new HttpError(
             409,
-            `El integrante @${member.github} ya pertenece al equipo "${conflictTeam}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+            `El integrante @${member.github} ya pertenece al equipo "${joinedTeams[0]}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+          );
+        }
+        if (maxReposPerCaptain > 1 && key !== captainKey && joinedTeams.length >= maxReposPerCaptain) {
+          throw new HttpError(
+            409,
+            `El integrante @${member.github} ya participa en ${joinedTeams.length} equipo(s) dentro de esta olimpiada (máximo ${maxReposPerCaptain}).`
           );
         }
       }
@@ -1478,27 +1534,6 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         }
       }
 
-      const otherTeamsRes = await client.execute({
-        sql: 'SELECT team_name, members_json FROM olympiad_teams WHERE olympiad_id = ? AND id != ?',
-        args: [currentTeam.olympiadId, teamId],
-      });
-      const otherMembersMap = new Map<string, string>();
-      for (const row of otherTeamsRes.rows) {
-        const tName = String(row.team_name ?? '');
-        for (const m of parseMembersJson(String(row.members_json ?? '[]'))) {
-          otherMembersMap.set(m.github.toLowerCase(), tName);
-        }
-      }
-      for (const m of nextMembers) {
-        const conflictTeam = otherMembersMap.get(m.github.toLowerCase());
-        if (conflictTeam) {
-          throw new HttpError(
-            409,
-            `El integrante @${m.github} ya pertenece al equipo "${conflictTeam}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
-          );
-        }
-      }
-
       // Garantizar un único capitán
       const captainIdx = nextMembers.findIndex((m) => m.isCaptain);
       const resolvedCaptainIdx = captainIdx >= 0 ? captainIdx : 0;
@@ -1506,6 +1541,53 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         if (idx === resolvedCaptainIdx) m.isCaptain = true;
         else delete m.isCaptain;
       });
+      const nextCaptain = nextMembers[resolvedCaptainIdx]!;
+
+      const otherTeamsRes = await client.execute({
+        sql: 'SELECT team_name, members_json FROM olympiad_teams WHERE olympiad_id = ? AND id != ?',
+        args: [currentTeam.olympiadId, teamId],
+      });
+      const maxReposPerCaptain = Math.max(1, olympiad.maxReposPerCaptain || 1);
+      const otherCaptainTeams: string[] = [];
+      const otherMembersMap = new Map<string, string[]>();
+
+      for (const row of otherTeamsRes.rows) {
+        const tName = String(row.team_name ?? '');
+        const parsedOther = parseMembersJson(String(row.members_json ?? '[]'));
+        if (isTeamCaptain(parsedOther, nextCaptain.github)) {
+          otherCaptainTeams.push(tName);
+        }
+        for (const m of parsedOther) {
+          const k = m.github.toLowerCase();
+          const list = otherMembersMap.get(k) ?? [];
+          list.push(tName);
+          otherMembersMap.set(k, list);
+        }
+      }
+
+      if (otherCaptainTeams.length >= maxReposPerCaptain) {
+        throw new HttpError(
+          409,
+          `@${nextCaptain.github} ya figura como capitán en ${otherCaptainTeams.length} repositorio(s) de esta olimpiada (máximo permitido: ${maxReposPerCaptain}).`
+        );
+      }
+
+      for (const m of nextMembers) {
+        const k = m.github.toLowerCase();
+        const joinedOther = otherMembersMap.get(k) ?? [];
+        if (maxReposPerCaptain === 1 && joinedOther.length > 0) {
+          throw new HttpError(
+            409,
+            `El integrante @${m.github} ya pertenece al equipo "${joinedOther[0]}" en esta olimpiada. Solo se permite 1 equipo por integrante.`
+          );
+        }
+        if (maxReposPerCaptain > 1 && k !== nextCaptain.github.toLowerCase() && joinedOther.length >= maxReposPerCaptain) {
+          throw new HttpError(
+            409,
+            `El integrante @${m.github} ya participa en ${joinedOther.length} otro(s) equipo(s) de esta olimpiada (máximo ${maxReposPerCaptain}).`
+          );
+        }
+      }
 
       const oldMap = new Map(currentTeam.members.map((m) => [m.github.toLowerCase(), m]));
       const newMap = new Map(nextMembers.map((m) => [m.github.toLowerCase(), m]));

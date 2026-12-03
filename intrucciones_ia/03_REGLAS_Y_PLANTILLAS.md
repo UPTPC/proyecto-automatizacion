@@ -7,15 +7,15 @@
   - Crea y gestiona cuentas `ADMIN` y `EVALUADOR`.
   - Gestiona equipos, integrantes/roles, rúbricas (`RUBRIC_PRESET_CRITERIA` o personalizadas), ejecuta auto-evaluación determinística, califica, congela `main` y asigna bonos.
 - **`ADMIN`**:
-  - Edita `readme_template` de olimpiadas existentes.
+  - Edita `readme_template` y `max_repos_per_captain` (cantidad máxima de repositorios por capitán) de la olimpiada seleccionada.
   - Configura rúbricas, ejecuta auto-evaluación determinística (`POST /olympiads/:id/auto-evaluate`), califica rúbricas por equipo y congela/descongela `main`.
   - NO puede crear `SUPER_ADMIN`, crear usuarios ni alterar `CIENCIA_TECNOLOGIA`.
 - **`EVALUADOR`**:
   - Ve exclusivamente los proyectos participantes de la olimpiada.
   - Asigna `manual_bonus_score` y `evaluator_notes` (`Puntaje Total = Rúbrica + Manual`).
 - **Participante / Equipo y Capitán** (`/olimpiadas/`):
-  - Selecciona olimpiada `ACTIVE`, registra proyecto/equipo e integrantes con roles (`TEAM_MEMBER_ROLES`, 1-20 según `max_members`, 1 equipo por integrante en cada olimpiada; el primer integrante o marcado `isCaptain` es el **Capitán**).
-  - El **Capitán** puede editar proyecto, nombre del equipo, nombre del repositorio, integrantes, roles y capitanía (`PATCH /teams/:id/members`), lo que sincroniza colaboradores, renombra en GitHub si aplica, actualiza/valida `README.md` y deja bitácora `MEMBER_CHANGE`.
+  - Selecciona olimpiada `ACTIVE`, registra proyecto/equipo e integrantes con roles (`TEAM_MEMBER_ROLES`, 1-20 según `max_members`, respetando el cupo `max_repos_per_captain` configurado en la olimpiada; el primer integrante o marcado `isCaptain` es el **Capitán**).
+  - El **Capitán** puede editar proyecto, nombre del equipo, nombre del repositorio, integrantes, roles y capitanía (`PUT /teams/:id/members`), lo que sincroniza colaboradores, renombra en GitHub si aplica, actualiza/valida `README.md` y deja bitácora `MEMBER_CHANGE`.
   - Consulta los criterios de rúbrica configurados para la olimpiada (pestañas Registrar/Editar Equipo, Reglas/Rúbrica y Clasificación), su tabla de avances (`COMMIT`, `BRANCH`, `MERGE`) respaldada en Turso y la clasificación oficial.
 
 ## Variables de Plantilla `README.md` (`olimpiadas/shared/readme.ts`)

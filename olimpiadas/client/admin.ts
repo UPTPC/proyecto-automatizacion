@@ -394,6 +394,11 @@ function applyRoleVisibility(user: AuthUser): void {
   const quickActions = byId('quick-oly-actions');
   quickActions.classList.toggle('d-none', !isSuper);
   quickActions.classList.toggle('d-flex', isSuper);
+
+  const quickCaptainLimitBox = byId('quick-captain-limit-box');
+  const canEditLimit = canEditTemplateAndRubrics(user.role);
+  quickCaptainLimitBox.classList.toggle('d-none', !canEditLimit);
+  quickCaptainLimitBox.classList.toggle('d-flex', canEditLimit);
 }
 
 function renderOlympiadSelectAndEditor(): void {
@@ -404,6 +409,8 @@ function renderOlympiadSelectAndEditor(): void {
   const dupBtn = byId<HTMLButtonElement>('btn-open-duplicate');
   const delBtn = byId<HTMLButtonElement>('btn-delete-olympiad');
   const emptyCta = byId<HTMLDivElement>('empty-olympiads-cta');
+  const quickCapInput = byId<HTMLInputElement>('quick-max-repos-captain');
+  const quickCapBtn = byId<HTMLButtonElement>('btn-save-captain-limit');
 
   const isSuper = Boolean(state.user && canManageOlympiads(state.user.role));
   const showEmptyCta = isSuper && state.olympiads.length === 0;
@@ -417,6 +424,8 @@ function renderOlympiadSelectAndEditor(): void {
     toggleBtn.disabled = true;
     dupBtn.disabled = true;
     delBtn.disabled = true;
+    quickCapInput.disabled = true;
+    quickCapBtn.disabled = true;
     byId<HTMLTextAreaElement>('edit-oly-template').value = '';
     return;
   }
@@ -438,15 +447,19 @@ function renderOlympiadSelectAndEditor(): void {
   toggleBtn.disabled = !current;
   dupBtn.disabled = !current;
   delBtn.disabled = !current;
+  quickCapInput.disabled = !current;
+  quickCapBtn.disabled = !current;
 
   if (current) {
     badge.innerHTML = olympiadStatusBadge(current.status);
-    categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> <span class="badge bg-light text-dark border ms-1">Máx. ${current.maxMembers} integrantes</span> Topic: <code>${esc(current.githubTopic)}</code>`;
+    categoryEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-tag-fill me-1"></i>${esc(current.category)}</span> <span class="badge bg-light text-dark border ms-1">Máx. ${current.maxMembers} integrantes</span> <span class="badge bg-light text-dark border ms-1">Máx. ${current.maxReposPerCaptain} repo(s)/capitán</span> Topic: <code>${esc(current.githubTopic)}</code>`;
     byId<HTMLInputElement>('edit-oly-name').value = current.name;
     byId<HTMLInputElement>('edit-oly-slug').value = current.slug;
     byId<HTMLInputElement>('edit-oly-topic').value = current.githubTopic;
     byId<HTMLSelectElement>('edit-oly-status').value = current.status;
     byId<HTMLInputElement>('edit-oly-max-members').value = String(current.maxMembers);
+    byId<HTMLInputElement>('edit-oly-max-repos-captain').value = String(current.maxReposPerCaptain);
+    quickCapInput.value = String(current.maxReposPerCaptain);
     byId<HTMLTextAreaElement>('edit-oly-description').value = current.description || '';
     setEventImageState('edit-oly', current.imageUrl);
     setCategoryPickerValue(EDIT_CAT_PICKER, current.category);
@@ -992,6 +1005,7 @@ async function initAdmin(): Promise<void> {
           githubTopic: byId<HTMLInputElement>('new-oly-topic').value.trim(),
           category: getCategoryPickerValue(NEW_CAT_PICKER),
           maxMembers: Number(byId<HTMLInputElement>('new-oly-max-members').value),
+          maxReposPerCaptain: Number(byId<HTMLInputElement>('new-oly-max-repos-captain').value),
           description: byId<HTMLTextAreaElement>('new-oly-description').value.trim(),
           imageUrl: byId<HTMLInputElement>('new-oly-image-url').value.trim() || null,
           status: byId<HTMLSelectElement>('new-oly-status').value as OlympiadStatus,
@@ -999,6 +1013,7 @@ async function initAdmin(): Promise<void> {
       });
       byId<HTMLFormElement>('create-olympiad-form').reset();
       byId<HTMLInputElement>('new-oly-max-members').value = '4';
+      byId<HTMLInputElement>('new-oly-max-repos-captain').value = '1';
       setEventImageState('new-oly', null);
       setCategoryPickerValue(NEW_CAT_PICKER, DEFAULT_OLYMPIAD_CATEGORY);
       state.selectedOlympiadId = data.olympiad.id;
@@ -1012,11 +1027,44 @@ async function initAdmin(): Promise<void> {
           { label: 'Nombre', value: data.olympiad.name },
           { label: 'Categoría', value: data.olympiad.category },
           { label: 'Máx. integrantes', value: String(data.olympiad.maxMembers) },
+          { label: 'Máx. repos / capitán', value: String(data.olympiad.maxReposPerCaptain) },
           { label: 'Estado', value: data.olympiad.status },
         ]
       );
     } catch (err) {
       showAdminResult(err instanceof Error ? err.message : 'Error creando olimpiada.', 'danger');
+    }
+  });
+
+  byId('btn-save-captain-limit').addEventListener('click', async () => {
+    const current = getSelectedOlympiad();
+    if (!current || !state.user || !canEditTemplateAndRubrics(state.user.role)) return;
+    const val = Number(byId<HTMLInputElement>('quick-max-repos-captain').value);
+    if (!Number.isInteger(val) || val < 1 || val > 20) {
+      showAdminResult('El máximo de repositorios por capitán debe ser un entero entre 1 y 20.', 'warning');
+      return;
+    }
+    const btn = byId<HTMLButtonElement>('btn-save-captain-limit');
+    btn.disabled = true;
+    try {
+      const updated = await apiRequest<{ olympiad: Olympiad }>(`/olympiads/${current.id}`, {
+        method: 'PATCH',
+        body: { maxReposPerCaptain: val },
+      });
+      await loadOlympiads();
+      showAdminResult(
+        `Límite actualizado: cada capitán puede crear hasta ${updated.olympiad.maxReposPerCaptain} repositorio(s) en "${updated.olympiad.name}".`,
+        'success',
+        'Límite por Capitán Actualizado',
+        [
+          { label: 'Olimpiada', value: updated.olympiad.name },
+          { label: 'Máx. repos / capitán', value: String(updated.olympiad.maxReposPerCaptain) },
+        ]
+      );
+    } catch (err) {
+      showAdminResult(err instanceof Error ? err.message : 'Error actualizando límite por capitán.', 'danger');
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -1075,6 +1123,7 @@ async function initAdmin(): Promise<void> {
     byId<HTMLInputElement>('dup-oly-slug').value = suggestion.slug;
     byId<HTMLInputElement>('dup-oly-topic').value = suggestion.githubTopic;
     byId<HTMLInputElement>('dup-oly-max-members').value = String(current.maxMembers);
+    byId<HTMLInputElement>('dup-oly-max-repos-captain').value = String(current.maxReposPerCaptain);
     byId<HTMLTextAreaElement>('dup-oly-description').value = current.description || '';
     setEventImageState('dup-oly', current.imageUrl);
     setCategoryPickerValue(DUP_CAT_PICKER, current.category);
@@ -1098,6 +1147,7 @@ async function initAdmin(): Promise<void> {
             githubTopic: byId<HTMLInputElement>('dup-oly-topic').value.trim(),
             category: getCategoryPickerValue(DUP_CAT_PICKER),
             maxMembers: Number(byId<HTMLInputElement>('dup-oly-max-members').value),
+            maxReposPerCaptain: Number(byId<HTMLInputElement>('dup-oly-max-repos-captain').value),
             description: byId<HTMLTextAreaElement>('dup-oly-description').value.trim(),
             imageUrl: byId<HTMLInputElement>('dup-oly-image-url').value.trim() || null,
             status: byId<HTMLSelectElement>('dup-oly-status').value as OlympiadStatus,
@@ -1118,6 +1168,7 @@ async function initAdmin(): Promise<void> {
           { label: 'Nueva edición', value: data.olympiad.name },
           { label: 'Categoría', value: data.olympiad.category },
           { label: 'Máx. integrantes', value: String(data.olympiad.maxMembers) },
+          { label: 'Máx. repos / capitán', value: String(data.olympiad.maxReposPerCaptain) },
           { label: 'Rúbricas copiadas', value: String(data.copiedRubricsCount) },
         ]
       );
@@ -1131,6 +1182,7 @@ async function initAdmin(): Promise<void> {
     if (!state.selectedOlympiadId || !state.user) return;
     const body: Record<string, unknown> = {
       readmeTemplate: byId<HTMLTextAreaElement>('edit-oly-template').value,
+      maxReposPerCaptain: Number(byId<HTMLInputElement>('edit-oly-max-repos-captain').value),
     };
     if (canManageOlympiads(state.user.role)) {
       body.name = byId<HTMLInputElement>('edit-oly-name').value.trim();
@@ -1174,6 +1226,7 @@ async function initAdmin(): Promise<void> {
           { label: 'Olimpiada', value: updated.olympiad.name },
           { label: 'Categoría', value: updated.olympiad.category },
           { label: 'Máx. integrantes', value: String(updated.olympiad.maxMembers) },
+          { label: 'Máx. repos / capitán', value: String(updated.olympiad.maxReposPerCaptain) },
           { label: 'Estado', value: updated.olympiad.status },
           { label: 'Plantilla README.md', value: `${updated.olympiad.readmeTemplate.length} caracteres` },
           ...closureDetails,

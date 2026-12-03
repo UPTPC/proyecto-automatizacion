@@ -7,7 +7,7 @@
 ## Tablas en Turso (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`)
 Ver SQL completo en `olimpiadas/sql/schema.sql`.
 1. `olympiad_users`: `id, username, password_hash, role ('SUPER_ADMIN'|'ADMIN'|'EVALUADOR'), display_name, is_active, created_at`
-2. `olympiads`: `id, name, slug, github_topic, category, max_members, description, image_url, readme_template, status ('DRAFT'|'ACTIVE'|'CLOSED'), created_by, created_at`
+2. `olympiads`: `id, name, slug, github_topic, category, max_members, max_repos_per_captain, description, image_url, readme_template, status ('DRAFT'|'ACTIVE'|'CLOSED'), created_by, created_at`
 3. `olympiad_rubrics`: `id, olympiad_id, title, description, max_points, sort_order`
 4. `olympiad_teams`: `id, olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description, rubric_score, manual_bonus_score, evaluator_notes, main_frozen, last_synced_at, created_at`
 5. `olympiad_team_scores`: `id, team_id, rubric_id, score, updated_by, updated_at`
@@ -25,15 +25,15 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /users`, `POST /users`, `PATCH /users/:id`, `DELETE /users/:id`: Solo `SUPER_ADMIN` (CRUD total de `ADMIN`/`EVALUADOR`, protege eliminación/alteración de `CIENCIA_TECNOLOGIA`).
 - `GET /olympiads` (`?scope=all` si autenticado): Lista olimpiadas (incluye `category`).
 - `GET /olympiads/default-template`: Devuelve borrador oficial (`SUPER_ADMIN`/`ADMIN`).
-- `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`). Al cambiar a `CLOSED`, `PATCH /olympiads/:id` congela `main` y `produccion` en GitHub y devuelve `closureSummary`.
+- `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` edita `readmeTemplate` y `maxReposPerCaptain`). Al cambiar a `CLOSED`, `PATCH /olympiads/:id` congela `main` y `produccion` en GitHub y devuelve `closureSummary`.
 - `POST /olympiads/:id/auto-evaluate`: (`SUPER_ADMIN`/`ADMIN`) Sincroniza commits/ramas/merges por equipo (`syncSingleTeam`), inspecciona el árbol `HEAD`/`main` en GitHub (`inspectRepositoryForDeterministicEval`), calcula puntajes determinísticos (`scoreRubricDeterministically`), guarda en `olympiad_team_scores` vía batch SQL, recalcula `rubric_score`, actualiza notas `[Auto-Eval]` y devuelve `results` + `warnings`.
 - `POST /uploads/olympiad-image`: Sube imagen de evento (PNG/JPG/WEBP/GIF <= 3 MB) a Cloudflare R2 vía SigV4 y devuelve `imageUrl` público (`SUPER_ADMIN`).
 - `GET /resources/git-cheatsheet` (`?download=1` opcional): Sirve la Hoja de Referencia GitHub Git (PDF en Cloudflare R2 `docs/hoja-referencia-github-git.pdf`) en modo `inline` (para visor modal) o `attachment` (descarga directa).
 - `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Consulta pública de criterios (usada por `/olimpiadas/` y `/olimpiadas/admin/`) y gestión CRUD (`SUPER_ADMIN`/`ADMIN`).
 - `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M` (excluye `MEMBER_CHANGE`).
 - `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).
-- `PATCH /teams/:id/members`: Permite al Capitán del equipo (`isTeamCaptain`) o a `SUPER_ADMIN` editar proyecto, nombre del equipo, nombre de repositorio (renombrado en GitHub), integrantes, roles y capitanía, sincronizando colaboradores, regenerando/validando `README.md` y registrando bitácora `MEMBER_CHANGE`.
-- `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso. (1 equipo por integrante en la misma olimpiada).
+- `PUT /teams/:id/members`: Permite al Capitán del equipo (`isTeamCaptain`) o a `SUPER_ADMIN` editar proyecto, nombre del equipo, nombre de repositorio (renombrado en GitHub), integrantes, roles y capitanía, sincronizando colaboradores, regenerando/validando `README.md` y registrando bitácora `MEMBER_CHANGE`.
+- `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso respetando `max_members` y `max_repos_per_captain`.
 - `GET /teams/:id/scores`: Detalle de rúbricas y puntajes del equipo (staff).
 - `PUT /teams/:id/rubric-scores`: Guarda puntajes de rúbrica y recalcula `rubric_score` (`SUPER_ADMIN`/`ADMIN`).
 - `PATCH /teams/:id/bonus`: Actualiza `manual_bonus_score` y `evaluator_notes` (`SUPER_ADMIN`/`ADMIN`/`EVALUADOR`).

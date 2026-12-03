@@ -28,6 +28,7 @@ export interface Olympiad {
   githubTopic: string;
   category: string;
   maxMembers: number;
+  maxReposPerCaptain: number;
   description: string;
   imageUrl: string | null;
   readmeTemplate: string;

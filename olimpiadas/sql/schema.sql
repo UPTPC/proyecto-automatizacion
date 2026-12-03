@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS olympiads (
   github_topic TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'Desarrollo de Software',
   max_members INTEGER NOT NULL DEFAULT 4,
+  max_repos_per_captain INTEGER NOT NULL DEFAULT 1,
   description TEXT NOT NULL DEFAULT '',
   image_url TEXT,
   readme_template TEXT NOT NULL,

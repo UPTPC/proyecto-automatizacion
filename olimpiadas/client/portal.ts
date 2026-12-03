@@ -249,6 +249,7 @@ function renderOlympiadSelector(): void {
         <i class="bi bi-tag-fill me-1"></i>${esc(current.category)}
       </span>
       <span class="badge bg-light text-dark border me-1">Máx. ${current.maxMembers} integrantes</span>
+      <span class="badge bg-light text-dark border me-1">Máx. ${current.maxReposPerCaptain} repo(s)/capitán</span>
       Topic: <code>${esc(current.githubTopic)}</code>
     `;
 
@@ -315,6 +316,10 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
   if (!panel || !form) return;
 
   const myTeamsInOly = getMyTeamsInSelectedOlympiad();
+  const maxReposPerCaptain = Math.max(1, current.maxReposPerCaptain || 1);
+  const username = state.participant?.githubUsername || '';
+  const captainTeamsInOly = myTeamsInOly.filter((t) => isTeamCaptain(t.members, username));
+
   if (myTeamsInOly.length === 0) {
     panel.classList.add('d-none');
     panel.innerHTML = '';
@@ -329,38 +334,70 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     return;
   }
 
-  const team = myTeamsInOly[0]!;
-  const isCap = isTeamCaptain(team.members, state.participant?.githubUsername || '');
+  const team = myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0]!;
+  const isCap = isTeamCaptain(team.members, username);
+  const canCreateAnotherRepo =
+    current.status === 'ACTIVE' && maxReposPerCaptain > 1 && captainTeamsInOly.length < maxReposPerCaptain;
 
   if (tabBtn) {
-    tabBtn.innerHTML = isCap
-      ? '<i class="bi bi-pencil-square me-1"></i>Editar Equipo'
-      : '<i class="bi bi-people-fill me-1"></i>Mi Equipo';
+    tabBtn.innerHTML = canCreateAnotherRepo
+      ? '<i class="bi bi-plus-circle me-1"></i>Equipos / Nuevo Repo'
+      : isCap
+        ? '<i class="bi bi-pencil-square me-1"></i>Editar Equipo'
+        : '<i class="bi bi-people-fill me-1"></i>Mi Equipo';
   }
   if (titleEl) {
-    titleEl.textContent = isCap
-      ? 'Editar Equipo, Integrantes, Roles y Repositorio'
-      : 'Tu Equipo Inscrito en esta Olimpiada';
+    titleEl.textContent = canCreateAnotherRepo
+      ? `Gestionar Equipos o Crear Nuevo Repositorio (${captainTeamsInOly.length}/${maxReposPerCaptain})`
+      : isCap
+        ? 'Editar Equipo, Integrantes, Roles y Repositorio'
+        : 'Tu Equipo Inscrito en esta Olimpiada';
   }
   if (subtitleEl) {
     subtitleEl.textContent =
-      'Solo se permite 1 equipo por integrante en cada olimpiada. Desde aquí puedes revisar el equipo y (si eres Capitán) editar usuarios, roles, nombre del equipo o repositorio.';
+      maxReposPerCaptain === 1
+        ? 'Solo se permite 1 equipo/repositorio por integrante en cada olimpiada. Desde aquí puedes revisar el equipo y (si eres Capitán) editar usuarios, roles, nombre del equipo o repositorio.'
+        : `Esta olimpiada permite hasta ${maxReposPerCaptain} repositorio(s) por Capitán. Puedes editar tus equipos actuales o crear un nuevo repositorio abajo mientras tengas cupo disponible.`;
   }
 
-  form.classList.add('d-none');
+  form.classList.toggle('d-none', !canCreateAnotherRepo);
   panel.classList.remove('d-none');
 
-  const mountKey = `${team.id}:${isCap ? 'cap' : 'mem'}:${team.teamName}:${team.githubRepo}:${team.projectName}:${team.members.map((m) => `${m.github}:${m.role || ''}:${m.isCaptain ? 1 : 0}`).join(',')}`;
+  const multiTeamSelectorHtml =
+    myTeamsInOly.length > 1
+      ? `<div class="mb-3">
+           <label for="inline-team-select" class="form-label small fw-semibold mb-1">Selecciona cuál de tus equipos/repositorios editar:</label>
+           <select id="inline-team-select" class="form-select form-select-sm js-active-team-select">
+             ${myTeamsInOly
+               .map(
+                 (t) =>
+                   `<option value="${t.id}" ${t.id === team.id ? 'selected' : ''}>${esc(t.teamName)} — UPTPC/${esc(t.githubRepo)}</option>`
+               )
+               .join('')}
+           </select>
+         </div>`
+      : '';
+
+  const mountKey = `${team.id}:${isCap ? 'cap' : 'mem'}:${canCreateAnotherRepo ? 1 : 0}:${maxReposPerCaptain}:${captainTeamsInOly.length}:${myTeamsInOly.length}:${team.teamName}:${team.githubRepo}:${team.projectName}:${team.members.map((m) => `${m.github}:${m.role || ''}:${m.isCaptain ? 1 : 0}`).join(',')}`;
   if (panel.dataset.mountedKey === mountKey) return;
   panel.dataset.mountedKey = mountKey;
 
+  const extraRepoHint = canCreateAnotherRepo
+    ? `<div class="mt-2 small fw-semibold text-success">
+         <i class="bi bi-plus-circle-fill me-1"></i>Cupo como Capitán: ${captainTeamsInOly.length} de ${maxReposPerCaptain} repositorio(s). Puedes registrar otro proyecto en el formulario de abajo.
+       </div>`
+    : '';
+
   if (isCap) {
     panel.innerHTML = `
+      ${multiTeamSelectorHtml}
       <div class="alert alert-info small py-2 mb-3">
         <i class="bi bi-star-fill text-warning me-1"></i>
-        <strong>Modo Capitán activo:</strong> Ya estás inscrito en esta olimpiada (1 equipo por participante). Edita abajo tu proyecto, nombre del equipo, repositorio (<code>UPTPC/${esc(team.githubRepo)}</code>) o integrantes con sus roles.
+        <strong>Modo Capitán activo:</strong> Editando <code>UPTPC/${esc(team.githubRepo)}</code> (${captainTeamsInOly.length}/${maxReposPerCaptain} repositorio(s) como capitán).
+        ${extraRepoHint}
       </div>
-      <div id="inline-team-editor-host"></div>`;
+      <div id="inline-team-editor-host"></div>
+      ${canCreateAnotherRepo ? '<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio Adicional</h3>' : ''}`;
     const host = panel.querySelector<HTMLElement>('#inline-team-editor-host')!;
     mountTeamMembersEditor(host, {
       team,
@@ -383,9 +420,10 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     .join('');
 
   panel.innerHTML = `
+    ${multiTeamSelectorHtml}
     <div class="alert alert-info mb-0">
       <div class="fw-bold mb-1">
-        <i class="bi bi-check-circle-fill me-1"></i>Ya estás inscrito en esta olimpiada (máximo 1 equipo por participante)
+        <i class="bi bi-check-circle-fill me-1"></i>Ya estás inscrito en esta olimpiada (${myTeamsInOly.length}/${maxReposPerCaptain} permitido)
       </div>
       <div class="small mb-2">
         <strong>Proyecto:</strong> ${esc(team.projectName)} &bull;
@@ -394,7 +432,9 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
       </div>
       <ul class="small mb-1 ps-3">${membersHtml}</ul>
       <div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>
-    </div>`;
+      ${extraRepoHint}
+    </div>
+    ${canCreateAnotherRepo ? '<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio como Capitán</h3>' : ''}`;
 }
 
 function renderMyTeamProgressSelector(): void {
@@ -527,9 +567,17 @@ function renderWorkspaceRepoAndGitGuide(): void {
   }
 
   const curOly = getSelectedOlympiad();
-  const activeTeam = getMyTeamsInSelectedOlympiad()[0] ?? null;
+  const myTeamsInOly = getMyTeamsInSelectedOlympiad();
+  const activeTeam =
+    myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0] ?? null;
   const otherTeam = !activeTeam ? (state.myTeams[0] ?? null) : null;
   const username = state.participant.githubUsername;
+  const maxReposPerCaptain = Math.max(1, curOly?.maxReposPerCaptain ?? 1);
+  const captainTeamsCount = myTeamsInOly.filter((t) => isTeamCaptain(t.members, username)).length;
+  const canCreateAnotherRepo =
+    Boolean(curOly && curOly.status === 'ACTIVE') &&
+    maxReposPerCaptain > 1 &&
+    captainTeamsCount < maxReposPerCaptain;
   const displayName = state.participant.displayName || username;
   const memberRecord = activeTeam?.members.find(
     (m) => m.github.toLowerCase() === username.toLowerCase()
@@ -559,7 +607,22 @@ function renderWorkspaceRepoAndGitGuide(): void {
               <span class="badge bg-primary-subtle border border-primary-subtle">
                 <i class="bi bi-person-badge me-1"></i>@${esc(username)} &bull; ${esc(myRoleLabel)}
               </span>
+              ${maxReposPerCaptain > 1 ? `<span class="badge bg-info-subtle border border-info-subtle">Repos capitán: ${captainTeamsCount}/${maxReposPerCaptain}</span>` : ''}
             </div>
+            ${
+              myTeamsInOly.length > 1
+                ? `<div class="mb-2" style="max-width: 360px;">
+                     <select class="form-select form-select-sm js-active-team-select" aria-label="Seleccionar repositorio activo">
+                       ${myTeamsInOly
+                         .map(
+                           (t) =>
+                             `<option value="${t.id}" ${t.id === activeTeam.id ? 'selected' : ''}>${esc(t.teamName)} — UPTPC/${esc(t.githubRepo)}</option>`
+                         )
+                         .join('')}
+                     </select>
+                   </div>`
+                : ''
+            }
             <h2 class="h4 fw-bold mb-1 text-break">
               <a href="${esc(guide.repoUrl)}" target="_blank" rel="noopener" class="text-decoration-none text-neon-cyan">
                 <i class="bi bi-github me-2"></i>UPTPC/${esc(guide.repoSlug)}
@@ -588,6 +651,13 @@ function renderWorkspaceRepoAndGitGuide(): void {
             <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-git-guide">
               <i class="bi bi-terminal me-1"></i>Ver Comandos Git
             </button>
+            ${
+              canCreateAnotherRepo
+                ? `<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab">
+                     <i class="bi bi-plus-circle me-1"></i>Crear otro repo (${captainTeamsCount}/${maxReposPerCaptain})
+                   </button>`
+                : ''
+            }
           </div>
         </div>`;
     } else if (otherTeam) {
@@ -1313,6 +1383,21 @@ async function initPortal(): Promise<void> {
         void refreshOlympiadData();
       }
     }
+  });
+
+  document.addEventListener('change', (event) => {
+    const target = event.target as HTMLElement | null;
+    const select = target?.closest<HTMLSelectElement>('.js-active-team-select');
+    if (!select) return;
+    const nextTeamId = Number(select.value);
+    if (!nextTeamId) return;
+    state.activeMyTeamId = nextTeamId;
+    state.timelineUserFilter = '';
+    state.timelineBranchFilter = '';
+    const curOly = getSelectedOlympiad();
+    if (curOly) renderAlreadyRegisteredPanel(curOly);
+    renderWorkspaceRepoAndGitGuide();
+    void loadProgress();
   });
 
   document.querySelectorAll<HTMLButtonElement>('.js-open-git-pdf-modal').forEach((btn) => {
