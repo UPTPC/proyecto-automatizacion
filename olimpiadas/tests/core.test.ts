@@ -627,14 +627,15 @@ describe('API router integration (in-memory libSQL)', () => {
     });
     assert.equal(rootProtected.status, 403);
 
-    // ADMIN can update readmeTemplate and maxReposPerCaptain, while status stays ACTIVE even if sent
+    // ADMIN can update readmeTemplate, maxMembers and maxReposPerCaptain, while status stays ACTIVE even if sent
     const tplRes = await routeRequest({
       method: 'PATCH',
       route: `/olympiads/${olympiadId}`,
       query: {},
       headers: { cookie: adminCookie },
       rawBody: JSON.stringify({
-        readmeTemplate: '# Nombre del Proyecto\n{{NOMBRE_PROYECTO}}\n# Nombre del Equipo\n{{NOMBRE_EQUIPO}}',
+        readmeTemplate: '# Nombre del Proyecto\n{{NOMBRE_PROYECTO}}\n# Nombre del Equipo\n{{NOMBRE_EQUIPO}}\n# Integrantes\n- {{INTEGRANTE_1}}\n- {{INTEGRANTE_2}}',
+        maxMembers: 6,
         maxReposPerCaptain: 2,
         status: 'CLOSED',
       }),
@@ -642,13 +643,27 @@ describe('API router integration (in-memory libSQL)', () => {
     });
     assert.equal(tplRes.status, 200);
     const updatedOly = (
-      tplRes.body as { data: { olympiad: { status: string; readmeTemplate: string; maxReposPerCaptain: number } } }
+      tplRes.body as {
+        data: { olympiad: { status: string; readmeTemplate: string; maxMembers: number; maxReposPerCaptain: number } };
+      }
     ).data.olympiad;
     assert.equal(updatedOly.status, 'ACTIVE');
+    assert.equal(updatedOly.maxMembers, 6);
     assert.equal(updatedOly.maxReposPerCaptain, 2);
     assert.ok(updatedOly.readmeTemplate.includes('{{NOMBRE_PROYECTO}}'));
+    assert.ok(updatedOly.readmeTemplate.includes('- {{INTEGRANTE_6}}'));
 
-    // Restore maxReposPerCaptain back to 1 and reject out-of-range values
+    // Reject out-of-range maxMembers / maxReposPerCaptain and restore defaults
+    const invalidMembersRes = await routeRequest({
+      method: 'PATCH',
+      route: `/olympiads/${olympiadId}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ maxMembers: 21 }),
+      isHttps: false,
+    });
+    assert.equal(invalidMembersRes.status, 400);
+
     const invalidCapRes = await routeRequest({
       method: 'PATCH',
       route: `/olympiads/${olympiadId}`,
@@ -664,7 +679,7 @@ describe('API router integration (in-memory libSQL)', () => {
       route: `/olympiads/${olympiadId}`,
       query: {},
       headers: { cookie: adminCookie },
-      rawBody: JSON.stringify({ maxReposPerCaptain: 1 }),
+      rawBody: JSON.stringify({ maxMembers: 4, maxReposPerCaptain: 1 }),
       isHttps: false,
     });
     assert.equal(restoreCapRes.status, 200);

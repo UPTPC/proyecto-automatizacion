@@ -1015,13 +1015,22 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         body.readmeTemplate !== undefined
           ? requireNonEmptyString(body.readmeTemplate, 'plantilla README.md', 40000)
           : current.readmeTemplate;
+      const maxMembers =
+        body.maxMembers !== undefined ? Number(body.maxMembers) : current.maxMembers;
+      if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 20) {
+        throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
+      }
       const maxReposPerCaptain = parseMaxReposPerCaptain(body.maxReposPerCaptain, current.maxReposPerCaptain);
+      const finalTemplate =
+        body.maxMembers !== undefined && maxMembers !== current.maxMembers
+          ? syncReadmeTemplateMembers(readmeTemplate, maxMembers)
+          : readmeTemplate;
 
       if (user.role === 'ADMIN') {
-        // ADMIN can manage README template and max_repos_per_captain, while SUPER_ADMIN manages metadata/status
+        // ADMIN can manage README template, max_members and max_repos_per_captain, while SUPER_ADMIN manages metadata/status
         await client.execute({
-          sql: 'UPDATE olympiads SET readme_template = ?, max_repos_per_captain = ? WHERE id = ?',
-          args: [readmeTemplate, maxReposPerCaptain, olympiadId],
+          sql: 'UPDATE olympiads SET readme_template = ?, max_members = ?, max_repos_per_captain = ? WHERE id = ?',
+          args: [finalTemplate, maxMembers, maxReposPerCaptain, olympiadId],
         });
       } else {
         const name = body.name !== undefined ? requireNonEmptyString(body.name, 'nombre', 120) : current.name;
@@ -1037,11 +1046,6 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           body.category !== undefined
             ? requireNonEmptyString(body.category, 'categoría', 80)
             : current.category;
-        const maxMembers =
-          body.maxMembers !== undefined ? Number(body.maxMembers) : current.maxMembers;
-        if (!Number.isInteger(maxMembers) || maxMembers < 1 || maxMembers > 20) {
-          throw new HttpError(400, 'El máximo de integrantes por equipo debe estar entre 1 y 20.');
-        }
         const status =
           body.status !== undefined
             ? (requireNonEmptyString(body.status, 'estado', 12) as OlympiadStatus)
@@ -1058,11 +1062,6 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           body.imageUrl !== undefined
             ? sanitizeOlympiadImageUrl(body.imageUrl)
             : current.imageUrl;
-
-        const finalTemplate =
-          body.maxMembers !== undefined && maxMembers !== current.maxMembers
-            ? syncReadmeTemplateMembers(readmeTemplate, maxMembers)
-            : readmeTemplate;
 
         await client.execute({
           sql: `UPDATE olympiads

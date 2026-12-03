@@ -105,6 +105,15 @@
               <span id="admin-olympiad-badge"></span>
             </div>
             <div id="admin-olympiad-category" class="small text-muted mt-1"></div>
+            <div id="quick-members-limit-box" class="d-none flex-wrap align-items-center gap-2 mt-2">
+              <label for="quick-max-members" class="small fw-semibold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-people-fill me-1"></i>Máx. participantes / equipo:
+              </label>
+              <input type="number" id="quick-max-members" class="form-control form-control-sm" min="1" max="20" value="4" style="width: 72px;">
+              <button type="button" id="btn-save-members-limit" class="btn btn-sm btn-outline-uptpc">
+                <i class="bi bi-check2 me-1"></i>Aplicar
+              </button>
+            </div>
             <div id="quick-captain-limit-box" class="d-none flex-wrap align-items-center gap-2 mt-2">
               <label for="quick-max-repos-captain" class="small fw-semibold mb-0" style="color: var(--uptpc-blue);">
                 <i class="bi bi-git me-1"></i>Máx. repos por capitán:
@@ -325,7 +334,7 @@
                         <option value="CLOSED">CLOSED</option>
                       </select>
                     </div>
-                    <div class="col-md-8">
+                    <div class="col-12">
                       <label for="edit-oly-category-select" class="form-label small fw-semibold">Categoría de la Olimpiada</label>
                       <div class="row g-2">
                         <div class="col-md-6">
@@ -335,10 +344,6 @@
                           <input type="text" id="edit-oly-category-custom" class="form-control form-control-sm d-none" maxlength="80" placeholder="Categoría personalizada...">
                         </div>
                       </div>
-                    </div>
-                    <div class="col-md-4">
-                      <label for="edit-oly-max-members" class="form-label small fw-semibold">Máx. participantes / equipo</label>
-                      <input type="number" id="edit-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
                     </div>
                     <div class="col-md-7">
                       <label for="edit-oly-description" class="form-label small fw-semibold">Descripción de la Olimpiada</label>
@@ -363,6 +368,19 @@
                   </div>
 
                   <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+                    <div class="row g-2 align-items-center mb-3 pb-3 border-bottom" style="border-color: var(--uptpc-blue-border) !important;">
+                      <div class="col-md-8">
+                        <label for="edit-oly-max-members" class="form-label small fw-bold mb-0" style="color: var(--uptpc-blue);">
+                          <i class="bi bi-people-fill me-1"></i>Máx. participantes / equipo en esta Olimpiada
+                        </label>
+                        <div class="text-muted" style="font-size: 0.76rem;">
+                          Controla cuántos integrantes puede registrar o incorporar cada grupo en esta olimpiada (1 a 20) y ajusta la plantilla <code>README.md</code>.
+                        </div>
+                      </div>
+                      <div class="col-md-4">
+                        <input type="number" id="edit-oly-max-members" class="form-control form-control-sm" min="1" max="20" value="4" required>
+                      </div>
+                    </div>
                     <div class="row g-2 align-items-center">
                       <div class="col-md-8">
                         <label for="edit-oly-max-repos-captain" class="form-label small fw-bold mb-0" style="color: var(--uptpc-blue);">

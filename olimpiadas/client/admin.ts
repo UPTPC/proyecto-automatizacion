@@ -398,8 +398,12 @@ function applyRoleVisibility(user: AuthUser): void {
   quickActions.classList.toggle('d-none', !isSuper);
   quickActions.classList.toggle('d-flex', isSuper);
 
-  const quickCaptainLimitBox = byId('quick-captain-limit-box');
   const canEditLimit = canEditTemplateAndRubrics(user.role);
+  const quickMembersLimitBox = byId('quick-members-limit-box');
+  quickMembersLimitBox.classList.toggle('d-none', !canEditLimit);
+  quickMembersLimitBox.classList.toggle('d-flex', canEditLimit);
+
+  const quickCaptainLimitBox = byId('quick-captain-limit-box');
   quickCaptainLimitBox.classList.toggle('d-none', !canEditLimit);
   quickCaptainLimitBox.classList.toggle('d-flex', canEditLimit);
 }
@@ -412,6 +416,8 @@ function renderOlympiadSelectAndEditor(): void {
   const dupBtn = byId<HTMLButtonElement>('btn-open-duplicate');
   const delBtn = byId<HTMLButtonElement>('btn-delete-olympiad');
   const emptyCta = byId<HTMLDivElement>('empty-olympiads-cta');
+  const quickMembersInput = byId<HTMLInputElement>('quick-max-members');
+  const quickMembersBtn = byId<HTMLButtonElement>('btn-save-members-limit');
   const quickCapInput = byId<HTMLInputElement>('quick-max-repos-captain');
   const quickCapBtn = byId<HTMLButtonElement>('btn-save-captain-limit');
 
@@ -427,6 +433,8 @@ function renderOlympiadSelectAndEditor(): void {
     toggleBtn.disabled = true;
     dupBtn.disabled = true;
     delBtn.disabled = true;
+    quickMembersInput.disabled = true;
+    quickMembersBtn.disabled = true;
     quickCapInput.disabled = true;
     quickCapBtn.disabled = true;
     byId<HTMLTextAreaElement>('edit-oly-template').value = '';
@@ -450,6 +458,8 @@ function renderOlympiadSelectAndEditor(): void {
   toggleBtn.disabled = !current;
   dupBtn.disabled = !current;
   delBtn.disabled = !current;
+  quickMembersInput.disabled = !current;
+  quickMembersBtn.disabled = !current;
   quickCapInput.disabled = !current;
   quickCapBtn.disabled = !current;
 
@@ -461,6 +471,7 @@ function renderOlympiadSelectAndEditor(): void {
     byId<HTMLInputElement>('edit-oly-topic').value = current.githubTopic;
     byId<HTMLSelectElement>('edit-oly-status').value = current.status;
     byId<HTMLInputElement>('edit-oly-max-members').value = String(current.maxMembers);
+    quickMembersInput.value = String(current.maxMembers);
     byId<HTMLInputElement>('edit-oly-max-repos-captain').value = String(current.maxReposPerCaptain);
     quickCapInput.value = String(current.maxReposPerCaptain);
     byId<HTMLTextAreaElement>('edit-oly-description').value = current.description || '';
@@ -1039,6 +1050,38 @@ async function initAdmin(): Promise<void> {
     }
   });
 
+  byId('btn-save-members-limit').addEventListener('click', async () => {
+    const current = getSelectedOlympiad();
+    if (!current || !state.user || !canEditTemplateAndRubrics(state.user.role)) return;
+    const val = Number(byId<HTMLInputElement>('quick-max-members').value);
+    if (!Number.isInteger(val) || val < 1 || val > 20) {
+      showAdminResult('El máximo de participantes por equipo debe ser un entero entre 1 y 20.', 'warning');
+      return;
+    }
+    const btn = byId<HTMLButtonElement>('btn-save-members-limit');
+    btn.disabled = true;
+    try {
+      const updated = await apiRequest<{ olympiad: Olympiad }>(`/olympiads/${current.id}`, {
+        method: 'PATCH',
+        body: { maxMembers: val },
+      });
+      await loadOlympiads();
+      showAdminResult(
+        `Límite actualizado: cada equipo puede tener hasta ${updated.olympiad.maxMembers} participante(s) en "${updated.olympiad.name}".`,
+        'success',
+        'Máx. Participantes / Equipo Actualizado',
+        [
+          { label: 'Olimpiada', value: updated.olympiad.name },
+          { label: 'Máx. participantes / equipo', value: String(updated.olympiad.maxMembers) },
+        ]
+      );
+    } catch (err) {
+      showAdminResult(err instanceof Error ? err.message : 'Error actualizando el máximo de participantes por equipo.', 'danger');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   byId('btn-save-captain-limit').addEventListener('click', async () => {
     const current = getSelectedOlympiad();
     if (!current || !state.user || !canEditTemplateAndRubrics(state.user.role)) return;
@@ -1185,6 +1228,7 @@ async function initAdmin(): Promise<void> {
     if (!state.selectedOlympiadId || !state.user) return;
     const body: Record<string, unknown> = {
       readmeTemplate: byId<HTMLTextAreaElement>('edit-oly-template').value,
+      maxMembers: Number(byId<HTMLInputElement>('edit-oly-max-members').value),
       maxReposPerCaptain: Number(byId<HTMLInputElement>('edit-oly-max-repos-captain').value),
     };
     if (canManageOlympiads(state.user.role)) {
@@ -1192,7 +1236,6 @@ async function initAdmin(): Promise<void> {
       body.slug = byId<HTMLInputElement>('edit-oly-slug').value.trim();
       body.githubTopic = byId<HTMLInputElement>('edit-oly-topic').value.trim();
       body.category = getCategoryPickerValue(EDIT_CAT_PICKER);
-      body.maxMembers = Number(byId<HTMLInputElement>('edit-oly-max-members').value);
       body.description = byId<HTMLTextAreaElement>('edit-oly-description').value.trim();
       body.imageUrl = byId<HTMLInputElement>('edit-oly-image-url').value.trim() || null;
       body.status = byId<HTMLSelectElement>('edit-oly-status').value;
