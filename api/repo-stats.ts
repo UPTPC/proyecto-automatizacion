@@ -115,7 +115,8 @@ function buildHeaders(): Record<string, string> {
     Accept: 'application/vnd.github.v3+json',
     'User-Agent': 'UPTPC-Catalogo-Repositorios',
   };
-  const token = process.env.GITHUB_TOKEN?.trim();
+  const token =
+    process.env.GITHUB_TOKEN?.trim() || process.env.GITHUB_TOKEN_OLIMPIADAS?.trim();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }

@@ -90,30 +90,46 @@ async function main(): Promise<void> {
   const olys = (olyRes.body as { data: { olympiads: unknown[] } }).data.olympiads;
   console.log('Olimpiadas públicas en Turso:', olys.length);
 
-  console.log('=== 3. Verificando GITHUB_TOKEN y acceso a organización UPTPC ===');
+  console.log('=== 3. Verificando tokens GitHub (GITHUB_TOKEN / GITHUB_TOKEN_OLIMPIADAS) y organización UPTPC ===');
   const cfg = getServerConfig();
-  assert.ok(cfg.githubToken, 'Falta GITHUB_TOKEN en .env');
-  const [userRes, orgRes] = await Promise.all([
-    fetch('https://api.github.com/user', {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${cfg.githubToken}`,
-        'User-Agent': 'UPTPC-Verify/1.0',
-      },
-    }),
-    fetch('https://api.github.com/orgs/UPTPC', {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${cfg.githubToken}`,
-        'User-Agent': 'UPTPC-Verify/1.0',
-      },
-    }),
-  ]);
-  assert.equal(userRes.status, 200, `GITHUB_TOKEN inválido o rechazado (HTTP ${userRes.status})`);
-  assert.equal(orgRes.status, 200, `No se pudo leer la organización UPTPC (HTTP ${orgRes.status})`);
-  const ghUser = (await userRes.json()) as { login: string };
-  const ghOrg = (await orgRes.json()) as { login: string; public_repos: number };
-  console.log(`GitHub autenticado como @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos)`);
+  assert.ok(
+    cfg.githubToken || cfg.olympiadsGithubToken,
+    'Falta GITHUB_TOKEN o GITHUB_TOKEN_OLIMPIADAS en .env'
+  );
+
+  async function verifyGitHubTokenLive(label: string, token: string): Promise<void> {
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'UPTPC-Verify/1.0',
+    };
+    const [userRes, orgRes, pagesRes] = await Promise.all([
+      fetch('https://api.github.com/user', { headers }),
+      fetch('https://api.github.com/orgs/UPTPC', { headers }),
+      fetch('https://api.github.com/repos/UPTPC/proyecto-automatizacion/pages', { headers }),
+    ]);
+    assert.equal(userRes.status, 200, `${label} inválido o rechazado (HTTP ${userRes.status})`);
+    assert.equal(orgRes.status, 200, `${label} sin acceso a organización UPTPC (HTTP ${orgRes.status})`);
+    assert.ok(
+      pagesRes.status === 200 || pagesRes.status === 404,
+      `${label} sin permiso de lectura en GitHub Pages (HTTP ${pagesRes.status})`
+    );
+    const ghUser = (await userRes.json()) as { login: string };
+    const ghOrg = (await orgRes.json()) as { login: string; public_repos: number };
+    console.log(
+      `${label} OK -> @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos) • Pages read HTTP ${pagesRes.status}`
+    );
+  }
+
+  if (cfg.githubToken) {
+    await verifyGitHubTokenLive('GITHUB_TOKEN', cfg.githubToken);
+  }
+  if (cfg.olympiadsGithubToken && cfg.olympiadsGithubToken !== cfg.githubToken) {
+    await verifyGitHubTokenLive('GITHUB_TOKEN_OLIMPIADAS', cfg.olympiadsGithubToken);
+  } else if (cfg.olympiadsGithubToken) {
+    console.log('GITHUB_TOKEN_OLIMPIADAS comparte el mismo valor verificado arriba.');
+  }
 
   console.log('=== 4. Verificando archivos HTML, logos y assets compilados ===');
   for (const file of [

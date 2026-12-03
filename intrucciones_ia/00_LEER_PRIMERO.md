@@ -13,7 +13,7 @@
    - Tipos y utilidades compartidas entre cliente y servidor en `olimpiadas/shared/`.
    - UI común (header, navegación, footer unificado, tabla de clasificación, vistas de criterios de rúbrica, modal de progreso/ramas/línea de tiempo, editor de integrantes/roles/equipo) en `olimpiadas/client/shared/`.
 4. **Seguridad y secretos:**
-   - NUNCA exponer `KEY_TURSO`, `GITHUB_TOKEN`, `REPO_CREATOR_TOKEN` ni `SESSION_SECRET` en `olimpiadas/client/` ni HTML. Usar `.env` localmente (ignorado por Git).
+   - NUNCA exponer `KEY_TURSO`, `GITHUB_TOKEN`, `GITHUB_TOKEN_OLIMPIADAS`, `REPO_CREATOR_TOKEN` ni `SESSION_SECRET` en `olimpiadas/client/` ni HTML. Usar `.env` localmente (ignorado por Git).
 
 ## Orden de Lectura Recomendado
 1. `intrucciones_ia/00_LEER_PRIMERO.md` (este archivo)
@@ -28,7 +28,7 @@
 - `olimpiadas/shared/types.ts`: Interfaces TS compartidas (roles, olimpiadas, equipos, `TeamMember` con `role`/`isCaptain`, `ActivitySubtype` con `MEMBER_CHANGE`, rúbricas, logs).
 - `olimpiadas/shared/utils.ts`: `slugify`, `sanitizeMembers`, `getTeamCaptain`, `isTeamCaptain`, `TEAM_MEMBER_ROLES`, `RUBRIC_PRESET_CRITERIA` (24 criterios sugeridos), `syncReadmeTemplateMembers`, `computeTotalScore`, permisos por rol, validadores.
 - `olimpiadas/shared/readme.ts`: Plantilla oficial `DEFAULT_README_TEMPLATE`, `renderReadmeTemplate` y `validateReadmeContainsTeamAndRepo` (compartido entre servidor y vista previa del admin).
-- `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `SESSION_SECRET` y credenciales Cloudflare R2 (`R2_*`).
+- `olimpiadas/server/config.ts`: Lectura de `KEY_TURSO`, `TURSO_DATABASE_URL`, `GITHUB_TOKEN`/`REPO_CREATOR_TOKEN`, `GITHUB_TOKEN_OLIMPIADAS`, `SESSION_SECRET` y credenciales Cloudflare R2 (`R2_*`).
 - `olimpiadas/server/r2.ts`: Cliente AWS SigV4 sin dependencias externas para subir imágenes de eventos a Cloudflare R2.
 - `olimpiadas/server/db.ts`: Cliente `@libsql/client`, DDL idempotente (7 tablas: 6 de olimpiadas + `institutional_repositories`) y semilla `CIENCIA_TECNOLOGIA`.
 - `olimpiadas/server/crypto.ts`: `scrypt` + `timingSafeEqual`, firma HMAC-SHA256 de cookies/webhooks y cifrado AES-256-GCM para tokens OAuth en cookies.
@@ -52,5 +52,5 @@
 - `npm run build` -> Typecheck + genera `olimpiadas/assets/{portal,admin,institutional}.js` + prepara `dist/`.
 - `npm test` -> Ejecuta pruebas unitarias/integración con `node --test` contra libSQL en memoria.
 - `npm run db:init` -> Crea/migra tablas y semilla `CIENCIA_TECNOLOGIA` en Turso usando `.env`.
-- `npm run verify:live` -> Verifica Turso real + `GITHUB_TOKEN` + assets locales usando `.env`.
+- `npm run verify:live` -> Verifica Turso real + `GITHUB_TOKEN`/`GITHUB_TOKEN_OLIMPIADAS` (incluida lectura de GitHub Pages) + assets locales usando `.env`.
 - `npm run dev:local` -> Servidor local en `http://localhost:3000/olimpiadas/` (carga `.env`).

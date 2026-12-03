@@ -30,3 +30,4 @@
 3. Se evalúan commits, organización de ramas y limpieza/documentación de producción según las rúbricas configuradas en `/olimpiadas/admin`; **siempre se evalúa `main`**.
 4. Ramas: `main` (entrega oficial evaluada), `avance` (opcional intermedia), `produccion` (despliegues en tiempo real).
 5. Flujo simple por **HTTPS** (usuario + PAT o gestor del editor) y compatibilidad con SSH.
+6. Publicación web gratuita: **GitHub Pages** se activa en 1 clic desde `/olimpiadas/` (`POST /teams/:id/pages` con `GITHUB_TOKEN_OLIMPIADAS`, pues los estudiantes tienen rol Write y no ven `Settings -> Pages`), y **Vercel Hobby** se publica vía CLI local (`npx vercel login && npx vercel --prod`) al bloquear la importación web de repositorios de organizaciones (`UPTPC`).

@@ -1,5 +1,6 @@
 import type {
   ActivityType,
+  GitHubPagesInfo,
   LeaderboardEntry,
   Olympiad,
   OlympiadRubric,
@@ -59,6 +60,12 @@ interface PortalState {
   timelineUserFilter: string;
   timelineBranchFilter: string;
   gitProtocolMode: GitProtocolMode;
+  deployBranch: 'produccion' | 'main';
+  deployPath: '/' | '/docs';
+  pagesByTeamId: Record<number, GitHubPagesInfo>;
+  pagesErrorByTeamId: Record<number, string>;
+  pagesLoadingTeamId: number | null;
+  pagesSavingTeamId: number | null;
 }
 
 const state: PortalState = {
@@ -76,6 +83,12 @@ const state: PortalState = {
   timelineUserFilter: '',
   timelineBranchFilter: '',
   gitProtocolMode: 'https',
+  deployBranch: 'produccion',
+  deployPath: '/',
+  pagesByTeamId: {},
+  pagesErrorByTeamId: {},
+  pagesLoadingTeamId: null,
+  pagesSavingTeamId: null,
 };
 
 function getSelectedOlympiad(): Olympiad | undefined {
@@ -549,6 +562,253 @@ function renderGitStepBlockHtml(params: {
     </div>`;
 }
 
+function getActiveMyTeam(): ParticipantTeamOverview | null {
+  const myTeamsInOly = getMyTeamsInSelectedOlympiad();
+  return myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0] ?? null;
+}
+
+function getPagesBuildStatusBadge(pages: GitHubPagesInfo | undefined): string {
+  if (!pages || !pages.enabled) {
+    return '<span class="badge bg-warning-subtle border border-warning-subtle">Sin activar</span>';
+  }
+  const st = (pages.status ?? '').toLowerCase();
+  if (st === 'built') {
+    return '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Publicado</span>';
+  }
+  if (st === 'errored') {
+    return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-x-octagon-fill me-1"></i>Error al compilar</span>';
+  }
+  return `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-hourglass-split me-1"></i>${esc(st ? `En proceso (${st})` : 'Activado (espera 1-3 min)')}</span>`;
+}
+
+async function loadTeamPagesStatus(teamId: number, force = false): Promise<void> {
+  if (!force && (state.pagesByTeamId[teamId] || state.pagesLoadingTeamId === teamId)) {
+    return;
+  }
+  state.pagesLoadingTeamId = teamId;
+  delete state.pagesErrorByTeamId[teamId];
+  renderWorkspaceRepoAndGitGuide();
+
+  try {
+    const data = await apiRequest<{ teamId: number; githubRepo: string; pages: GitHubPagesInfo }>(
+      `/teams/${teamId}/pages`
+    );
+    state.pagesByTeamId[teamId] = data.pages;
+    if (data.pages.enabled && (data.pages.branch === 'produccion' || data.pages.branch === 'main')) {
+      state.deployBranch = data.pages.branch;
+    }
+    if (data.pages.enabled && (data.pages.path === '/' || data.pages.path === '/docs')) {
+      state.deployPath = data.pages.path;
+    }
+  } catch (err) {
+    state.pagesErrorByTeamId[teamId] =
+      err instanceof Error ? err.message : 'No se pudo consultar el estado de GitHub Pages.';
+  } finally {
+    if (state.pagesLoadingTeamId === teamId) {
+      state.pagesLoadingTeamId = null;
+    }
+    renderWorkspaceRepoAndGitGuide();
+  }
+}
+
+async function activateTeamGitHubPages(teamId: number): Promise<void> {
+  state.pagesSavingTeamId = teamId;
+  delete state.pagesErrorByTeamId[teamId];
+  renderWorkspaceRepoAndGitGuide();
+
+  try {
+    const data = await apiRequest<{ teamId: number; githubRepo: string; pages: GitHubPagesInfo }>(
+      `/teams/${teamId}/pages`,
+      {
+        method: 'POST',
+        body: {
+          branch: state.deployBranch,
+          path: state.deployPath,
+        },
+      }
+    );
+    state.pagesByTeamId[teamId] = data.pages;
+    const liveUrl = data.pages.htmlUrl || `https://uptpc.github.io/${data.githubRepo}/`;
+    const extraBranchNote = data.pages.branchCreated
+      ? ` Creamos automáticamente la rama "${state.deployBranch}" desde main.`
+      : '';
+    showAlert(
+      'portal-alert',
+      `GitHub Pages configurado en ${state.deployBranch} (${state.deployPath}).${extraBranchNote} En 1-3 minutos estará visible en ${liveUrl}`,
+      'success'
+    );
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : 'No se pudo activar GitHub Pages para este repositorio.';
+    state.pagesErrorByTeamId[teamId] = msg;
+    showAlert('portal-alert', msg, 'danger');
+  } finally {
+    if (state.pagesSavingTeamId === teamId) {
+      state.pagesSavingTeamId = null;
+    }
+    renderWorkspaceRepoAndGitGuide();
+  }
+}
+
+function renderDeployGuidePanel(
+  activeTeam: ParticipantTeamOverview | null,
+  olympiadStatus: Olympiad['status'] | undefined
+): void {
+  const container = document.getElementById('portal-deploy-container');
+  const topBadge = document.getElementById('deploy-pages-top-badge');
+  if (!container) return;
+
+  const repoSlug = activeTeam?.githubRepo || '<tu-repo>';
+  const expectedPagesUrl = `https://uptpc.github.io/${repoSlug}/`;
+  const pages = activeTeam ? state.pagesByTeamId[activeTeam.id] : undefined;
+  const pagesError = activeTeam ? state.pagesErrorByTeamId[activeTeam.id] : undefined;
+  const isLoading = activeTeam !== null && state.pagesLoadingTeamId === activeTeam.id;
+  const isSaving = activeTeam !== null && state.pagesSavingTeamId === activeTeam.id;
+  const isClosed = olympiadStatus === 'CLOSED';
+  const liveUrl = pages?.htmlUrl || expectedPagesUrl;
+  const vercelCommands = `# Desde la carpeta de tu repositorio clonado:\ncd ${repoSlug}\n# Si usas Vite/React/Astro primero compila si es necesario\nnpx vercel login\nnpx vercel --prod`;
+
+  if (topBadge) {
+    topBadge.className = 'badge border';
+    if (!activeTeam) {
+      topBadge.classList.add('bg-secondary-subtle', 'border-secondary-subtle');
+      topBadge.textContent = 'Registra o selecciona un equipo';
+    } else if (isSaving) {
+      topBadge.classList.add('bg-info-subtle', 'border-info-subtle');
+      topBadge.textContent = 'Activando GitHub Pages...';
+    } else if (isLoading && !pages) {
+      topBadge.classList.add('bg-info-subtle', 'border-info-subtle');
+      topBadge.textContent = 'Consultando GitHub Pages...';
+    } else if (pages?.enabled) {
+      topBadge.classList.add('bg-success-subtle', 'text-success', 'border-success-subtle');
+      topBadge.textContent = `GitHub Pages Activo (${pages.branch ?? state.deployBranch})`;
+    } else {
+      topBadge.classList.add('bg-warning-subtle', 'border-warning-subtle');
+      topBadge.textContent = 'GitHub Pages sin activar';
+    }
+  }
+
+  const controlsDisabled = !activeTeam || isSaving || isClosed;
+  const pagesStatusCard = activeTeam
+    ? `
+      <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+          <span class="fw-bold small">Estado actual en UPTPC/${esc(activeTeam.githubRepo)}</span>
+          ${getPagesBuildStatusBadge(pages)}
+        </div>
+        ${
+          pages?.enabled
+            ? `<div class="small mt-1">
+                 <div class="mb-1">
+                   Enlace público:
+                   <a href="${esc(liveUrl)}" target="_blank" rel="noopener" class="fw-bold text-break text-decoration-none">${esc(liveUrl)}</a>
+                   <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-copy-text" data-copy-text="${esc(liveUrl)}">
+                     <i class="bi bi-clipboard me-1"></i>Copiar URL
+                   </button>
+                 </div>
+                 <div class="text-muted">
+                   Fuente activa: rama <code>${esc(pages.branch ?? state.deployBranch)}</code> &bull; carpeta <code>${esc(pages.path ?? state.deployPath)}</code>
+                 </div>
+               </div>`
+            : `<div class="small text-muted mt-1">
+                 Tu URL pública será: <code>${esc(expectedPagesUrl)}</code>. Selecciona la rama abajo y pulsa <strong>Activar GitHub Pages</strong>.
+               </div>`
+        }
+        ${pages?.warning ? `<div class="small text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>${esc(pages.warning)}</div>` : ''}
+        ${pagesError ? `<div class="small text-danger mt-2"><i class="bi bi-exclamation-octagon me-1"></i>${esc(pagesError)}</div>` : ''}
+      </div>`
+    : `
+      <div class="alert alert-warning small mb-3">
+        <i class="bi bi-info-circle me-1"></i>
+        Cuando registres tu equipo o te unas con tu Capitán en esta olimpiada, aquí podrás activar GitHub Pages con un clic para <code>https://uptpc.github.io/&lt;tu-repo&gt;/</code>.
+      </div>`;
+
+  container.innerHTML = `
+    <div class="row g-3 mt-1">
+      <div class="col-md-6">
+        <div class="p-3 rounded border h-100 d-flex flex-column justify-content-between">
+          <div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-github me-1"></i>Opción 1: GitHub Pages (1 Clic desde Aquí)
+              </h3>
+              <span class="badge bg-primary-subtle border border-primary-subtle">Gratis • Org UPTPC</span>
+            </div>
+            <p class="small text-muted mb-3">
+              Como los repositorios pertenecen a la organización <strong>UPTPC</strong>, GitHub oculta <em>Settings &rarr; Pages</em> a los participantes. Actívalo directamente desde este botón usando el permiso del servidor.
+            </p>
+            ${pagesStatusCard}
+            <div class="row g-2 mb-3">
+              <div class="col-sm-7">
+                <label class="form-label small fw-semibold mb-1" for="deploy-pages-branch">Rama a publicar</label>
+                <select id="deploy-pages-branch" class="form-select form-select-sm" ${controlsDisabled ? 'disabled' : ''}>
+                  <option value="produccion" ${state.deployBranch === 'produccion' ? 'selected' : ''}>produccion (Recomendada: no ensucia main)</option>
+                  <option value="main" ${state.deployBranch === 'main' ? 'selected' : ''}>main (Solo HTML/CSS/JS directo en raíz)</option>
+                </select>
+              </div>
+              <div class="col-sm-5">
+                <label class="form-label small fw-semibold mb-1" for="deploy-pages-path">Carpeta origen</label>
+                <select id="deploy-pages-path" class="form-select form-select-sm" ${controlsDisabled ? 'disabled' : ''}>
+                  <option value="/" ${state.deployPath === '/' ? 'selected' : ''}>/ (raíz)</option>
+                  <option value="/docs" ${state.deployPath === '/docs' ? 'selected' : ''}>/docs</option>
+                </select>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button type="button" id="btn-activate-pages" class="btn btn-sm btn-uptpc" ${controlsDisabled ? 'disabled' : ''}>
+                <i class="bi bi-rocket-takeoff me-1"></i>${isSaving ? 'Activando...' : pages?.enabled ? 'Actualizar GitHub Pages' : 'Activar GitHub Pages'}
+              </button>
+              <button type="button" id="btn-refresh-pages" class="btn btn-sm btn-outline-uptpc" ${!activeTeam || isLoading || isSaving ? 'disabled' : ''}>
+                <i class="bi bi-arrow-clockwise me-1"></i>${isLoading ? 'Consultando...' : 'Actualizar estado'}
+              </button>
+            </div>
+            ${isClosed ? '<div class="small text-muted mb-2"><i class="bi bi-lock me-1"></i>Olimpiada cerrada: solo un administrador puede cambiar Pages.</div>' : ''}
+          </div>
+          <div class="alert alert-light border small mb-0">
+            <strong><i class="bi bi-lightbulb me-1 text-warning"></i>Consejos clave para que no dé error 404 ni estilos rotos:</strong>
+            <ul class="mb-0 ps-3 mt-1">
+              <li>La rama elegida debe tener un archivo <code>index.html</code> dentro de la carpeta seleccionada (si usas <code>produccion</code>, créala o sube allí tu build; el botón la crea desde <code>main</code> si no existe).</li>
+              <li>Tu web cargará bajo <code>/${esc(repoSlug)}/</code>: en HTML usa rutas relativas (<code>./estilos.css</code>, <code>./app.js</code>, NO <code>/estilos.css</code>).</li>
+              <li>Si usas <strong>Vite / React / Vue</strong>, configura <code>base: './'</code> en <code>vite.config.*</code> antes de compilar.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="p-3 rounded border h-100 d-flex flex-column justify-content-between">
+          <div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
+                <i class="bi bi-triangle-fill me-1"></i>Opción 2: Vercel (Plan Hobby Gratuito)
+              </h3>
+              <span class="badge bg-info-subtle border border-info-subtle">Ideal para Node / React / Vite / Next</span>
+            </div>
+            <p class="small text-muted mb-3">
+              El plan gratuito (<em>Hobby</em>) de Vercel <strong>bloquea importar repositorios de organizaciones de GitHub como <code>UPTPC</code></strong> desde su página web. Para publicar gratis en Vercel, hazlo en 2 minutos desde tu PC con <strong>Vercel CLI</strong>:
+            </p>
+            <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                <span class="fw-bold small">Comandos para publicar en Vercel</span>
+                <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${esc(vercelCommands)}">
+                  <i class="bi bi-clipboard me-1"></i>Copiar comandos
+                </button>
+              </div>
+              <div class="code-snippet mb-0">${esc(vercelCommands)}</div>
+            </div>
+          </div>
+          <div class="alert alert-light border small mb-0">
+            <strong><i class="bi bi-check2-all me-1 text-success"></i>¿Cómo funciona?</strong>
+            <ul class="mb-0 ps-3 mt-1">
+              <li><code>npx vercel login</code> abre tu navegador una sola vez para iniciar sesión en tu cuenta personal gratuita.</li>
+              <li><code>npx vercel --prod</code> sube y compila tu proyecto al instante generando un enlace público <code>https://...vercel.app</code>, sin importar si el repo pertenece a la org <code>UPTPC</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
 function renderWorkspaceRepoAndGitGuide(): void {
   const spotlightEl = document.getElementById('portal-repo-spotlight');
   const spotlightBody = document.getElementById('portal-repo-spotlight-body');
@@ -563,14 +823,23 @@ function renderWorkspaceRepoAndGitGuide(): void {
     spotlightEl?.classList.add('d-none');
     if (spotlightBody) spotlightBody.innerHTML = '';
     if (guideBox) guideBox.innerHTML = '';
+    renderDeployGuidePanel(null, undefined);
     return;
   }
 
   const curOly = getSelectedOlympiad();
   const myTeamsInOly = getMyTeamsInSelectedOlympiad();
-  const activeTeam =
-    myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0] ?? null;
+  const activeTeam = getActiveMyTeam();
   const otherTeam = !activeTeam ? (state.myTeams[0] ?? null) : null;
+  if (
+    activeTeam &&
+    !state.pagesByTeamId[activeTeam.id] &&
+    state.pagesLoadingTeamId !== activeTeam.id &&
+    !state.pagesErrorByTeamId[activeTeam.id]
+  ) {
+    void loadTeamPagesStatus(activeTeam.id);
+  }
+  const activePages = activeTeam ? state.pagesByTeamId[activeTeam.id] : undefined;
   const username = state.participant.githubUsername;
   const maxReposPerCaptain = Math.max(1, curOly?.maxReposPerCaptain ?? 1);
   const captainTeamsCount = myTeamsInOly.filter((t) => isTeamCaptain(t.members, username)).length;
@@ -608,6 +877,13 @@ function renderWorkspaceRepoAndGitGuide(): void {
                 <i class="bi bi-person-badge me-1"></i>@${esc(username)} &bull; ${esc(myRoleLabel)}
               </span>
               ${maxReposPerCaptain > 1 ? `<span class="badge bg-info-subtle border border-info-subtle">Repos capitán: ${captainTeamsCount}/${maxReposPerCaptain}</span>` : ''}
+              ${
+                activePages?.enabled && activePages.htmlUrl
+                  ? `<a href="${esc(activePages.htmlUrl)}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
+                       <i class="bi bi-globe2 me-1"></i>GitHub Pages en vivo
+                     </a>`
+                  : ''
+              }
             </div>
             ${
               myTeamsInOly.length > 1
@@ -650,6 +926,9 @@ function renderWorkspaceRepoAndGitGuide(): void {
             </button>
             <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-git-guide">
               <i class="bi bi-terminal me-1"></i>Ver Comandos Git
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-deploy-guide">
+              <i class="bi bi-globe2 me-1"></i>Publicar Web (Pages/Vercel)
             </button>
             ${
               canCreateAnotherRepo
@@ -802,6 +1081,8 @@ function renderWorkspaceRepoAndGitGuide(): void {
         Después de hacer <code>git push</code>, entra a <strong>Tabla de Avances</strong> y presiona <strong>Sincronizar desde GitHub</strong> para ver tus commits en Turso.
       </div>`;
   }
+
+  renderDeployGuidePanel(activeTeam, curOly?.status);
 }
 
 function renderParticipantSessionCard(): void {
@@ -1293,6 +1574,10 @@ async function initPortal(): Promise<void> {
     state.activeMyTeamId = null;
     state.rubrics = [];
     state.rubricsOlympiadId = null;
+    state.pagesByTeamId = {};
+    state.pagesErrorByTeamId = {};
+    state.pagesLoadingTeamId = null;
+    state.pagesSavingTeamId = null;
     renderParticipantSessionCard();
   });
 
@@ -1316,16 +1601,18 @@ async function initPortal(): Promise<void> {
     void Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()])
   );
 
+  const scrollToRulesSection = (cardId: string): void => {
+    byId<HTMLButtonElement>('tab-btn-rules').click();
+    window.setTimeout(() => {
+      document.getElementById(cardId)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 150);
+  };
+
   document.querySelectorAll<HTMLButtonElement>('.js-goto-rules-rubrics').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      byId<HTMLButtonElement>('tab-btn-rules').click();
-      window.setTimeout(() => {
-        document.getElementById('portal-rules-rubrics-card')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      }, 150);
-    });
+    btn.addEventListener('click', () => scrollToRulesSection('portal-rules-rubrics-card'));
   });
 
   byId('git-mode-https').addEventListener('click', () => {
@@ -1349,14 +1636,25 @@ async function initPortal(): Promise<void> {
       return;
     }
 
+    if (target.closest('#btn-activate-pages')) {
+      const activeTeam = getActiveMyTeam();
+      if (activeTeam) void activateTeamGitHubPages(activeTeam.id);
+      return;
+    }
+
+    if (target.closest('#btn-refresh-pages')) {
+      const activeTeam = getActiveMyTeam();
+      if (activeTeam) void loadTeamPagesStatus(activeTeam.id, true);
+      return;
+    }
+
+    if (target.closest('.js-goto-deploy-guide')) {
+      scrollToRulesSection('portal-deploy-card');
+      return;
+    }
+
     if (target.closest('.js-goto-git-guide')) {
-      byId<HTMLButtonElement>('tab-btn-rules').click();
-      window.setTimeout(() => {
-        document.getElementById('portal-git-guide-card')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      }, 150);
+      scrollToRulesSection('portal-git-guide-card');
       return;
     }
 
@@ -1387,7 +1685,21 @@ async function initPortal(): Promise<void> {
 
   document.addEventListener('change', (event) => {
     const target = event.target as HTMLElement | null;
-    const select = target?.closest<HTMLSelectElement>('.js-active-team-select');
+    if (!target) return;
+
+    if (target.id === 'deploy-pages-branch') {
+      const val = (target as HTMLSelectElement).value;
+      state.deployBranch = val === 'main' ? 'main' : 'produccion';
+      return;
+    }
+
+    if (target.id === 'deploy-pages-path') {
+      const val = (target as HTMLSelectElement).value;
+      state.deployPath = val === '/docs' ? '/docs' : '/';
+      return;
+    }
+
+    const select = target.closest<HTMLSelectElement>('.js-active-team-select');
     if (!select) return;
     const nextTeamId = Number(select.value);
     if (!nextTeamId) return;

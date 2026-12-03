@@ -30,6 +30,7 @@ import {
   resolveParticipantSession,
 } from '../server/auth.js';
 import { scoreRubricDeterministically } from '../server/autoEvaluate.js';
+import { getServerConfig } from '../server/config.js';
 import { inspectRepositoryForDeterministicEval } from '../server/github.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
@@ -1981,6 +1982,322 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
       setDbClientForTests(null);
       if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
       else process.env.GITHUB_TOKEN = prevGhToken;
+    }
+  });
+
+  it('prioritizes GITHUB_TOKEN_OLIMPIADAS for olympiadsGithubToken with fallback to GITHUB_TOKEN', () => {
+    const prevGh = process.env.GITHUB_TOKEN;
+    const prevOlimp = process.env.GITHUB_TOKEN_OLIMPIADAS;
+    const prevCreator = process.env.REPO_CREATOR_TOKEN;
+    const prevGhCli = process.env.GH_TOKEN;
+
+    try {
+      process.env.GITHUB_TOKEN = 'ghp_general_repo_token';
+      process.env.GITHUB_TOKEN_OLIMPIADAS = 'github_pat_olimpiadas_pages';
+      const bothCfg = getServerConfig();
+      assert.equal(bothCfg.githubToken, 'ghp_general_repo_token');
+      assert.equal(bothCfg.olympiadsGithubToken, 'github_pat_olimpiadas_pages');
+
+      delete process.env.GITHUB_TOKEN;
+      delete process.env.REPO_CREATOR_TOKEN;
+      delete process.env.GH_TOKEN;
+      const onlyOlimpCfg = getServerConfig();
+      assert.equal(onlyOlimpCfg.olympiadsGithubToken, 'github_pat_olimpiadas_pages');
+      assert.equal(onlyOlimpCfg.githubToken, 'github_pat_olimpiadas_pages');
+
+      delete process.env.GITHUB_TOKEN_OLIMPIADAS;
+      process.env.GITHUB_TOKEN = 'ghp_fallback_only';
+      const onlyGeneralCfg = getServerConfig();
+      assert.equal(onlyGeneralCfg.githubToken, 'ghp_fallback_only');
+      assert.equal(onlyGeneralCfg.olympiadsGithubToken, 'ghp_fallback_only');
+    } finally {
+      if (prevGh === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGh;
+      if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
+      else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
+      if (prevCreator === undefined) delete process.env.REPO_CREATOR_TOKEN;
+      else process.env.REPO_CREATOR_TOKEN = prevCreator;
+      if (prevGhCli === undefined) delete process.env.GH_TOKEN;
+      else process.env.GH_TOKEN = prevGhCli;
+    }
+  });
+
+  it('checks and configures GitHub Pages via GITHUB_TOKEN_OLIMPIADAS for team members only', async () => {
+    const prevGh = process.env.GITHUB_TOKEN;
+    const prevOlimp = process.env.GITHUB_TOKEN_OLIMPIADAS;
+    process.env.GITHUB_TOKEN = 'ghp_general_should_not_override';
+    process.env.GITHUB_TOKEN_OLIMPIADAS = 'github_pat_olimp_pages_mock';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    let prodBranchCreated = false;
+    let pagesEnabled = false;
+    let activeBranch: 'produccion' | 'main' = 'produccion';
+    let activePath: '/' | '/docs' = '/';
+    const observedAuthHeaders: string[] = [];
+
+    try {
+      const loginRes = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      const superCookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      const olyRes = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada Pages 2026',
+          slug: 'olimpiada-pages-2026',
+          githubTopic: 'pages-2026',
+          status: 'ACTIVE',
+        }),
+        isHttps: false,
+      });
+      assert.equal(olyRes.status, 201);
+      const olympiadId = (olyRes.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const method = init?.method || 'GET';
+        const authHeader =
+          init?.headers instanceof Headers
+            ? init.headers.get('Authorization')
+            : (init?.headers as Record<string, string> | undefined)?.Authorization;
+        if (authHeader) observedAuthHeaders.push(authHeader);
+
+        if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
+          return new Response('', { status: 404 });
+        }
+        if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { name?: string };
+          const repo = bodyObj.name || 'repo-pages-demo';
+          return new Response(
+            JSON.stringify({ name: repo, html_url: `https://github.com/UPTPC/${repo}` }),
+            { status: 201 }
+          );
+        }
+        if (url.includes('/topics') && method === 'PUT') {
+          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md')) {
+          return new Response(JSON.stringify({ sha: 'sha-readme', content: {} }), { status: 200 });
+        }
+        if (url.includes('/collaborators/') && method === 'PUT') {
+          return new Response('', { status: 201 });
+        }
+        if (url.endsWith('/git/ref/heads/main') && method === 'GET') {
+          return new Response(JSON.stringify({ object: { sha: 'abc123mainsha' } }), { status: 200 });
+        }
+        if (url.endsWith('/git/refs') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { ref?: string };
+          if (bodyObj.ref === 'refs/heads/produccion') {
+            if (prodBranchCreated) {
+              return new Response(JSON.stringify({ message: 'Reference already exists' }), { status: 422 });
+            }
+            prodBranchCreated = true;
+            return new Response(JSON.stringify({ ref: 'refs/heads/produccion' }), { status: 201 });
+          }
+        }
+        if (url.endsWith('/pages') && method === 'GET') {
+          if (!pagesEnabled) {
+            return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+          }
+          return new Response(
+            JSON.stringify({
+              html_url: 'https://uptpc.github.io/web-deploy-demo-eqpages/',
+              status: 'built',
+              build_type: 'legacy',
+              https_enforced: true,
+              source: { branch: activeBranch, path: activePath },
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/pages') && method === 'POST') {
+          if (pagesEnabled) {
+            return new Response(JSON.stringify({ message: 'GitHub Pages is already enabled' }), {
+              status: 409,
+            });
+          }
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as {
+            source?: { branch?: 'produccion' | 'main'; path?: '/' | '/docs' };
+          };
+          pagesEnabled = true;
+          activeBranch = bodyObj.source?.branch ?? 'produccion';
+          activePath = bodyObj.source?.path ?? '/';
+          return new Response(
+            JSON.stringify({
+              html_url: 'https://uptpc.github.io/web-deploy-demo-eqpages/',
+              status: 'queued',
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.endsWith('/pages') && method === 'PUT') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as {
+            source?: { branch?: 'produccion' | 'main'; path?: '/' | '/docs' };
+          };
+          activeBranch = bodyObj.source?.branch ?? activeBranch;
+          activePath = bodyObj.source?.path ?? activePath;
+          return new Response(null, { status: 204 });
+        }
+        return new Response(`Unhandled mock URL: ${method} ${url}`, { status: 500 });
+      }) as typeof fetch;
+
+      const regRes = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Web Deploy Demo',
+          teamName: 'EqPages',
+          members: [
+            { name: 'Cap Pages', github: 'cappages', isCaptain: true },
+            { name: 'Dev Pages', github: 'devpages' },
+          ],
+        }),
+        isHttps: false,
+      });
+      assert.equal(regRes.status, 201);
+      const teamId = (regRes.body as { data: { team: { id: number } } }).data.team.id;
+
+      const memberCookie = buildParticipantCookie(
+        {
+          githubUsername: 'devpages',
+          displayName: 'Dev Pages',
+          avatarUrl: '',
+          authMode: 'github_oauth',
+        },
+        false
+      ).split(';')[0]!;
+      const outsiderCookie = buildParticipantCookie(
+        {
+          githubUsername: 'outsider99',
+          displayName: 'Outsider',
+          avatarUrl: '',
+          authMode: 'github_oauth',
+        },
+        false
+      ).split(';')[0]!;
+
+      // Unauthenticated -> 401; outsider -> 403
+      const anonGet = await routeRequest({
+        method: 'GET',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(anonGet.status, 401);
+
+      const outsiderGet = await routeRequest({
+        method: 'GET',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: outsiderCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(outsiderGet.status, 403);
+
+      // Member checks initial status -> disabled
+      const initialGet = await routeRequest({
+        method: 'GET',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(initialGet.status, 200);
+      assert.equal(
+        (initialGet.body as { data: { pages: { enabled: boolean } } }).data.pages.enabled,
+        false
+      );
+
+      // Member activates Pages on produccion -> creates produccion branch + POST /pages
+      const activateRes = await routeRequest({
+        method: 'POST',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ branch: 'produccion', path: '/' }),
+        isHttps: false,
+      });
+      assert.equal(activateRes.status, 200);
+      const activatedPages = (
+        activateRes.body as {
+          data: { pages: { enabled: boolean; branchCreated?: boolean; branch: string; htmlUrl: string } };
+        }
+      ).data.pages;
+      assert.equal(activatedPages.enabled, true);
+      assert.equal(activatedPages.branchCreated, true);
+      assert.equal(activatedPages.branch, 'produccion');
+      assert.equal(activatedPages.htmlUrl, 'https://uptpc.github.io/web-deploy-demo-eqpages/');
+
+      // Updating Pages to main:/docs handles 409 -> PUT cleanly
+      const updateRes = await routeRequest({
+        method: 'POST',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ branch: 'main', path: '/docs' }),
+        isHttps: false,
+      });
+      assert.equal(updateRes.status, 200);
+      const updatedPages = (
+        updateRes.body as {
+          data: { pages: { branchCreated?: boolean; branch: string; path: string } };
+        }
+      ).data.pages;
+      assert.equal(updatedPages.branchCreated, false);
+      assert.equal(updatedPages.branch, 'main');
+      assert.equal(updatedPages.path, '/docs');
+
+      // Every GitHub API call in Olimpiadas used GITHUB_TOKEN_OLIMPIADAS
+      assert.ok(observedAuthHeaders.length > 0);
+      assert.ok(
+        observedAuthHeaders.every((hdr) => hdr === 'Bearer github_pat_olimp_pages_mock'),
+        'Olimpiadas must use GITHUB_TOKEN_OLIMPIADAS when configured'
+      );
+
+      // Closing olympiad blocks participant writes (409) while SUPER_ADMIN still works
+      await routeRequest({
+        method: 'PATCH',
+        route: `/olympiads/${olympiadId}`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({ status: 'CLOSED' }),
+        isHttps: false,
+      });
+      const blockedAfterClose = await routeRequest({
+        method: 'POST',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ branch: 'produccion', path: '/' }),
+        isHttps: false,
+      });
+      assert.equal(blockedAfterClose.status, 409);
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
+      if (prevGh === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGh;
+      if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
+      else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
     }
   });
 });

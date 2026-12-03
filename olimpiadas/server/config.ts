@@ -15,7 +15,10 @@ export interface R2Config {
 export interface ServerConfig {
   tursoUrl: string;
   tursoAuthToken: string | undefined;
+  /** Token general para operaciones GitHub (p. ej. repositorios institucionales en `/`). */
   githubToken: string | undefined;
+  /** Token dedicado para Olimpiadas (`GITHUB_TOKEN_OLIMPIADAS` con respaldo en `GITHUB_TOKEN`). */
+  olympiadsGithubToken: string | undefined;
   githubClientId: string | undefined;
   githubClientSecret: string | undefined;
   githubWebhookSecret: string | undefined;
@@ -27,11 +30,14 @@ export interface ServerConfig {
 export function getServerConfig(): ServerConfig {
   const tursoUrl = (process.env.TURSO_DATABASE_URL || DEFAULT_TURSO_URL).trim();
   const tursoAuthToken = process.env.KEY_TURSO?.trim() || process.env.TURSO_AUTH_TOKEN?.trim() || undefined;
-  const githubToken =
+  const baseGithubToken =
     process.env.GITHUB_TOKEN?.trim() ||
     process.env.REPO_CREATOR_TOKEN?.trim() ||
     process.env.GH_TOKEN?.trim() ||
     undefined;
+  const olympiadsGithubToken =
+    process.env.GITHUB_TOKEN_OLIMPIADAS?.trim() || baseGithubToken;
+  const githubToken = baseGithubToken || olympiadsGithubToken;
   const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || undefined;
   const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || undefined;
   const githubWebhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() || undefined;
@@ -73,6 +79,7 @@ export function getServerConfig(): ServerConfig {
     tursoUrl,
     tursoAuthToken,
     githubToken,
+    olympiadsGithubToken,
     githubClientId,
     githubClientSecret,
     githubWebhookSecret,

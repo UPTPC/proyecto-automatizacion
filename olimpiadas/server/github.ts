@@ -1,4 +1,4 @@
-import type { CollaboratorInviteResult, TeamMember } from '../shared/types.js';
+import type { CollaboratorInviteResult, GitHubPagesInfo, TeamMember } from '../shared/types.js';
 import { GITHUB_ORG, slugify } from '../shared/utils.js';
 import { HttpError } from './validation.js';
 
@@ -711,6 +711,52 @@ function buildMainProtectionRulesetPayload(includeOrgAdmin: boolean) {
   };
 }
 
+async function ensureRepoBranch(
+  repoName: string,
+  branchName: string,
+  token: string
+): Promise<{ exists: boolean; created: boolean; warning?: string }> {
+  const cleanRepo = repoName.trim();
+  const encodedRepo = encodeURIComponent(cleanRepo);
+  const mainSha = await resolveMainBranchSha(cleanRepo, token);
+  if (!mainSha) {
+    return {
+      exists: false,
+      created: false,
+      warning:
+        branchName === 'main'
+          ? 'La rama main todavía no tiene commits iniciales en GitHub.'
+          : `No se pudo obtener el SHA de la rama main para crear la rama ${branchName}.`,
+    };
+  }
+
+  if (branchName === 'main') {
+    return { exists: true, created: false };
+  }
+
+  const branchRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/git/refs`, {
+    method: 'POST',
+    token,
+    body: {
+      ref: `refs/heads/${branchName}`,
+      sha: mainSha,
+    },
+  });
+  if (branchRes.ok || branchRes.status === 201) {
+    return { exists: true, created: true };
+  }
+
+  const msg = await readGitHubErrorMessage(branchRes);
+  if (branchRes.status === 422 && /already exists/i.test(msg)) {
+    return { exists: true, created: false };
+  }
+  return {
+    exists: false,
+    created: false,
+    warning: `Rama ${branchName}: ${msg}`,
+  };
+}
+
 /**
  * Option A post-initial-delivery protection for institutional `/` repositories:
  * 1) Creates the `edicion` branch from the current `main` HEAD commit.
@@ -730,31 +776,16 @@ export async function setupInstitutionalEditionAndMainRuleset(
   }
 
   const warnings: string[] = [];
-  let editionBranchCreated = false;
   let rulesetApplied = false;
 
-  const mainSha = await resolveMainBranchSha(repoName, token);
-  if (!mainSha) {
-    warnings.push('No se pudo obtener el SHA de la rama main para crear la rama edicion.');
-  } else {
-    const branchRes = await githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/refs`, {
-      method: 'POST',
-      token,
-      body: {
-        ref: `refs/heads/${INSTITUTIONAL_EDITION_BRANCH}`,
-        sha: mainSha,
-      },
-    });
-    if (branchRes.ok || branchRes.status === 201) {
-      editionBranchCreated = true;
-    } else {
-      const msg = await readGitHubErrorMessage(branchRes);
-      if (branchRes.status === 422 && /already exists/i.test(msg)) {
-        editionBranchCreated = true;
-      } else {
-        warnings.push(`Rama edicion: ${msg}`);
-      }
-    }
+  const editionBranchRes = await ensureRepoBranch(
+    repoName,
+    INSTITUTIONAL_EDITION_BRANCH,
+    token
+  );
+  const editionBranchCreated = editionBranchRes.exists;
+  if (!editionBranchRes.exists && editionBranchRes.warning) {
+    warnings.push(editionBranchRes.warning);
   }
 
   const listRulesetsRes = await githubFetch(
@@ -795,6 +826,171 @@ export async function setupInstitutionalEditionAndMainRuleset(
     editionBranchCreated,
     rulesetApplied,
     ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
+  };
+}
+
+/**
+ * Inspects GitHub Pages configuration and live URL for a repository in UPTPC.
+ */
+export async function getGitHubPagesStatus(
+  repoName: string,
+  token?: string
+): Promise<GitHubPagesInfo> {
+  const cleanRepo = repoName.trim();
+  const emptyInfo: GitHubPagesInfo = {
+    enabled: false,
+    htmlUrl: null,
+    status: null,
+    branch: null,
+    path: null,
+    httpsEnforced: false,
+    buildType: null,
+  };
+  if (!token) {
+    return {
+      ...emptyInfo,
+      warning: 'Falta configurar GITHUB_TOKEN_OLIMPIADAS o GITHUB_TOKEN en el servidor.',
+    };
+  }
+
+  const res = await githubFetch(
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}/pages`,
+    { token }
+  );
+  if (res.status === 404) {
+    return emptyInfo;
+  }
+  if (!res.ok) {
+    const msg = await readGitHubErrorMessage(res);
+    return {
+      ...emptyInfo,
+      warning: msg,
+    };
+  }
+
+  const data = (await res.json()) as {
+    html_url?: string;
+    status?: string | null;
+    build_type?: string | null;
+    https_enforced?: boolean;
+    source?: { branch?: string | null; path?: string | null } | null;
+  };
+
+  return {
+    enabled: true,
+    htmlUrl: data.html_url || `https://uptpc.github.io/${encodeURIComponent(cleanRepo)}/`,
+    status: data.status ?? null,
+    branch: data.source?.branch ?? null,
+    path: data.source?.path ?? null,
+    httpsEnforced: Boolean(data.https_enforced),
+    buildType: data.build_type ?? 'legacy',
+  };
+}
+
+/**
+ * Enables or updates GitHub Pages (legacy branch deployment) on a UPTPC repository.
+ * If the target branch (e.g. `produccion`) does not exist yet, it creates it from `main`.
+ */
+export async function configureGitHubPages(params: {
+  repoName: string;
+  branch: 'produccion' | 'main';
+  path?: '/' | '/docs';
+  token?: string;
+}): Promise<GitHubPagesInfo> {
+  const cleanRepo = params.repoName.trim();
+  const encodedRepo = encodeURIComponent(cleanRepo);
+  const branch = params.branch;
+  const path: '/' | '/docs' = params.path === '/docs' ? '/docs' : '/';
+
+  if (!params.token) {
+    throw new HttpError(
+      503,
+      'Falta configurar GITHUB_TOKEN_OLIMPIADAS (o GITHUB_TOKEN) en el servidor para activar GitHub Pages.'
+    );
+  }
+
+  const branchRes = await ensureRepoBranch(cleanRepo, branch, params.token);
+  if (!branchRes.exists) {
+    throw new HttpError(
+      422,
+      branchRes.warning || `No se pudo verificar o crear la rama ${branch} en ${GITHUB_ORG}/${cleanRepo}.`
+    );
+  }
+
+  let postPayload: { html_url?: string; status?: string | null; https_enforced?: boolean } | null = null;
+  let finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
+    method: 'POST',
+    token: params.token,
+    body: {
+      build_type: 'legacy',
+      source: { branch, path },
+    },
+  });
+
+  if (finalRes.status === 409) {
+    finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
+      method: 'PUT',
+      token: params.token,
+      body: {
+        build_type: 'legacy',
+        source: { branch, path },
+      },
+    });
+    if (finalRes.status === 422) {
+      finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
+        method: 'PUT',
+        token: params.token,
+        body: {
+          source: { branch, path },
+        },
+      });
+    }
+  } else if (finalRes.ok) {
+    try {
+      postPayload = (await finalRes.json()) as {
+        html_url?: string;
+        status?: string | null;
+        https_enforced?: boolean;
+      };
+    } catch {
+      postPayload = null;
+    }
+  }
+
+  if (!finalRes.ok) {
+    const msg = await readGitHubErrorMessage(finalRes);
+    if (finalRes.status === 403) {
+      throw new HttpError(
+        403,
+        `El token GITHUB_TOKEN_OLIMPIADAS no tiene permisos suficientes para activar GitHub Pages en ${GITHUB_ORG}/${cleanRepo} (verifica Pages: Read and write y Administration/Contents). Detalle: ${msg}`
+      );
+    }
+    if (finalRes.status === 422) {
+      throw new HttpError(
+        422,
+        `GitHub rechazó activar Pages en ${branch} (${path}): ${msg}`
+      );
+    }
+    throw new HttpError(502, `Error activando GitHub Pages en ${GITHUB_ORG}/${cleanRepo}: ${msg}`);
+  }
+
+  const refreshed = await getGitHubPagesStatus(cleanRepo, params.token);
+  if (refreshed.enabled) {
+    return {
+      ...refreshed,
+      branchCreated: branchRes.created,
+    };
+  }
+
+  return {
+    enabled: true,
+    htmlUrl: postPayload?.html_url || `https://uptpc.github.io/${encodedRepo}/`,
+    status: postPayload?.status ?? 'queued',
+    branch,
+    path,
+    httpsEnforced: Boolean(postPayload?.https_enforced),
+    buildType: 'legacy',
+    branchCreated: branchRes.created,
   };
 }
 

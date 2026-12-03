@@ -221,6 +221,18 @@ export interface SyncReport {
   errors: Array<{ teamId: number; githubRepo: string; message: string }>;
 }
 
+export interface GitHubPagesInfo {
+  enabled: boolean;
+  htmlUrl: string | null;
+  status: string | null;
+  branch: string | null;
+  path: string | null;
+  httpsEnforced: boolean;
+  buildType: string | null;
+  branchCreated?: boolean;
+  warning?: string;
+}
+
 export interface ApiErrorPayload {
   ok: false;
   error: string;

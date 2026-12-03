@@ -54,6 +54,8 @@ import {
   acceptRepositoryInvitationAsUser,
   applyGitHubBranchFreeze,
   applyGitHubMainFreeze,
+  configureGitHubPages,
+  getGitHubPagesStatus,
   inspectRepositoryForDeterministicEval,
   renameGitHubRepository,
   syncTeamRepositoryCollaborators,
@@ -404,6 +406,67 @@ function summarizeBranchActivity(rows: RawActivityStatRow[]): {
 function matchPath(route: string, pattern: RegExp): string[] | null {
   const m = route.match(pattern);
   return m ? m.slice(1) : null;
+}
+
+async function resolveTeamForPagesAccess(
+  client: Client,
+  cookieHeader: string | undefined,
+  teamId: number,
+  requireWrite: boolean
+): Promise<{ githubRepo: string; olympiadStatus: string }> {
+  const res = await client.execute({
+    sql: `SELECT t.github_repo, t.members_json, o.status AS olympiad_status
+          FROM olympiad_teams t
+          JOIN olympiads o ON o.id = t.olympiad_id
+          WHERE t.id = ?
+          LIMIT 1`,
+    args: [teamId],
+  });
+  const row = res.rows[0];
+  if (!row) {
+    throw new HttpError(404, 'Equipo no encontrado.');
+  }
+
+  const githubRepo = String(row.github_repo);
+  const olympiadStatus = String(row.olympiad_status ?? 'ACTIVE');
+
+  const staff = await resolveSessionUser(client, cookieHeader);
+  const canStaffAccess =
+    staff !== null &&
+    (staff.role === 'SUPER_ADMIN' ||
+      staff.role === 'ADMIN' ||
+      (!requireWrite && staff.role === 'EVALUADOR'));
+  if (canStaffAccess) {
+    return { githubRepo, olympiadStatus };
+  }
+
+  const participant = resolveParticipantSession(cookieHeader);
+  if (!participant) {
+    throw new HttpError(
+      401,
+      'Inicia sesión con GitHub para consultar o activar el despliegue de tu equipo.'
+    );
+  }
+
+  const members = parseMembersJson(String(row.members_json ?? '[]'));
+  const isMember = members.some(
+    (member) => member.github.toLowerCase() === participant.githubUsername.toLowerCase()
+  );
+  if (!isMember) {
+    throw new HttpError(
+      403,
+      'Solo los integrantes registrados de este equipo pueden gestionar su GitHub Pages.'
+    );
+  }
+
+  if (requireWrite && olympiadStatus === 'CLOSED') {
+    throw new HttpError(
+      409,
+      'La olimpiada está cerrada; solo un administrador puede modificar su configuración de despliegue.'
+    );
+  }
+
+  return { githubRepo, olympiadStatus };
 }
 
 export async function routeRequest(req: InternalRequest): Promise<InternalResponse> {
@@ -1046,8 +1109,8 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
             teamsRes.rows.map(async (row) => {
               const repoName = String(row.github_repo);
               const [mainRes, prodRes] = await Promise.all([
-                applyGitHubBranchFreeze(repoName, 'main', true, cfg.githubToken),
-                applyGitHubBranchFreeze(repoName, 'produccion', true, cfg.githubToken),
+                applyGitHubBranchFreeze(repoName, 'main', true, cfg.olympiadsGithubToken),
+                applyGitHubBranchFreeze(repoName, 'produccion', true, cfg.olympiadsGithubToken),
               ]);
 
               if (mainRes.applied) {
@@ -1289,10 +1352,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       }
 
       const cfg = getServerConfig();
-      if (!cfg.githubToken) {
+      if (!cfg.olympiadsGithubToken) {
         throw new HttpError(
           503,
-          'Falta configurar GITHUB_TOKEN (o REPO_CREATOR_TOKEN) en el servidor para crear repositorios en UPTPC.'
+          'Falta configurar GITHUB_TOKEN_OLIMPIADAS o GITHUB_TOKEN en el servidor para crear repositorios en UPTPC.'
         );
       }
 
@@ -1313,7 +1376,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         topics: [olympiad.githubTopic, 'uptpc', 'olimpiadas-programacion'],
         readmeContent,
         members,
-        token: cfg.githubToken,
+        token: cfg.olympiadsGithubToken,
       });
 
       const ins = await client.execute({
@@ -1643,7 +1706,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         const renamed = await renameGitHubRepository(
           currentTeam.githubRepo,
           nextGithubRepo,
-          cfg.githubToken
+          cfg.olympiadsGithubToken
         );
         finalRepoName = renamed.repoName;
         finalRepoUrl = renamed.htmlUrl;
@@ -1653,7 +1716,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         finalRepoName,
         addedUsernames,
         removedUsernames,
-        cfg.githubToken
+        cfg.olympiadsGithubToken
       );
 
       let renderedReadme = renderReadmeTemplate(olympiad.readmeTemplate, {
@@ -1679,7 +1742,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         finalRepoName,
         renderedReadme,
         `docs: actualizar datos del equipo (${nextTeamName}) y repositorio (${finalRepoName})`,
-        cfg.githubToken
+        cfg.olympiadsGithubToken
       );
 
       await client.execute({
@@ -1861,14 +1924,14 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         team: ReturnType<typeof mapTeamRow>
       ): Promise<{ teamId: number; projectName: string; teamName: string; rubricScore: number }> => {
         try {
-          await syncSingleTeam(client, team, cfg.githubToken);
+          await syncSingleTeam(client, team, cfg.olympiadsGithubToken);
         } catch (syncErr) {
           const msg = syncErr instanceof Error ? syncErr.message : 'No se pudo sincronizar actividad GitHub';
           warnings.push(`${team.githubRepo}: Sync GitHub omitido (${msg})`);
         }
 
         const [repoSignals, actRes] = await Promise.all([
-          inspectRepositoryForDeterministicEval(team.githubRepo, cfg.githubToken).catch((err) => {
+          inspectRepositoryForDeterministicEval(team.githubRepo, cfg.olympiadsGithubToken).catch((err) => {
             const msg = err instanceof Error ? err.message : 'Error de red inspeccionando repositorio';
             return {
               hasLicense: false,
@@ -2016,7 +2079,11 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       });
 
       const cfg = getServerConfig();
-      const ghFreeze = await applyGitHubMainFreeze(String(teamRow.github_repo), freeze, cfg.githubToken);
+      const ghFreeze = await applyGitHubMainFreeze(
+        String(teamRow.github_repo),
+        freeze,
+        cfg.olympiadsGithubToken
+      );
 
       const updated = await client.execute({
         sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
@@ -2026,6 +2093,43 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         team: mapTeamRow(updated.rows[0]!),
         githubBranchProtection: ghFreeze,
       });
+    }
+
+    const teamPagesMatch = matchPath(route, /^\/teams\/(\d+)\/pages$/);
+    if (method === 'GET' && teamPagesMatch) {
+      const teamId = parsePositiveInt(teamPagesMatch[0], 'teamId');
+      const { githubRepo } = await resolveTeamForPagesAccess(client, cookieHeader, teamId, false);
+      const cfg = getServerConfig();
+      const pages = await getGitHubPagesStatus(githubRepo, cfg.olympiadsGithubToken);
+      return ok({ teamId, githubRepo, pages });
+    }
+
+    if (method === 'POST' && teamPagesMatch) {
+      const teamId = parsePositiveInt(teamPagesMatch[0], 'teamId');
+      const { githubRepo } = await resolveTeamForPagesAccess(client, cookieHeader, teamId, true);
+      const body = parseBody(req.rawBody);
+
+      const rawBranch = body.branch !== undefined ? String(body.branch).trim() : 'produccion';
+      if (rawBranch !== 'produccion' && rawBranch !== 'main') {
+        throw new HttpError(
+          400,
+          "Rama inválida para GitHub Pages. Selecciona 'produccion' o 'main'."
+        );
+      }
+
+      const rawPath = body.path !== undefined ? String(body.path).trim() : '/';
+      if (rawPath !== '/' && rawPath !== '/docs') {
+        throw new HttpError(400, "Carpeta inválida para GitHub Pages. Usa '/' o '/docs'.");
+      }
+
+      const cfg = getServerConfig();
+      const pages = await configureGitHubPages({
+        repoName: githubRepo,
+        branch: rawBranch,
+        path: rawPath,
+        token: cfg.olympiadsGithubToken,
+      });
+      return ok({ teamId, githubRepo, pages });
     }
 
     // ------------------------------------------------------------------
@@ -2237,7 +2341,12 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       const teamId =
         body.teamId !== undefined ? parsePositiveInt(body.teamId, 'teamId') : undefined;
       const cfg = getServerConfig();
-      const report = await syncTeamsForOlympiad(client, olympiadId, teamId, cfg.githubToken);
+      const report = await syncTeamsForOlympiad(
+        client,
+        olympiadId,
+        teamId,
+        cfg.olympiadsGithubToken
+      );
       return ok(report);
     }
 
