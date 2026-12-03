@@ -5,7 +5,7 @@
 
 ## Qué está implementado y verificado
 - [x] Integración visual unificada en `index.html`, `lista.html`, `lista/index.html`, `olimpiadas/index.html` y `olimpiadas/admin/index.html` con efectos de brillo fugaz en botones, enlaces directos a `/olimpiadas/` y logos locales (`LOGO_UPTPC.png`, `cyt.png`, `educacion.png`, `mincyt.png`).
-- [x] Interfaz cyberpunk glassmorphism en `/olimpiadas/` (`olimpiadas/cyberpunk.css` + `olimpiadas/cyberpunk-fx.js`) con lienzo de fondo, efectos de brillo/tilt y controles de tema/audio en el HUD.
+- [x] Interfaz cyberpunk glassmorphism en `/olimpiadas/` (`olimpiadas/cyberpunk.css` + `olimpiadas/cyberpunk-fx.js`) con lienzo de fondo, efectos de brillo/tilt, controles de tema/audio en el HUD y contraste oscuro adaptado en tablas/filas destacadas (`.uptpc-my-team-row`, `.table-primary`) e insignias.
 - [x] En `/olimpiadas/`, si no hay olimpiadas `ACTIVE`, se oculta el formulario de inscripción y se muestran directamente los resultados de ediciones anteriores (`CLOSED`) con medallas Oro, Plata y Bronce en el podio.
 - [x] Botones de navegación unificados (`Portal Olimpiadas`, `Panel Admin / Evaluador`, `Catálogo` `/lista`, `Inicio` `/`) con `cleanUrls: true` en Vercel (`/lista` sin `.html`).
 - [x] En `/lista` ("Repositorios UPTPC"): tarjetas KPI corregidas con contraste legible, carga completa paginada desde GitHub API, paginador frontend para > 30 proyectos y popover interactivo de estadísticas al pasar el mouse (incluyendo visitas de los últimos 14 días vía `api/repo-stats.ts`).

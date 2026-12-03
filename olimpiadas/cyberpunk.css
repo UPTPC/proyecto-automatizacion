@@ -860,6 +860,26 @@ header#uptpc-header,
   background-color: rgba(0, 242, 254, 0.09) !important;
 }
 
+.table-primary,
+.uptpc-my-team-row,
+.table > :not(caption) > tr.table-primary > *,
+.table > :not(caption) > tr.uptpc-my-team-row > * {
+  --bs-table-bg: rgba(0, 242, 254, 0.11);
+  --bs-table-accent-bg: rgba(0, 242, 254, 0.11);
+  --bs-table-color: var(--text-main);
+  --bs-table-hover-bg: rgba(0, 242, 254, 0.18);
+  --bs-table-hover-color: #ffffff;
+  background-color: rgba(0, 242, 254, 0.11) !important;
+  color: var(--text-main) !important;
+  border-color: rgba(0, 242, 254, 0.28) !important;
+}
+
+.table > :not(caption) > tr.table-primary:hover > *,
+.table > :not(caption) > tr.uptpc-my-team-row:hover > * {
+  background-color: rgba(0, 242, 254, 0.18) !important;
+  color: #ffffff !important;
+}
+
 .form-control,
 .form-select {
   background-color: rgba(255, 255, 255, 0.05);
@@ -974,14 +994,51 @@ header#uptpc-header,
 .border-primary-subtle {
   border-color: var(--border-cyan) !important;
 }
+.bg-success-subtle {
+  background-color: rgba(0, 245, 160, 0.14) !important;
+  color: var(--green-neon) !important;
+}
+.border-success-subtle {
+  border-color: rgba(0, 245, 160, 0.45) !important;
+}
+.bg-info-subtle {
+  background-color: rgba(0, 242, 254, 0.14) !important;
+  color: var(--cyan-neon) !important;
+}
+.border-info-subtle {
+  border-color: var(--border-cyan) !important;
+}
+.bg-warning-subtle {
+  background-color: rgba(255, 183, 3, 0.16) !important;
+  color: var(--amber-neon) !important;
+}
+.border-warning-subtle {
+  border-color: rgba(255, 183, 3, 0.45) !important;
+}
 .text-primary {
   color: var(--cyan-neon) !important;
+}
+.text-success {
+  color: var(--green-neon) !important;
+}
+.text-info-emphasis {
+  color: var(--cyan-neon) !important;
+}
+.text-warning-emphasis {
+  color: var(--amber-neon) !important;
 }
 .text-danger {
   color: #ff6b8b !important;
 }
+.text-secondary {
+  color: #cbd5e1 !important;
+}
 .text-dark {
   color: var(--text-main) !important;
+}
+.badge.bg-warning.text-dark,
+.badge.bg-info.text-dark {
+  color: #0f172a !important;
 }
 .border {
   border-color: var(--border-subtle) !important;

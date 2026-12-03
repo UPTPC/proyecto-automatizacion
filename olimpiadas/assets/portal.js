@@ -83,7 +83,7 @@ var Ae=Object.defineProperty;var Ce=(e,a,t)=>a in e?Ae(e,a,{enumerable:!0,config
                <i class="bi bi-diagram-3 me-1"></i>Ver ramas y l\xEDnea
              </button>
            </div>`:"";return`
-        <tr ${l?`class="team-row-clickable ${d?"table-primary bg-opacity-10":""}" data-inspect-team-id="${s.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:d?'class="table-primary bg-opacity-10"':""}>
+        <tr ${l?`class="team-row-clickable ${d?"table-primary uptpc-my-team-row":""}" data-inspect-team-id="${s.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:d?'class="table-primary uptpc-my-team-row"':""}>
           <td class="text-center align-middle">${c}</td>
           <td class="align-middle">
             <div class="fw-bold text-break" style="font-size: 0.88rem;">${n(s.projectName)}${b}</div>
@@ -538,7 +538,7 @@ var Ae=Object.defineProperty;var Ce=(e,a,t)=>a in e?Ae(e,a,{enumerable:!0,config
       </tr>`;return}let t=new Set(r.myTeams.map(i=>i.id));a.innerHTML=e.map(i=>{let s=t.has(i.teamId),l=s?'<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>':"",d=s?` <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-summary-open-modal" data-team-id="${i.teamId}">
               <i class="bi bi-diagram-3 me-1"></i>Modal
             </button>`:"";return`
-        <tr class="${s?"table-primary bg-opacity-10":""}">
+        <tr class="${s?"table-primary uptpc-my-team-row":""}">
           <td>
             <div class="fw-bold text-break" style="font-size: 0.86rem;">${n(i.teamName)}${l}${d}</div>
             <div class="text-muted text-break" style="font-size: 0.76rem;">

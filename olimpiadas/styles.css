@@ -247,6 +247,11 @@ main {
   background-color: #EFF6FF !important;
 }
 
+.uptpc-my-team-row > * {
+  background-color: #EFF6FF !important;
+  color: var(--slate-800) !important;
+}
+
 .code-snippet {
   background-color: #0F172A;
   color: #E2E8F0;

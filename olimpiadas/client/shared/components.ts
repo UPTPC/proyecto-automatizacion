@@ -70,9 +70,9 @@ export function renderLeaderboardRows(
         : '';
 
       const rowAttrs = canInspect
-        ? `class="team-row-clickable ${isMine ? 'table-primary bg-opacity-10' : ''}" data-inspect-team-id="${team.id}" title="Haz clic para ver ramas, aportes y línea de tiempo"`
+        ? `class="team-row-clickable ${isMine ? 'table-primary uptpc-my-team-row' : ''}" data-inspect-team-id="${team.id}" title="Haz clic para ver ramas, aportes y línea de tiempo"`
         : isMine
-          ? 'class="table-primary bg-opacity-10"'
+          ? 'class="table-primary uptpc-my-team-row"'
           : '';
 
       return `

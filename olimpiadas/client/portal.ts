@@ -680,7 +680,7 @@ function renderAllTeamsSummaryTable(teamSummaries: TeamProgressSummaryRow[]): vo
         : '';
 
       return `
-        <tr class="${isMine ? 'table-primary bg-opacity-10' : ''}">
+        <tr class="${isMine ? 'table-primary uptpc-my-team-row' : ''}">
           <td>
             <div class="fw-bold text-break" style="font-size: 0.86rem;">${esc(row.teamName)}${mineBadge}${modalTrigger}</div>
             <div class="text-muted text-break" style="font-size: 0.76rem;">

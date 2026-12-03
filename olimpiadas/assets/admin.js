@@ -148,7 +148,7 @@ ${d}`}let m=a.members.map(d=>{let b=d.role?` [${d.role}]`:"",v=d.isCaptain?" (Ca
                <i class="bi bi-diagram-3 me-1"></i>Ver ramas y l\xEDnea
              </button>
            </div>`:"";return`
-        <tr ${s?`class="team-row-clickable ${c?"table-primary bg-opacity-10":""}" data-inspect-team-id="${n.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:c?'class="table-primary bg-opacity-10"':""}>
+        <tr ${s?`class="team-row-clickable ${c?"table-primary uptpc-my-team-row":""}" data-inspect-team-id="${n.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:c?'class="table-primary uptpc-my-team-row"':""}>
           <td class="text-center align-middle">${m}</td>
           <td class="align-middle">
             <div class="fw-bold text-break" style="font-size: 0.88rem;">${l(n.projectName)}${b}</div>
