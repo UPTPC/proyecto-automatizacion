@@ -1,790 +1,106 @@
-             
-                                  
-                          
-                     
-                            
-import { buildInstitutionalRepoName, formatDateTime } from "./_shared/utils.js";
-import { apiRequest } from './shared/api.js';
-import { byId, esc, showAlert, showFeedbackModal } from './shared/dom.js';
-
-                                      
-               
-             
- 
-
-                                           
-                                          
-                
-                     
-                       
-                    
-                                                                        
-                              
-                             
-                        
-                               
-           
-                                             
-                                        
-                                       
- 
-
-const IGNORED_PATH_SEGMENTS = new Set([
-  '.git',
-  'node_modules',
-  '.next',
-  '.nuxt',
-  '.cache',
-  'dist',
-  'build',
-  '__pycache__',
-  '.venv',
-  'venv',
-]);
-
-const MAX_SINGLE_FILE_WARNING_BYTES = 25 * 1024 * 1024;
-
-                     
-                        
-                                         
-                                     
-                               
-                       
- 
-
-const state            = {
-  oauthEnabled: false,
-  participant: null,
-  myRepos: [],
-  files: [],
-  ignoredCount: 0,
-};
-
-function formatBytes(bytes        )         {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function sleep(ms        )                {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-function normalizeRelativePath(rawPath        , stripTopFolder         )                {
-  const cleaned = rawPath
-    .replace(/\\/g, '/')
-    .replace(/^\/+/, '')
-    .split('/')
-    .filter((seg) => seg && seg !== '.' && seg !== '..');
-
-  if (cleaned.length === 0) return null;
-
-  const segments = stripTopFolder && cleaned.length > 1 ? cleaned.slice(1) : cleaned;
-  if (segments.length === 0) return null;
-
-  for (const seg of segments) {
-    if (IGNORED_PATH_SEGMENTS.has(seg)) return null;
-  }
-
-  const fileName = segments[segments.length - 1] || '';
-  if (
-    fileName === '.DS_Store' ||
-    fileName === 'Thumbs.db' ||
-    fileName === '.env' ||
-    fileName.startsWith('.env.')
-  ) {
-    return null;
-  }
-
-  let finalPath = segments.join('/');
-  if (finalPath.toLowerCase() === 'license') {
-    return null;
-  }
-  if (finalPath.toLowerCase() === 'readme.md') {
-    finalPath = 'README-adjunto.md';
-  }
-  return finalPath;
-}
-
-function addFilesToState(fileList                   , isFolderSelection         )       {
-  const existingMap = new Map(state.files.map((item) => [item.path, item]));
-  let ignored = 0;
-
-  for (const file of Array.from(fileList)) {
-    const rawRel =
-      isFolderSelection && file.webkitRelativePath ? file.webkitRelativePath : file.name;
-    const normPath = normalizeRelativePath(rawRel, isFolderSelection);
-    if (!normPath) {
-      ignored++;
-      continue;
-    }
-    existingMap.set(normPath, { path: normPath, file });
-  }
-
-  state.files = Array.from(existingMap.values()).sort((a, b) => a.path.localeCompare(b.path));
-  state.ignoredCount += ignored;
-  renderFilesPreview();
-}
-
-function renderFilesPreview()       {
-  const summaryEl = byId('inst-files-summary');
-  const listEl = byId('inst-files-list');
-  const clearBtn = byId                   ('btn-inst-clear-files');
-  const warningEl = byId('inst-files-warning');
-
-  clearBtn.classList.toggle('d-none', state.files.length === 0);
-
-  if (state.files.length === 0) {
-    summaryEl.textContent =
-      state.ignoredCount > 0
-        ? `Sin archivos seleccionados (${state.ignoredCount} archivo(s) ignorados como .git / node_modules / .env).`
-        : 'Ningún archivo adjunto todavía. Puedes subir el proyecto ahora o después desde tu terminal.';
-    listEl.innerHTML = '';
-    listEl.classList.add('d-none');
-    warningEl.classList.add('d-none');
-    return;
-  }
-
-  const totalBytes = state.files.reduce((acc, item) => acc + item.file.size, 0);
-  const largeFiles = state.files.filter((item) => item.file.size > MAX_SINGLE_FILE_WARNING_BYTES);
-
-  summaryEl.innerHTML = `<strong>${state.files.length}</strong> archivo(s) listos (${formatBytes(totalBytes)} total) • Subida directa a GitHub API${
-    state.ignoredCount > 0 ? ` • <span class="text-muted">${state.ignoredCount} ignorado(s)</span>` : ''
-  }`;
-
-  if (largeFiles.length > 0) {
-    warningEl.classList.remove('d-none');
-    warningEl.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Hay ${largeFiles.length} archivo(s) mayor(es) a 25 MB. Si GitHub REST API rechaza alguno por tamaño, usa el comando de terminal que te mostraremos al finalizar.`;
-  } else {
-    warningEl.classList.add('d-none');
-  }
-
-  listEl.classList.remove('d-none');
-  listEl.innerHTML = state.files
-    .map(
-      (item, idx) => `
+var B=Object.defineProperty;var D=(e,i,t)=>i in e?B(e,i,{enumerable:!0,configurable:!0,writable:!0,value:t}):e[i]=t;var L=(e,i,t)=>D(e,typeof i!="symbol"?i+"":i,t);var k=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],ee=k[0];function z(e,i=48){return e.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").replace(/-{2,}/g,"-").slice(0,i).replace(/-+$/g,"")}function $(e,i){let t=e.trim().toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,30)||"usuario",a=z(i,60)||"proyecto",o=Math.max(8,80-t.length-1);return`${t}-${a.slice(0,o).replace(/-+$/g,"")}`}function U(e){if(!e)return"Sin registro";let i=e.includes("T")?e:`${e.replace(" ","T")}Z`,t=new Date(i);return Number.isNaN(t.getTime())?e:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(t)}var G="/olimpiadas/api",M=class extends Error{constructor(t,a){super(a);L(this,"status");this.status=t}};async function v(e,i={}){let t=await fetch(`${G}${e}`,{method:i.method??"GET",credentials:"same-origin",headers:i.body!==void 0?{"Content-Type":"application/json"}:void 0,body:i.body!==void 0?JSON.stringify(i.body):void 0}),a;try{a=await t.json()}catch{throw new M(t.status,`Respuesta inv\xE1lida del servidor (HTTP ${t.status}).`)}if(!t.ok||!a.ok){let o=a.ok?`Error HTTP ${t.status}`:a.error;throw new M(t.status,o)}return a.data}function d(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function c(e){let i=document.getElementById(e);if(!i)throw new Error(`Elemento #${e} no encontrado en el DOM.`);return i}function w(e,i,t="info"){let a=document.getElementById(e);a&&(a.innerHTML=`
+    <div class="alert alert-${t} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+      ${d(i)}
+      <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
+  `)}var _={success:{headerCls:"bg-success text-white",iconCls:"bi-check-circle-fill text-success",defaultTitle:"Actualizaci\xF3n Aplicada",btnCls:"btn-success"},danger:{headerCls:"bg-danger text-white",iconCls:"bi-x-octagon-fill text-danger",defaultTitle:"Error en la Operaci\xF3n",btnCls:"btn-danger"},warning:{headerCls:"bg-warning text-dark",iconCls:"bi-exclamation-triangle-fill text-warning",defaultTitle:"Completado con Advertencias",btnCls:"btn-warning"},info:{headerCls:"text-white",iconCls:"bi-info-circle-fill text-primary",defaultTitle:"Informaci\xF3n del Sistema",btnCls:"btn-uptpc"}};function F(){let e=document.getElementById("uptpc-feedback-modal");return e||(e=document.createElement("div"),e.id="uptpc-feedback-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div id="uptpc-fb-header" class="modal-header">
+          <h2 id="uptpc-fb-title" class="modal-title h6 fw-bold mb-0"></h2>
+          <button type="button" id="uptpc-fb-close-x" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-4 text-center">
+          <div class="mb-3">
+            <i id="uptpc-fb-icon" class="bi" style="font-size: 3rem;"></i>
+          </div>
+          <p id="uptpc-fb-message" class="fw-semibold mb-3"></p>
+          <div id="uptpc-fb-details" class="text-start small rounded border p-3 bg-light d-none"></div>
+        </div>
+        <div class="modal-footer bg-light justify-content-center">
+          <button type="button" id="uptpc-fb-ok" class="btn btn-sm px-4" data-bs-dismiss="modal">Entendido</button>
+        </div>
+      </div>
+    </div>
+  `,document.body.appendChild(e),e)}function A(e,i){let t=e.variant??"info";i&&w(i,e.message,t);let a=_[t],o=F(),l=c("uptpc-fb-header"),s=c("uptpc-fb-close-x"),n=c("uptpc-fb-title"),p=c("uptpc-fb-icon"),u=c("uptpc-fb-message"),g=c("uptpc-fb-details"),h=c("uptpc-fb-ok");l.className=`modal-header ${a.headerCls}`,l.style.background=t==="info"?"linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%)":"",s.className=t==="warning"?"btn-close":"btn-close btn-close-white",n.textContent=e.title??a.defaultTitle,p.className=`bi ${a.iconCls}`,u.textContent=e.message,h.className=`btn btn-sm px-4 ${a.btnCls}`,e.details&&e.details.length>0?(g.classList.remove("d-none"),g.innerHTML=e.details.map(y=>`<div class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary-subtle">
+             <span class="text-muted">${d(y.label)}:</span>
+             <span class="fw-semibold text-end">${d(y.value)}</span>
+           </div>`).join("")):(g.classList.add("d-none"),g.innerHTML=""),j(o)}function j(e){window.bootstrap?.Modal?.getOrCreateInstance(e).show()}var O=new Set([".git","node_modules",".next",".nuxt",".cache","dist","build","__pycache__",".venv","venv"]),q=25*1024*1024,r={oauthEnabled:!1,participant:null,myRepos:[],files:[],ignoredCount:0};function S(e){return e<1024?`${e} B`:e<1024*1024?`${(e/1024).toFixed(1)} KB`:`${(e/(1024*1024)).toFixed(2)} MB`}function W(e){return new Promise(i=>window.setTimeout(i,e))}function V(e,i){let t=e.replace(/\\/g,"/").replace(/^\/+/,"").split("/").filter(s=>s&&s!=="."&&s!=="..");if(t.length===0)return null;let a=i&&t.length>1?t.slice(1):t;if(a.length===0)return null;for(let s of a)if(O.has(s))return null;let o=a[a.length-1]||"";if(o===".DS_Store"||o==="Thumbs.db"||o===".env"||o.startsWith(".env."))return null;let l=a.join("/");return l.toLowerCase()==="license"?null:(l.toLowerCase()==="readme.md"&&(l="README-adjunto.md"),l)}function P(e,i){let t=new Map(r.files.map(o=>[o.path,o])),a=0;for(let o of Array.from(e)){let l=i&&o.webkitRelativePath?o.webkitRelativePath:o.name,s=V(l,i);if(!s){a++;continue}t.set(s,{path:s,file:o})}r.files=Array.from(t.values()).sort((o,l)=>o.path.localeCompare(l.path)),r.ignoredCount+=a,C()}function C(){let e=c("inst-files-summary"),i=c("inst-files-list"),t=c("btn-inst-clear-files"),a=c("inst-files-warning");if(t.classList.toggle("d-none",r.files.length===0),r.files.length===0){e.textContent=r.ignoredCount>0?`Sin archivos seleccionados (${r.ignoredCount} archivo(s) ignorados como .git / node_modules / .env).`:"Ning\xFAn archivo adjunto todav\xEDa. Puedes subir el proyecto ahora o despu\xE9s desde tu terminal.",i.innerHTML="",i.classList.add("d-none"),a.classList.add("d-none");return}let o=r.files.reduce((s,n)=>s+n.file.size,0),l=r.files.filter(s=>s.file.size>q);e.innerHTML=`<strong>${r.files.length}</strong> archivo(s) listos (${S(o)} total) \u2022 Subida directa a GitHub API${r.ignoredCount>0?` \u2022 <span class="text-muted">${r.ignoredCount} ignorado(s)</span>`:""}`,l.length>0?(a.classList.remove("d-none"),a.innerHTML=`<i class="bi bi-exclamation-triangle me-1"></i>Hay ${l.length} archivo(s) mayor(es) a 25 MB. Si GitHub REST API rechaza alguno por tama\xF1o, usa el comando de terminal que te mostraremos al finalizar.`):a.classList.add("d-none"),i.classList.remove("d-none"),i.innerHTML=r.files.map((s,n)=>`
       <div class="d-flex justify-content-between align-items-center gap-2 py-1 px-2 border-bottom small">
-        <div class="text-truncate" title="${esc(item.path)}">
+        <div class="text-truncate" title="${d(s.path)}">
           <i class="bi bi-file-earmark-code text-primary me-1"></i>
-          <code>${esc(item.path)}</code>
+          <code>${d(s.path)}</code>
         </div>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
-          <span class="badge bg-light text-dark border">${esc(formatBytes(item.file.size))}</span>
-          <button type="button" class="btn btn-xs btn-outline-danger js-remove-inst-file" data-idx="${idx}" title="Quitar archivo">
+          <span class="badge bg-light text-dark border">${d(S(s.file.size))}</span>
+          <button type="button" class="btn btn-xs btn-outline-danger js-remove-inst-file" data-idx="${n}" title="Quitar archivo">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
-      </div>`
-    )
-    .join('');
-
-  listEl.querySelectorAll                   ('.js-remove-inst-file').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.idx);
-      if (Number.isInteger(idx) && idx >= 0) {
-        state.files.splice(idx, 1);
-        renderFilesPreview();
-      }
-    });
-  });
-}
-
-function readFileAsBase64(file      )                  {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') {
-        reject(new Error(`No se pudo leer el archivo ${file.name}.`));
-        return;
-      }
-      const commaIdx = reader.result.indexOf(',');
-      resolve(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
-    };
-    reader.onerror = () => reject(new Error(`Error leyendo el archivo ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function githubDirectJson   (
-  url        ,
-  token        ,
-  options                                      = {}
-)             {
-  const res = await fetch(url, {
-    method: options.method ?? 'GET',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-
-  const text = await res.text();
-  let parsed                          = {};
-  try {
-    parsed = text ? (JSON.parse(text)                           ) : {};
-  } catch {
-    parsed = {};
-  }
-
-  if (!res.ok) {
-    const msg = typeof parsed.message === 'string' ? parsed.message : `HTTP ${res.status}`;
-    const err = new Error(msg)                               ;
-    err.status = res.status;
-    throw err;
-  }
-
-  return parsed     ;
-}
-
-async function uploadFilesDirectlyToGitHub(params   
-                
-               
-                 
-                
-                               
-                                                                         
- )                  {
-  const { owner, repo, branch, token, files, onProgress } = params;
-  const apiBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-
-  let refData                                       = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      refData = await githubDirectJson                               (
-        `${apiBase}/git/ref/heads/${encodeURIComponent(branch)}`,
-        token
-      );
-      if (refData?.object?.sha) break;
-    } catch (err) {
-      const status = (err                       ).status;
-      if (status === 403 || status === 401 || attempt === 3) {
-        throw err;
-      }
-      await sleep(500);
-    }
-  }
-
-  const headCommitSha = refData?.object?.sha;
-  if (!headCommitSha) {
-    throw new Error('No se pudo obtener la referencia inicial de la rama main en GitHub.');
-  }
-
-  const commitData = await githubDirectJson                             (
-    `${apiBase}/git/commits/${headCommitSha}`,
-    token
-  );
-  const baseTreeSha = commitData.tree?.sha;
-  if (!baseTreeSha) {
-    throw new Error('No se pudo leer el árbol base del repositorio en GitHub.');
-  }
-
-  const treeEntries                                                                     = [];
-  for (let i = 0; i < files.length; i++) {
-    const item = files[i] ;
-    onProgress(i + 1, files.length, item.path);
-    const base64 = await readFileAsBase64(item.file);
-    const blob = await githubDirectJson                  (`${apiBase}/git/blobs`, token, {
-      method: 'POST',
-      body: { content: base64, encoding: 'base64' },
-    });
-    if (!blob.sha) {
-      throw new Error(`GitHub no devolvió SHA para el archivo ${item.path}.`);
-    }
-    treeEntries.push({
-      path: item.path,
-      mode: '100644',
-      type: 'blob',
-      sha: blob.sha,
-    });
-  }
-
-  const createdTree = await githubDirectJson                  (`${apiBase}/git/trees`, token, {
-    method: 'POST',
-    body: {
-      base_tree: baseTreeSha,
-      tree: treeEntries,
-    },
-  });
-  if (!createdTree.sha) {
-    throw new Error('No se pudo crear el árbol Git con los archivos adjuntos.');
-  }
-
-  const newCommit = await githubDirectJson                  (`${apiBase}/git/commits`, token, {
-    method: 'POST',
-    body: {
-      message: `feat: subir archivos iniciales del proyecto (${files.length} archivo(s))`,
-      tree: createdTree.sha,
-      parents: [headCommitSha],
-    },
-  });
-  if (!newCommit.sha) {
-    throw new Error('No se pudo confirmar el commit en GitHub.');
-  }
-
-  await githubDirectJson(`${apiBase}/git/refs/heads/${encodeURIComponent(branch)}`, token, {
-    method: 'PATCH',
-    body: { sha: newCommit.sha },
-  });
-
-  return files.length;
-}
-
-function renderMyInstitutionalRepos()       {
-  const wrap = byId('inst-my-repos-wrap');
-  const listEl = byId('inst-my-repos-list');
-  if (state.myRepos.length === 0) {
-    wrap.classList.add('d-none');
-    listEl.innerHTML = '';
-    return;
-  }
-
-  wrap.classList.remove('d-none');
-  listEl.innerHTML = state.myRepos
-    .map((r) => {
-      const protectionBadge = r.mainProtected
-        ? `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;" title="Rama main protegida contra borrados; futuras ediciones en edicion"><i class="bi bi-shield-lock me-1"></i>main protegida · ${esc(r.editionBranch)}</span>`
-        : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.65rem;">main abierta</span>`;
-      return `
+      </div>`).join(""),i.querySelectorAll(".js-remove-inst-file").forEach(s=>{s.addEventListener("click",()=>{let n=Number(s.dataset.idx);Number.isInteger(n)&&n>=0&&(r.files.splice(n,1),C())})})}function X(e){return new Promise((i,t)=>{let a=new FileReader;a.onload=()=>{if(typeof a.result!="string"){t(new Error(`No se pudo leer el archivo ${e.name}.`));return}let o=a.result.indexOf(",");i(o>=0?a.result.slice(o+1):a.result)},a.onerror=()=>t(new Error(`Error leyendo el archivo ${e.name}.`)),a.readAsDataURL(e)})}async function x(e,i,t={}){let a=await fetch(e,{method:t.method??"GET",headers:{Accept:"application/vnd.github+json",Authorization:`Bearer ${i}`,"X-GitHub-Api-Version":"2022-11-28",...t.body!==void 0?{"Content-Type":"application/json"}:{}},body:t.body!==void 0?JSON.stringify(t.body):void 0}),o=await a.text(),l={};try{l=o?JSON.parse(o):{}}catch{l={}}if(!a.ok){let s=typeof l.message=="string"?l.message:`HTTP ${a.status}`,n=new Error(s);throw n.status=a.status,n}return l}async function J(e){let{owner:i,repo:t,branch:a,token:o,files:l,onProgress:s}=e,n=`https://api.github.com/repos/${encodeURIComponent(i)}/${encodeURIComponent(t)}`,p=null;for(let m=0;m<4;m++)try{if(p=await x(`${n}/git/ref/heads/${encodeURIComponent(a)}`,o),p?.object?.sha)break}catch(f){let E=f.status;if(E===403||E===401||m===3)throw f;await W(500)}let u=p?.object?.sha;if(!u)throw new Error("No se pudo obtener la referencia inicial de la rama main en GitHub.");let h=(await x(`${n}/git/commits/${u}`,o)).tree?.sha;if(!h)throw new Error("No se pudo leer el \xE1rbol base del repositorio en GitHub.");let y=[];for(let m=0;m<l.length;m++){let f=l[m];s(m+1,l.length,f.path);let E=await X(f.file),R=await x(`${n}/git/blobs`,o,{method:"POST",body:{content:E,encoding:"base64"}});if(!R.sha)throw new Error(`GitHub no devolvi\xF3 SHA para el archivo ${f.path}.`);y.push({path:f.path,mode:"100644",type:"blob",sha:R.sha})}let b=await x(`${n}/git/trees`,o,{method:"POST",body:{base_tree:h,tree:y}});if(!b.sha)throw new Error("No se pudo crear el \xE1rbol Git con los archivos adjuntos.");let T=await x(`${n}/git/commits`,o,{method:"POST",body:{message:`feat: subir archivos iniciales del proyecto (${l.length} archivo(s))`,tree:b.sha,parents:[u]}});if(!T.sha)throw new Error("No se pudo confirmar el commit en GitHub.");return await x(`${n}/git/refs/heads/${encodeURIComponent(a)}`,o,{method:"PATCH",body:{sha:T.sha}}),l.length}function Y(){let e=c("inst-my-repos-wrap"),i=c("inst-my-repos-list");if(r.myRepos.length===0){e.classList.add("d-none"),i.innerHTML="";return}e.classList.remove("d-none"),i.innerHTML=r.myRepos.map(t=>{let a=t.mainProtected?`<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;" title="Rama main protegida contra borrados; futuras ediciones en edicion"><i class="bi bi-shield-lock me-1"></i>main protegida \xB7 ${d(t.editionBranch)}</span>`:'<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.65rem;">main abierta</span>';return`
       <div class="col-md-6">
         <div class="p-2 rounded border bg-white h-100">
           <div class="d-flex justify-content-between align-items-start gap-2">
-            <a href="${esc(r.repoUrl)}" target="_blank" rel="noopener" class="fw-bold small text-decoration-none text-break" style="color: var(--uptpc-blue);">
-              <i class="bi bi-github me-1"></i>UPTPC/${esc(r.repoName)}
+            <a href="${d(t.repoUrl)}" target="_blank" rel="noopener" class="fw-bold small text-decoration-none text-break" style="color: var(--uptpc-blue);">
+              <i class="bi bi-github me-1"></i>UPTPC/${d(t.repoName)}
             </a>
             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-              ${protectionBadge}
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">${r.filesCount} arch.</span>
+              ${a}
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.65rem;">${t.filesCount} arch.</span>
             </div>
           </div>
-          <div class="text-muted text-break mt-1" style="font-size: 0.72rem;">${esc(r.rol)} • ${esc(r.programa)} • ${esc(formatDateTime(r.createdAt))}</div>
+          <div class="text-muted text-break mt-1" style="font-size: 0.72rem;">${d(t.rol)} \u2022 ${d(t.programa)} \u2022 ${d(U(t.createdAt))}</div>
         </div>
-      </div>`;
-    })
-    .join('');
-}
-
-function applyAuthGate()       {
-  const gate = byId('inst-login-gate');
-  const workspace = byId('inst-workspace');
-  const unconfiguredHint = byId('inst-oauth-unconfigured');
-  const scopeUpgradeNotice = byId('inst-scope-upgrade-notice');
-  const loginBtn = byId                   ('btn-inst-oauth-login');
-  const gateLogoutBtn = byId                   ('btn-inst-gate-logout');
-
-  const hasValidWriteAuth = Boolean(state.participant && state.participant.hasRepoWriteScope);
-
-  gate.classList.toggle('d-none', hasValidWriteAuth);
-  workspace.classList.toggle('d-none', !hasValidWriteAuth);
-  unconfiguredHint.classList.toggle('d-none', state.oauthEnabled);
-
-  if (state.participant && !state.participant.hasRepoWriteScope) {
-    scopeUpgradeNotice.classList.remove('d-none');
-    scopeUpgradeNotice.innerHTML = `
+      </div>`}).join("")}function H(){let e=c("inst-login-gate"),i=c("inst-workspace"),t=c("inst-oauth-unconfigured"),a=c("inst-scope-upgrade-notice"),o=c("btn-inst-oauth-login"),l=c("btn-inst-gate-logout"),s=!!(r.participant&&r.participant.hasRepoWriteScope);if(e.classList.toggle("d-none",s),i.classList.toggle("d-none",!s),t.classList.toggle("d-none",r.oauthEnabled),r.participant&&!r.participant.hasRepoWriteScope?(a.classList.remove("d-none"),a.innerHTML=`
       <i class="bi bi-shield-exclamation me-1"></i>
-      Estás conectado como <strong>@${esc(state.participant.githubUsername)}</strong> solo con permiso de lectura (Olimpiadas).
-      Haz clic en el botón negro <strong>«Autorizar Creación y Subida»</strong> justo debajo para habilitar la creación de repositorios y subida directa de archivos hacia <strong>UPTPC</strong>.
-    `;
-    loginBtn.innerHTML = `<i class="bi bi-github me-2"></i><span>Autorizar Creación y Subida (@${esc(state.participant.githubUsername)})</span>`;
-    gateLogoutBtn.classList.remove('d-none');
-  } else {
-    scopeUpgradeNotice.classList.add('d-none');
-    loginBtn.innerHTML = `<i class="bi bi-github me-2"></i><span>Iniciar sesión y Autorizar en GitHub</span>`;
-    gateLogoutBtn.classList.add('d-none');
-  }
-
-  if (hasValidWriteAuth && state.participant) {
-    const avatar = byId                  ('inst-user-avatar');
-    if (state.participant.avatarUrl) {
-      avatar.src = state.participant.avatarUrl;
-      avatar.classList.remove('d-none');
-    } else {
-      avatar.classList.add('d-none');
-    }
-    byId('inst-user-identity').textContent = `${state.participant.displayName} (@${state.participant.githubUsername})`;
-    (window                    ).__uptpcUpdateSlugPreview?.();
-  }
-}
-
-async function refreshSessionAndRepos()                {
-  const status = await apiRequest  
-                          
-                                           
-    ('/auth/github/status');
-  state.oauthEnabled = status.oauthEnabled;
-  state.participant = status.participant;
-  applyAuthGate();
-
-  if (status.participant?.hasRepoWriteScope) {
-    try {
-      const reposData = await apiRequest                                             ('/institutional/repos');
-      state.myRepos = reposData.repositories;
-      renderMyInstitutionalRepos();
-    } catch {
-      state.myRepos = [];
-    }
-  }
-}
-
-function showResultPanel(params   
-                 
-                   
-                  
-                         
-                        
-                       
-                                
-                          
-                             
- )       {
-  const box = byId('inst-result-box');
-  box.classList.remove('d-none');
-
-  const protectionDetail =
-    params.rulesetApplied && params.editionBranchCreated
-      ? `<div class="mt-2 p-2 rounded bg-white border border-success-subtle text-dark" style="font-size: 0.78rem;">
+      Est\xE1s conectado como <strong>@${d(r.participant.githubUsername)}</strong> solo con permiso de lectura (Olimpiadas).
+      Haz clic en el bot\xF3n negro <strong>\xABAutorizar Creaci\xF3n y Subida\xBB</strong> justo debajo para habilitar la creaci\xF3n de repositorios y subida directa de archivos hacia <strong>UPTPC</strong>.
+    `,o.innerHTML=`<i class="bi bi-github me-2"></i><span>Autorizar Creaci\xF3n y Subida (@${d(r.participant.githubUsername)})</span>`,l.classList.remove("d-none")):(a.classList.add("d-none"),o.innerHTML='<i class="bi bi-github me-2"></i><span>Iniciar sesi\xF3n y Autorizar en GitHub</span>',l.classList.add("d-none")),s&&r.participant){let n=c("inst-user-avatar");r.participant.avatarUrl?(n.src=r.participant.avatarUrl,n.classList.remove("d-none")):n.classList.add("d-none"),c("inst-user-identity").textContent=`${r.participant.displayName} (@${r.participant.githubUsername})`,window.__uptpcUpdateSlugPreview?.()}}async function I(){let e=await v("/auth/github/status");if(r.oauthEnabled=e.oauthEnabled,r.participant=e.participant,H(),e.participant?.hasRepoWriteScope)try{let i=await v("/institutional/repos");r.myRepos=i.repositories,Y()}catch{r.myRepos=[]}}function N(e){let i=c("inst-result-box");i.classList.remove("d-none");let t=e.rulesetApplied&&e.editionBranchCreated?`<div class="mt-2 p-2 rounded bg-white border border-success-subtle text-dark" style="font-size: 0.78rem;">
            <i class="bi bi-shield-lock-fill text-success me-1"></i>
-           <strong>Protección activada:</strong> la rama <code>main</code> quedó resguardada contra borrados o force-push y requiere Pull Request. Para futuras actualizaciones, usa automáticamente la rama <code>edicion</code>.
-         </div>`
-      : '';
-
-  const protectionWarnHtml = params.protectionWarning
-    ? `<div class="mt-2 small text-warning-emphasis"><i class="bi bi-info-circle me-1"></i>${esc(params.protectionWarning)}</div>`
-    : '';
-
-  const finalizeBtnHtml =
-    !params.rulesetApplied
-      ? `<button type="button" id="btn-inst-finalize-protection" class="btn btn-sm btn-outline-success">
+           <strong>Protecci\xF3n activada:</strong> la rama <code>main</code> qued\xF3 resguardada contra borrados o force-push y requiere Pull Request. Para futuras actualizaciones, usa autom\xE1ticamente la rama <code>edicion</code>.
+         </div>`:"",a=e.protectionWarning?`<div class="mt-2 small text-warning-emphasis"><i class="bi bi-info-circle me-1"></i>${d(e.protectionWarning)}</div>`:"",o=e.rulesetApplied?"":`<button type="button" id="btn-inst-finalize-protection" class="btn btn-sm btn-outline-success">
            <i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main
-         </button>`
-      : '';
-
-  const uploadBanner = params.uploadError
-    ? `<div class="alert alert-warning border-warning-subtle small mb-3">
-         <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>El repositorio fue creado (con <code>main</code> temporalmente abierta), pero la subida automática desde el navegador no se completó:</div>
-         <div class="mb-2">${esc(params.uploadError)}</div>
+         </button>`,l=e.uploadError?`<div class="alert alert-warning border-warning-subtle small mb-3">
+         <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>El repositorio fue creado (con <code>main</code> temporalmente abierta), pero la subida autom\xE1tica desde el navegador no se complet\xF3:</div>
+         <div class="mb-2">${d(e.uploadError)}</div>
          <div>
-           1) Acepta la invitación en <a href="${esc(params.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${esc(params.invitationsUrl)}</a><br>
-           2) Sube tu entrega inicial por terminal y luego presiona <strong>"Crear rama edicion y proteger main"</strong> aquí abajo (o solicita aprobar la OAuth App en UPTPC → Third-party access).
+           1) Acepta la invitaci\xF3n en <a href="${d(e.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${d(e.invitationsUrl)}</a><br>
+           2) Sube tu entrega inicial por terminal y luego presiona <strong>"Crear rama edicion y proteger main"</strong> aqu\xED abajo (o solicita aprobar la OAuth App en UPTPC \u2192 Third-party access).
          </div>
-         ${protectionWarnHtml}
-       </div>`
-    : `<div class="alert alert-success border-success-subtle small mb-3">
+         ${a}
+       </div>`:`<div class="alert alert-success border-success-subtle small mb-3">
          <i class="bi bi-check-circle-fill me-1"></i>
-         <strong>¡Proceso completado!</strong> Repositorio creado en <code>UPTPC/${esc(params.repoName)}</code> con licencia <strong>GNU GPL v3.0</strong>, <code>README.md</code> oficial, registro guardado en <strong>Turso</strong> y <strong>${params.uploadedCount} archivo(s)</strong> subidos directo a GitHub.
-         ${protectionDetail}
-         ${protectionWarnHtml}
-       </div>`;
-
-  const gitCommands = params.editionBranchCreated
-    ? `git clone ${esc(params.repoUrl)}.git
-cd ${esc(params.repoName)}
+         <strong>\xA1Proceso completado!</strong> Repositorio creado en <code>UPTPC/${d(e.repoName)}</code> con licencia <strong>GNU GPL v3.0</strong>, <code>README.md</code> oficial, registro guardado en <strong>Turso</strong> y <strong>${e.uploadedCount} archivo(s)</strong> subidos directo a GitHub.
+         ${t}
+         ${a}
+       </div>`,s=e.editionBranchCreated?`git clone ${d(e.repoUrl)}.git
+cd ${d(e.repoName)}
 git checkout edicion
 git add .
-git commit -m "feat: actualización de proyecto"
-git push origin edicion`
-    : `git clone ${esc(params.repoUrl)}.git
-cd ${esc(params.repoName)}
+git commit -m "feat: actualizaci\xF3n de proyecto"
+git push origin edicion`:`git clone ${d(e.repoUrl)}.git
+cd ${d(e.repoName)}
 git add .
 git commit -m "feat: entrega inicial"
-git push origin main`;
-
-  const gitNote = params.editionBranchCreated
-    ? `<div class="text-muted mt-2" style="font-size: 0.74rem;">
-         <i class="bi bi-git me-1"></i>Cualquier edición posterior se guarda en la rama <code>edicion</code>; cuando esté lista, solicita un <strong>Pull Request</strong> hacia <code>main</code> para aprobación del tutor o administrador.
-       </div>`
-    : '';
-
-  box.innerHTML = `
+git push origin main`,n=e.editionBranchCreated?`<div class="text-muted mt-2" style="font-size: 0.74rem;">
+         <i class="bi bi-git me-1"></i>Cualquier edici\xF3n posterior se guarda en la rama <code>edicion</code>; cuando est\xE9 lista, solicita un <strong>Pull Request</strong> hacia <code>main</code> para aprobaci\xF3n del tutor o administrador.
+       </div>`:"";i.innerHTML=`
     <div class="uptpc-card p-3 p-md-4 mt-3">
-      ${uploadBanner}
+      ${l}
       <div class="d-flex flex-wrap gap-2 mb-3">
-        <a href="${esc(params.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
-          <i class="bi bi-github me-1"></i>Abrir Repositorio UPTPC/${esc(params.repoName)}
+        <a href="${d(e.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
+          <i class="bi bi-github me-1"></i>Abrir Repositorio UPTPC/${d(e.repoName)}
         </a>
-        <a href="${esc(params.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-uptpc">
+        <a href="${d(e.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-uptpc">
           <i class="bi bi-envelope-check me-1"></i>Ver Invitaciones
         </a>
-        ${finalizeBtnHtml}
+        ${o}
       </div>
       <div class="small fw-semibold mb-1" style="color: var(--uptpc-blue);">
-        ${params.editionBranchCreated ? 'Comandos para futuras ediciones en la rama edicion (sin límite de tamaño):' : 'Comandos para completar la entrega inicial desde tu terminal:'}
+        ${e.editionBranchCreated?"Comandos para futuras ediciones en la rama edicion (sin l\xEDmite de tama\xF1o):":"Comandos para completar la entrega inicial desde tu terminal:"}
       </div>
-      <div class="code-snippet mb-0">${gitCommands}</div>
-      ${gitNote}
+      <div class="code-snippet mb-0">${s}</div>
+      ${n}
     </div>
-  `;
-
-  const finalizeBtn = box.querySelector                   ('#btn-inst-finalize-protection');
-  finalizeBtn?.addEventListener('click', async () => {
-    finalizeBtn.disabled = true;
-    finalizeBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Activando protección...';
-    try {
-      const res = await apiRequest  
-                                            
-                                      
-                                
-                                   
-        (`/institutional/repos/${params.repoId}/files`, {
-        method: 'PATCH',
-        body: { filesCount: params.uploadedCount, finalizeProtection: true },
-      });
-      await refreshSessionAndRepos();
-      showResultPanel({
-        ...params,
-        uploadError: undefined,
-        editionBranchCreated: res.editionBranchCreated,
-        rulesetApplied: res.rulesetApplied,
-        protectionWarning: res.protectionWarning,
-      });
-    } catch (err) {
-      finalizeBtn.disabled = false;
-      finalizeBtn.innerHTML = '<i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main';
-      showFeedbackModal(
-        {
-          title: 'No se pudo activar la protección',
-          message: err instanceof Error ? err.message : 'Error creando rama edicion.',
-          variant: 'warning',
-        },
-        'inst-alert'
-      );
-    }
-  });
-
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-async function handleCreateSubmit()                {
-  const bridge = window                    ;
-  const payload = bridge.__uptpcGetInstitutionalPayload?.();
-  if (!payload) return;
-
-  const submitBtn = byId                   ('btn-submit');
-  const progressBox = byId('inst-upload-progress');
-  const progressText = byId('inst-upload-progress-text');
-  const progressBar = byId                ('inst-upload-progress-bar');
-
-  submitBtn.disabled = true;
-  const origBtnHtml = submitBtn.innerHTML;
-  submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creando repositorio...';
-  progressBox.classList.remove('d-none');
-  progressBar.style.width = '20%';
-  progressText.textContent = 'Creando repositorio en UPTPC, licencia GNU GPL v3.0, README.md y registro en Turso...';
-
-  try {
-    const created = await apiRequest                                 ('/institutional/repos/create', {
-      method: 'POST',
-      body: {
-        ...payload,
-        hasInitialFiles: state.files.length > 0,
-      },
-    });
-
-    progressBar.style.width = state.files.length > 0 ? '40%' : '100%';
-    let uploadedCount = 0;
-    let uploadError                    ;
-    let editionBranchCreated = created.editionBranchCreated;
-    let rulesetApplied = created.rulesetApplied;
-    let protectionWarning = created.protectionWarning;
-
-    if (state.files.length > 0) {
-      if (!created.uploadToken) {
-        uploadError = 'No se encontró token OAuth activo para subir directamente desde el navegador.';
-      } else {
-        try {
-          uploadedCount = await uploadFilesDirectlyToGitHub({
-            owner: created.owner,
-            repo: created.repo,
-            branch: created.branch,
-            token: created.uploadToken,
-            files: state.files,
-            onProgress: (done, total, currentPath) => {
-              const pct = 40 + Math.round((done / total) * 50);
-              progressBar.style.width = `${pct}%`;
-              progressText.textContent = `Subiendo directo a GitHub (${done}/${total}): ${currentPath}`;
-            },
-          });
-
-          progressBar.style.width = '95%';
-          progressText.textContent = 'Creando rama edicion, protegiendo main y guardando en Turso...';
-          const finalized = await apiRequest  
-                                                
-                                          
-                                    
-                                       
-            (`/institutional/repos/${created.repository.id}/files`, {
-            method: 'PATCH',
-            body: { filesCount: uploadedCount, finalizeProtection: true },
-          });
-          editionBranchCreated = finalized.editionBranchCreated;
-          rulesetApplied = finalized.rulesetApplied;
-          protectionWarning = finalized.protectionWarning;
-        } catch (err) {
-          uploadError = err instanceof Error ? err.message : 'Error subiendo archivos a api.github.com.';
-        }
-      }
-    }
-
-    progressBar.style.width = '100%';
-    progressText.textContent = uploadError ? 'Repositorio creado (revisar aviso de archivos).' : '¡Completado!';
-
-    showResultPanel({
-      repoId: created.repository.id,
-      repoName: created.repo,
-      repoUrl: created.repository.repoUrl,
-      invitationsUrl: created.invitationsUrl,
-      uploadedCount,
-      uploadError,
-      editionBranchCreated,
-      rulesetApplied,
-      protectionWarning,
-    });
-
-    await refreshSessionAndRepos();
-
-    if (!uploadError) {
-      bridge.__uptpcResetInstitutionalForm?.();
-      state.files = [];
-      state.ignoredCount = 0;
-      renderFilesPreview();
-      showFeedbackModal(
-        {
-          title: '¡Repositorio Institucional Creado!',
-          message:
-            rulesetApplied && editionBranchCreated
-              ? `Tu repositorio UPTPC/${created.repo} está listo con GNU GPL v3.0, README.md, ${uploadedCount} archivo(s) en main (protegida) y rama edicion para futuras actualizaciones.`
-              : `Tu repositorio UPTPC/${created.repo} está listo con licencia GNU GPL v3.0, README.md y ${uploadedCount} archivo(s) subidos.`,
-          variant: 'success',
-          details: [
-            { label: 'Repositorio', value: `UPTPC/${created.repo}` },
-            { label: 'Licencia', value: 'GNU GPL v3.0' },
-            { label: 'Archivos subidos', value: String(uploadedCount) },
-            { label: 'Rama de edición', value: editionBranchCreated ? 'edicion (main protegida)' : 'Pendiente' },
-            { label: 'Base de datos', value: 'Registrado en Turso' },
-          ],
-        },
-        'inst-alert'
-      );
-    } else {
-      showFeedbackModal(
-        {
-          title: 'Repositorio Creado (Subida Manual / OAuth)',
-          message: `El repositorio UPTPC/${created.repo} ya fue creado y registrado en Turso, pero la subida automática reportó: ${uploadError}`,
-          variant: 'warning',
-        },
-        'inst-alert'
-      );
-    }
-  } catch (err) {
-    progressBox.classList.add('d-none');
-    showFeedbackModal(
-      {
-        title: 'No se pudo crear el repositorio',
-        message: err instanceof Error ? err.message : 'Error creando repositorio institucional.',
-        variant: 'danger',
-      },
-      'inst-alert'
-    );
-  } finally {
-    submitBtn.disabled = false;
-    submitBtn.innerHTML = origBtnHtml;
-  }
-}
-
-async function initInstitutional()                {
-  (window                    ).__uptpcGetGithubLogin = () =>
-    state.participant?.githubUsername || '';
-
-  const filesInput = byId                  ('inst-files-input');
-  const folderInput = byId                  ('inst-folder-input');
-  const dropzone = byId('inst-dropzone');
-
-  byId('btn-inst-pick-files').addEventListener('click', () => filesInput.click());
-  byId('btn-inst-pick-folder').addEventListener('click', () => folderInput.click());
-  byId('btn-inst-clear-files').addEventListener('click', () => {
-    state.files = [];
-    state.ignoredCount = 0;
-    filesInput.value = '';
-    folderInput.value = '';
-    renderFilesPreview();
-  });
-
-  filesInput.addEventListener('change', () => {
-    if (filesInput.files && filesInput.files.length > 0) {
-      addFilesToState(filesInput.files, false);
-    }
-  });
-
-  folderInput.addEventListener('change', () => {
-    if (folderInput.files && folderInput.files.length > 0) {
-      addFilesToState(folderInput.files, true);
-    }
-  });
-
-  dropzone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropzone.classList.add('border-primary', 'bg-primary-subtle');
-  });
-  dropzone.addEventListener('dragleave', () => {
-    dropzone.classList.remove('border-primary', 'bg-primary-subtle');
-  });
-  dropzone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropzone.classList.remove('border-primary', 'bg-primary-subtle');
-    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      addFilesToState(e.dataTransfer.files, false);
-    }
-  });
-
-  byId('btn-submit').addEventListener('click', () => void handleCreateSubmit());
-
-  const performLogout = async ()                => {
-    await apiRequest('/auth/github/logout', { method: 'POST' });
-    state.participant = null;
-    state.myRepos = [];
-    applyAuthGate();
-  };
-
-  byId('btn-inst-logout').addEventListener('click', () => void performLogout());
-  byId('btn-inst-gate-logout').addEventListener('click', () => void performLogout());
-
-  const params = new URLSearchParams(window.location.search);
-  const oauthStatus = params.get('oauth');
-  if (oauthStatus === 'unconfigured') {
-    showAlert(
-      'inst-alert',
-      'Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesión con GitHub.',
-      'warning'
-    );
-  } else if (oauthStatus === 'error') {
-    showAlert(
-      'inst-alert',
-      'No se pudo completar la autorización con GitHub. Inténtalo nuevamente.',
-      'danger'
-    );
-  }
-
-  try {
-    await refreshSessionAndRepos();
-    if (oauthStatus === 'ok' && state.participant?.hasRepoWriteScope) {
-      showAlert(
-        'inst-alert',
-        `¡Sesión GitHub verificada como @${state.participant.githubUsername}! Vista previa de repositorio: ${buildInstitutionalRepoName(state.participant.githubUsername, 'ejemplo')}`,
-        'success'
-      );
-    }
-  } catch (err) {
-    showAlert(
-      'inst-alert',
-      err instanceof Error ? err.message : 'No se pudo comprobar tu sesión de GitHub.',
-      'danger'
-    );
-  }
-}
-
-void initInstitutional();
-
-
-//# sourceURL=/home/marketingjh/Descargas/proyecto-automatizacion/olimpiadas/client/institutional.ts
+  `;let p=i.querySelector("#btn-inst-finalize-protection");p?.addEventListener("click",async()=>{p.disabled=!0,p.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Activando protecci\xF3n...';try{let u=await v(`/institutional/repos/${e.repoId}/files`,{method:"PATCH",body:{filesCount:e.uploadedCount,finalizeProtection:!0}});await I(),N({...e,uploadError:void 0,editionBranchCreated:u.editionBranchCreated,rulesetApplied:u.rulesetApplied,protectionWarning:u.protectionWarning})}catch(u){p.disabled=!1,p.innerHTML='<i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main',A({title:"No se pudo activar la protecci\xF3n",message:u instanceof Error?u.message:"Error creando rama edicion.",variant:"warning"},"inst-alert")}}),i.scrollIntoView({behavior:"smooth",block:"nearest"})}async function Z(){let e=window,i=e.__uptpcGetInstitutionalPayload?.();if(!i)return;let t=c("btn-submit"),a=c("inst-upload-progress"),o=c("inst-upload-progress-text"),l=c("inst-upload-progress-bar");t.disabled=!0;let s=t.innerHTML;t.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Creando repositorio...',a.classList.remove("d-none"),l.style.width="20%",o.textContent="Creando repositorio en UPTPC, licencia GNU GPL v3.0, README.md y registro en Turso...";try{let n=await v("/institutional/repos/create",{method:"POST",body:{...i,hasInitialFiles:r.files.length>0}});l.style.width=r.files.length>0?"40%":"100%";let p=0,u,g=n.editionBranchCreated,h=n.rulesetApplied,y=n.protectionWarning;if(r.files.length>0)if(!n.uploadToken)u="No se encontr\xF3 token OAuth activo para subir directamente desde el navegador.";else try{p=await J({owner:n.owner,repo:n.repo,branch:n.branch,token:n.uploadToken,files:r.files,onProgress:(T,m,f)=>{let E=40+Math.round(T/m*50);l.style.width=`${E}%`,o.textContent=`Subiendo directo a GitHub (${T}/${m}): ${f}`}}),l.style.width="95%",o.textContent="Creando rama edicion, protegiendo main y guardando en Turso...";let b=await v(`/institutional/repos/${n.repository.id}/files`,{method:"PATCH",body:{filesCount:p,finalizeProtection:!0}});g=b.editionBranchCreated,h=b.rulesetApplied,y=b.protectionWarning}catch(b){u=b instanceof Error?b.message:"Error subiendo archivos a api.github.com."}l.style.width="100%",o.textContent=u?"Repositorio creado (revisar aviso de archivos).":"\xA1Completado!",N({repoId:n.repository.id,repoName:n.repo,repoUrl:n.repository.repoUrl,invitationsUrl:n.invitationsUrl,uploadedCount:p,uploadError:u,editionBranchCreated:g,rulesetApplied:h,protectionWarning:y}),await I(),u?A({title:"Repositorio Creado (Subida Manual / OAuth)",message:`El repositorio UPTPC/${n.repo} ya fue creado y registrado en Turso, pero la subida autom\xE1tica report\xF3: ${u}`,variant:"warning"},"inst-alert"):(e.__uptpcResetInstitutionalForm?.(),r.files=[],r.ignoredCount=0,C(),A({title:"\xA1Repositorio Institucional Creado!",message:h&&g?`Tu repositorio UPTPC/${n.repo} est\xE1 listo con GNU GPL v3.0, README.md, ${p} archivo(s) en main (protegida) y rama edicion para futuras actualizaciones.`:`Tu repositorio UPTPC/${n.repo} est\xE1 listo con licencia GNU GPL v3.0, README.md y ${p} archivo(s) subidos.`,variant:"success",details:[{label:"Repositorio",value:`UPTPC/${n.repo}`},{label:"Licencia",value:"GNU GPL v3.0"},{label:"Archivos subidos",value:String(p)},{label:"Rama de edici\xF3n",value:g?"edicion (main protegida)":"Pendiente"},{label:"Base de datos",value:"Registrado en Turso"}]},"inst-alert"))}catch(n){a.classList.add("d-none"),A({title:"No se pudo crear el repositorio",message:n instanceof Error?n.message:"Error creando repositorio institucional.",variant:"danger"},"inst-alert")}finally{t.disabled=!1,t.innerHTML=s}}async function Q(){window.__uptpcGetGithubLogin=()=>r.participant?.githubUsername||"";let e=c("inst-files-input"),i=c("inst-folder-input"),t=c("inst-dropzone");c("btn-inst-pick-files").addEventListener("click",()=>e.click()),c("btn-inst-pick-folder").addEventListener("click",()=>i.click()),c("btn-inst-clear-files").addEventListener("click",()=>{r.files=[],r.ignoredCount=0,e.value="",i.value="",C()}),e.addEventListener("change",()=>{e.files&&e.files.length>0&&P(e.files,!1)}),i.addEventListener("change",()=>{i.files&&i.files.length>0&&P(i.files,!0)}),t.addEventListener("dragover",s=>{s.preventDefault(),t.classList.add("border-primary","bg-primary-subtle")}),t.addEventListener("dragleave",()=>{t.classList.remove("border-primary","bg-primary-subtle")}),t.addEventListener("drop",s=>{s.preventDefault(),t.classList.remove("border-primary","bg-primary-subtle"),s.dataTransfer?.files&&s.dataTransfer.files.length>0&&P(s.dataTransfer.files,!1)}),c("btn-submit").addEventListener("click",()=>void Z());let a=async()=>{await v("/auth/github/logout",{method:"POST"}),r.participant=null,r.myRepos=[],H()};c("btn-inst-logout").addEventListener("click",()=>void a()),c("btn-inst-gate-logout").addEventListener("click",()=>void a());let l=new URLSearchParams(window.location.search).get("oauth");l==="unconfigured"?w("inst-alert","Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesi\xF3n con GitHub.","warning"):l==="error"&&w("inst-alert","No se pudo completar la autorizaci\xF3n con GitHub. Int\xE9ntalo nuevamente.","danger");try{await I(),l==="ok"&&r.participant?.hasRepoWriteScope&&w("inst-alert",`\xA1Sesi\xF3n GitHub verificada como @${r.participant.githubUsername}! Vista previa de repositorio: ${$(r.participant.githubUsername,"ejemplo")}`,"success")}catch(s){w("inst-alert",s instanceof Error?s.message:"No se pudo comprobar tu sesi\xF3n de GitHub.","danger")}}Q();
+//# sourceMappingURL=institutional.js.map

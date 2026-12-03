@@ -894,17 +894,41 @@ async function initAdmin(): Promise<void> {
       const res = await apiRequest<{
         teamsEvaluated: number;
         rubricsCount: number;
+        results: Array<{ teamId: number; projectName: string; teamName: string; rubricScore: number }>;
+        warnings?: string[];
       }>(`/olympiads/${state.selectedOlympiadId}/auto-evaluate`, { method: 'POST' });
-      await loadMonitorAndEvalData(false);
-      showAdminResult(
-        'Evaluación determinística completada sobre todos los repositorios participantes.',
-        'success',
-        'Rúbricas Evaluadas Automáticamente',
-        [
-          { label: 'Equipos evaluados', value: String(res.teamsEvaluated) },
-          { label: 'Criterios aplicados', value: String(res.rubricsCount) },
-        ]
-      );
+      await loadMonitorAndEvalData(true);
+
+      const warnings = res.warnings ?? [];
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Equipos evaluados', value: String(res.teamsEvaluated) },
+        { label: 'Criterios aplicados', value: String(res.rubricsCount) },
+        ...res.results.slice(0, 6).map((item) => ({
+          label: item.teamName || item.projectName,
+          value: `${item.rubricScore.toFixed(2)} pts`,
+        })),
+      ];
+      if (warnings.length > 0) {
+        details.push({ label: 'Advertencias GitHub', value: warnings.slice(0, 3).join(' | ') });
+      }
+
+      if (res.teamsEvaluated === 0) {
+        showAdminResult(
+          'Esta olimpiada aún no tiene equipos inscritos para evaluar.',
+          'warning',
+          'Sin Equipos para Evaluar',
+          details
+        );
+      } else {
+        showAdminResult(
+          warnings.length > 0
+            ? 'Evaluación determinística ejecutada con advertencias al consultar algunos repositorios en GitHub.'
+            : 'Evaluación determinística completada sobre todos los repositorios participantes.',
+          warnings.length > 0 ? 'warning' : 'success',
+          'Rúbricas Evaluadas Automáticamente',
+          details
+        );
+      }
     } catch (err) {
       showAdminResult(
         err instanceof Error ? err.message : 'Error ejecutando la evaluación automática.',

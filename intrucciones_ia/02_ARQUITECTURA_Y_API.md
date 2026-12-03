@@ -1,9 +1,8 @@
 # 02 - ARQUITECTURA, BASE DE DATOS Y API
 
 ## Enrutamiento en Vercel
-- `vercel.json` reescribe `/olimpiadas/api/:path*` -> `/api/olimpiadas?route=:path*`.
-- Bloquea acceso estático directo a `/olimpiadas/(server|client|shared|tests)/*` redirigiendo a `__forbidden` (404 JSON).
-- Una única función serverless (`api/olimpiadas.ts` -> `olimpiadas/server/handler.ts` -> `router.ts`) centraliza todos los endpoints.
+- `vercel.json` configura `cleanUrls: true`, `buildCommand: "npm run build"`, `outputDirectory: "dist"` y reescribe `/olimpiadas/api/:path*` -> `/api/olimpiadas?route=:path*`.
+- Una función serverless (`api/olimpiadas.ts` -> `olimpiadas/server/handler.ts` -> `router.ts`) centraliza los endpoints `/olimpiadas/api/*`, y `api/repo-stats.ts` atiende `/api/repo-stats` para el popover de estadísticas y tráfico en `/lista`.
 
 ## Tablas en Turso (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`)
 Ver SQL completo en `olimpiadas/sql/schema.sql`.
@@ -12,10 +11,11 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 3. `olympiad_rubrics`: `id, olympiad_id, title, description, max_points, sort_order`
 4. `olympiad_teams`: `id, olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json, description, rubric_score, manual_bonus_score, evaluator_notes, main_frozen, last_synced_at, created_at`
 5. `olympiad_team_scores`: `id, team_id, rubric_id, score, updated_by, updated_at`
-6. `olympiad_activity_logs`: `id, team_id, github_username, activity_type ('COMMIT'|'BRANCH'|'MERGE'), event_subtype ('COMMIT'|'MERGE'|'CREATED'|'UPDATED'|'DELETED'), ref_name, summary, external_id, recorded_at`
+6. `olympiad_activity_logs`: `id, team_id, github_username, activity_type ('COMMIT'|'BRANCH'|'MERGE'), event_subtype ('COMMIT'|'MERGE'|'CREATED'|'UPDATED'|'DELETED'|'MEMBER_CHANGE'), ref_name, summary, external_id, recorded_at`
 7. `institutional_repositories`: `id, repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json, tutor_metodologico, tutor_empresarial, project_name, project_description, license_key ('gpl-3.0'), files_count, readme_committed, invitation_accepted, edition_branch ('edicion'), main_protected, created_at`
 
-## Endpoints `/olimpiadas/api/*`
+## Endpoints `/olimpiadas/api/*` (y `/api/repo-stats`)
+- `GET /api/repo-stats?repo=<nombre>&branch=<rama>`: Devuelve estadísticas de archivos, commits, ramas y visitas de los últimos 14 días (GitHub Traffic API) para `/lista`.
 - `GET /health`: Verifica conexión e inicialización de esquema.
 - `GET /auth/me`, `POST /auth/login`, `POST /auth/logout`: Sesión cookie `HttpOnly` (`uptpc_olimpiadas_session`).
 - `PATCH /auth/password`: Cambio de contraseña propio para cualquier usuario autenticado (`SUPER_ADMIN`, `ADMIN`, `EVALUADOR`).
@@ -25,17 +25,19 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /users`, `POST /users`, `PATCH /users/:id`, `DELETE /users/:id`: Solo `SUPER_ADMIN` (CRUD total de `ADMIN`/`EVALUADOR`, protege eliminación/alteración de `CIENCIA_TECNOLOGIA`).
 - `GET /olympiads` (`?scope=all` si autenticado): Lista olimpiadas (incluye `category`).
 - `GET /olympiads/default-template`: Devuelve borrador oficial (`SUPER_ADMIN`/`ADMIN`).
-- `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`).
+- `POST /olympiads`, `PATCH /olympiads/:id`, `DELETE /olympiads/:id`, `POST /olympiads/:id/duplicate`: CRUD completo (`SUPER_ADMIN`; `ADMIN` solo edita `readmeTemplate`). Al cambiar a `CLOSED`, `PATCH /olympiads/:id` congela `main` y `produccion` en GitHub y devuelve `closureSummary`.
+- `POST /olympiads/:id/auto-evaluate`: (`SUPER_ADMIN`/`ADMIN`) Sincroniza commits/ramas/merges por equipo (`syncSingleTeam`), inspecciona el árbol `HEAD`/`main` en GitHub (`inspectRepositoryForDeterministicEval`), calcula puntajes determinísticos (`scoreRubricDeterministically`), guarda en `olympiad_team_scores` vía batch SQL, recalcula `rubric_score`, actualiza notas `[Auto-Eval]` y devuelve `results` + `warnings`.
 - `POST /uploads/olympiad-image`: Sube imagen de evento (PNG/JPG/WEBP/GIF <= 3 MB) a Cloudflare R2 vía SigV4 y devuelve `imageUrl` público (`SUPER_ADMIN`).
 - `GET /resources/git-cheatsheet` (`?download=1` opcional): Sirve la Hoja de Referencia GitHub Git (PDF en Cloudflare R2 `docs/hoja-referencia-github-git.pdf`) en modo `inline` (para visor modal) o `attachment` (descarga directa).
-- `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Gestión de rúbricas (`SUPER_ADMIN`/`ADMIN`).
-- `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M`.
+- `GET /rubrics?olympiadId=`, `POST /rubrics`, `PATCH /rubrics/:id`, `DELETE /rubrics/:id`: Consulta pública de criterios (usada por `/olimpiadas/` y `/olimpiadas/admin/`) y gestión CRUD (`SUPER_ADMIN`/`ADMIN`).
+- `GET /teams?olympiadId=`: Clasificación exclusiva de equipos participantes (`rubric_score + manual_bonus_score` descendente) + conteos `C/R/M` (excluye `MEMBER_CHANGE`).
 - `PATCH /teams/:id`, `DELETE /teams/:id`: Edición y eliminación de equipos en Turso (`SUPER_ADMIN`).
-- `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso.
+- `PATCH /teams/:id/members`: Permite al Capitán del equipo (`isTeamCaptain`) o a `SUPER_ADMIN` editar proyecto, nombre del equipo, nombre de repositorio (renombrado en GitHub), integrantes, roles y capitanía, sincronizando colaboradores, regenerando/validando `README.md` y registrando bitácora `MEMBER_CHANGE`.
+- `POST /teams/register`: Inscripción pública en olimpiada `ACTIVE` -> crea repo en `UPTPC/`, aplica GPL-3.0 + topics + `README.md`, invita colaboradores y guarda en Turso. (1 equipo por integrante en la misma olimpiada).
 - `GET /teams/:id/scores`: Detalle de rúbricas y puntajes del equipo (staff).
 - `PUT /teams/:id/rubric-scores`: Guarda puntajes de rúbrica y recalcula `rubric_score` (`SUPER_ADMIN`/`ADMIN`).
 - `PATCH /teams/:id/bonus`: Actualiza `manual_bonus_score` y `evaluator_notes` (`SUPER_ADMIN`/`ADMIN`/`EVALUADOR`).
 - `PATCH /teams/:id/freeze`: Congela/descongela `main` en Turso e intenta branch protection en GitHub (`SUPER_ADMIN`/`ADMIN`).
 - `GET /progress?olympiadId=&teamId=&githubUsername=`: Conteo individual de integrantes del equipo (`userSummaries`), ciclo de vida de ramas (`branchInsights` y `totals` filtrados por `teamId`), tabla resumen comparativa de todos los equipos de la olimpiada (`teamSummaries`) y `logs` para la línea de tiempo visual. Los participantes solo pueden consultar detalle (`teamId`) de su propio equipo (`403` si consultan otro), mientras el staff (`SUPER_ADMIN`, `ADMIN`, `EVALUADOR`) puede inspeccionar cualquier repositorio desde el modal en `/olimpiadas/admin/`.
 - `POST /sync`: Sincroniza ramas, commits y merges desde GitHub API hacia Turso (`olympiadId`, opcional `teamId`).
-- `POST /github-webhook`: Procesa eventos GitHub `push` y `create` de repos participantes.
+- `POST /github-webhook`: Procesa eventos GitHub `push`, `create` y `delete` de repos participantes.

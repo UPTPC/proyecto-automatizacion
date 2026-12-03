@@ -2,6 +2,7 @@ import type {
   ActivityType,
   LeaderboardEntry,
   Olympiad,
+  OlympiadRubric,
   ParticipantSession,
   ParticipantTeamOverview,
   SyncReport,
@@ -10,7 +11,13 @@ import type {
 } from '../shared/types.js';
 import { isTeamCaptain, MAX_TEAM_MEMBERS, TEAM_MEMBER_ROLES } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
-import { bindLeaderboardInspectClicks, renderLeaderboardRows } from './shared/components.js';
+import {
+  bindLeaderboardInspectClicks,
+  getRubricsMaxTotal,
+  renderLeaderboardRows,
+  renderRubricCriteriaCompactHtml,
+  renderRubricCriteriaTableHtml,
+} from './shared/components.js';
 import { mountTeamMembersEditor, openTeamMembersModal } from './shared/teamMembersModal.js';
 import {
   byId,
@@ -35,6 +42,8 @@ interface PortalState {
   olympiads: Olympiad[];
   selectedOlympiadId: number | null;
   teams: LeaderboardEntry[];
+  rubrics: OlympiadRubric[];
+  rubricsOlympiadId: number | null;
   oauthEnabled: boolean;
   participant: ParticipantSession | null;
   myTeams: ParticipantTeamOverview[];
@@ -49,6 +58,8 @@ const state: PortalState = {
   olympiads: [],
   selectedOlympiadId: null,
   teams: [],
+  rubrics: [],
+  rubricsOlympiadId: null,
   oauthEnabled: false,
   participant: null,
   myTeams: [],
@@ -414,7 +425,7 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
   if (state.selectedOlympiadId !== olympiadId && state.olympiads.some((o) => o.id === olympiadId)) {
     state.selectedOlympiadId = olympiadId;
     renderOlympiadSelector();
-    await loadTeamsAndLeaderboard();
+    await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
   }
 
   state.activeMyTeamId = teamId;
@@ -427,7 +438,9 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
       body: { olympiadId, teamId },
     });
     await loadMyTeams();
-    await loadTeamsAndLeaderboard();
+    await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
+  } else if (state.rubricsOlympiadId !== state.selectedOlympiadId) {
+    await loadOlympiadRubrics();
   }
 
   renderMyTeamProgressSelector();
@@ -553,6 +566,43 @@ async function loadParticipantSession(): Promise<void> {
   } else {
     renderParticipantSessionCard();
   }
+}
+
+function renderOlympiadRubrics(): void {
+  const totalMax = getRubricsMaxTotal(state.rubrics);
+  const count = state.rubrics.length;
+  const fullBadgeText = `${count} ${count === 1 ? 'criterio' : 'criterios'} • Total: ${totalMax} pts`;
+
+  const regBadge = document.getElementById('portal-register-rubrics-badge');
+  const regList = document.getElementById('portal-register-rubrics-list');
+  if (regBadge) regBadge.textContent = `Total: ${totalMax} pts`;
+  if (regList) regList.innerHTML = renderRubricCriteriaCompactHtml(state.rubrics);
+
+  const rulesBadge = document.getElementById('portal-rules-rubrics-badge');
+  const rulesContainer = document.getElementById('portal-rules-rubrics-container');
+  if (rulesBadge) rulesBadge.textContent = fullBadgeText;
+  if (rulesContainer) rulesContainer.innerHTML = renderRubricCriteriaTableHtml(state.rubrics);
+
+  const lbBadge = document.getElementById('portal-leaderboard-rubrics-badge');
+  const lbContainer = document.getElementById('portal-leaderboard-rubrics-container');
+  if (lbBadge) lbBadge.textContent = fullBadgeText;
+  if (lbContainer) lbContainer.innerHTML = renderRubricCriteriaTableHtml(state.rubrics);
+}
+
+async function loadOlympiadRubrics(): Promise<void> {
+  if (!state.selectedOlympiadId) {
+    state.rubrics = [];
+    state.rubricsOlympiadId = null;
+    renderOlympiadRubrics();
+    return;
+  }
+  const targetId = state.selectedOlympiadId;
+  const data = await apiRequest<{ rubrics: OlympiadRubric[] }>(
+    `/rubrics?olympiadId=${targetId}`
+  );
+  state.rubrics = data.rubrics;
+  state.rubricsOlympiadId = targetId;
+  renderOlympiadRubrics();
 }
 
 async function loadTeamsAndLeaderboard(): Promise<void> {
@@ -828,7 +878,7 @@ git push -u origin avance</div>
 }
 
 async function refreshOlympiadData(): Promise<void> {
-  await loadTeamsAndLeaderboard();
+  await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
   const curOly = getSelectedOlympiad();
   if (curOly) renderAlreadyRegisteredPanel(curOly);
   await loadProgress();
@@ -883,6 +933,8 @@ async function initPortal(): Promise<void> {
     state.participant = null;
     state.myTeams = [];
     state.activeMyTeamId = null;
+    state.rubrics = [];
+    state.rubricsOlympiadId = null;
     renderParticipantSessionCard();
   });
 
@@ -902,7 +954,21 @@ async function initPortal(): Promise<void> {
     }
   });
 
-  byId('btn-refresh-leaderboard').addEventListener('click', () => void loadTeamsAndLeaderboard());
+  byId('btn-refresh-leaderboard').addEventListener('click', () =>
+    void Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()])
+  );
+
+  document.querySelectorAll<HTMLButtonElement>('.js-goto-rules-rubrics').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      byId<HTMLButtonElement>('tab-btn-rules').click();
+      window.setTimeout(() => {
+        document.getElementById('portal-rules-rubrics-card')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 150);
+    });
+  });
 
   document.querySelectorAll<HTMLButtonElement>('.js-open-git-pdf-modal').forEach((btn) => {
     btn.addEventListener('click', () => {

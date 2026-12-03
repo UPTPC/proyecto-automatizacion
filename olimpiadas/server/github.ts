@@ -808,6 +808,7 @@ export async function inspectRepositoryForDeterministicEval(
 ): Promise<{
   hasLicense: boolean;
   readmeLength: number;
+  readmeIsUntouchedTemplate: boolean;
   totalFiles: number;
   codeFiles: number;
   testFiles: number;
@@ -816,20 +817,43 @@ export async function inspectRepositoryForDeterministicEval(
   hasDbOrSchema: boolean;
   hasDockerOrCi: boolean;
   hasGitignoreOrEnvExample: boolean;
+  inspectionOk: boolean;
+  inspectionWarning?: string;
 }> {
-  const [treeRes, readmeRes] = await Promise.all([
-    githubFetch(`/repos/${GITHUB_ORG}/${repoName}/git/trees/HEAD?recursive=1`, { token }),
-    githubFetch(`/repos/${GITHUB_ORG}/${repoName}/readme`, { token }),
+  const cleanRepo = repoName.trim().replace(/^UPTPC\//i, '');
+  let [treeRes, readmeRes] = await Promise.all([
+    githubFetch(`/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}/git/trees/HEAD?recursive=1`, { token }),
+    githubFetch(`/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}/readme`, { token }),
   ]);
 
+  if (!treeRes.ok && (treeRes.status === 404 || treeRes.status === 409)) {
+    const mainTreeRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}/git/trees/main?recursive=1`,
+      { token }
+    );
+    if (mainTreeRes.ok) {
+      treeRes = mainTreeRes;
+    }
+  }
+
   let readmeLength = 0;
+  let readmeIsUntouchedTemplate = false;
+  const warnings: string[] = [];
+
   if (readmeRes.ok) {
     const readmeJson = (await readmeRes.json()) as { content?: string; size?: number };
     if (typeof readmeJson.content === 'string') {
-      readmeLength = Buffer.from(readmeJson.content, 'base64').toString('utf8').trim().length;
+      const readmeText = Buffer.from(readmeJson.content, 'base64').toString('utf8').trim();
+      readmeLength = readmeText.length;
+      readmeIsUntouchedTemplate =
+        readmeText.includes('*(Colocar aquí el enlace del despliegue cuando esté disponible)*') &&
+        readmeText.includes('*(Indicar lenguajes, frameworks, bases de datos y herramientas utilizadas por el equipo)*');
     } else if (typeof readmeJson.size === 'number') {
       readmeLength = readmeJson.size;
     }
+  } else if (readmeRes.status !== 404) {
+    const msg = await readGitHubErrorMessage(readmeRes);
+    warnings.push(`README (${readmeRes.status}): ${msg}`);
   }
 
   let hasLicense = false;
@@ -840,6 +864,7 @@ export async function inspectRepositoryForDeterministicEval(
   let hasDbOrSchema = false;
   let hasDockerOrCi = false;
   let hasGitignoreOrEnvExample = false;
+  let inspectionOk = true;
   const modularDirs = new Set<string>();
 
   if (treeRes.ok) {
@@ -848,6 +873,7 @@ export async function inspectRepositoryForDeterministicEval(
 
     const codeExtRe = /\.(ts|tsx|js|jsx|py|php|java|cs|go|rs|cpp|c|h|html|css|scss|sql|vue|svelte|dart|kt|rb)$/i;
     const manifestRe = /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|composer\.json|pom\.xml|cargo\.toml|go\.mod|pubspec\.yaml)$/i;
+    const testPathRe = /(^|\/)(__tests__|tests?|specs?)(\/|$)|\.(test|spec)\.[^/]+$|(_test|_spec)\.[^/]+$|^(test|spec)_/i;
     const modularRe = /^(src|app|server|client|api|components|routes|models|controllers|services|utils|shared|tests|sql|db|lib|modules)(\/|$)/i;
 
     for (const item of entries) {
@@ -855,12 +881,14 @@ export async function inspectRepositoryForDeterministicEval(
       const p = item.path;
       totalFiles += 1;
 
-      if (/^(LICENSE|LICENSE\.md|LICENSE\.txt|COPYING)$/i.test(p)) hasLicense = true;
+      if (/^(LICENSE|LICENSE\.md|LICENSE\.txt|COPYING|COPYING\.md)$/i.test(p)) hasLicense = true;
       if (codeExtRe.test(p)) codeFiles += 1;
-      if (/(test|spec|__tests__)/i.test(p)) testFiles += 1;
+      if (testPathRe.test(p)) testFiles += 1;
       if (manifestRe.test(p)) hasPackageOrManifest = true;
       if (/(\.sql$|schema|migration|prisma|sqlite|turso)/i.test(p)) hasDbOrSchema = true;
-      if (/(dockerfile|docker-compose|\.github\/workflows|vercel\.json)/i.test(p)) hasDockerOrCi = true;
+      if (/(dockerfile|docker-compose|\.github\/workflows|vercel\.json|netlify\.toml|render\.yaml|railway\.json|fly\.toml|\.gitlab-ci\.yml|procfile)/i.test(p)) {
+        hasDockerOrCi = true;
+      }
       if (/(\.gitignore|\.env\.example|\.env\.sample)$/i.test(p)) hasGitignoreOrEnvExample = true;
 
       const firstSeg = p.split('/')[0] || '';
@@ -870,11 +898,16 @@ export async function inspectRepositoryForDeterministicEval(
         modularDirs.add(firstSeg.toLowerCase());
       }
     }
+  } else {
+    inspectionOk = false;
+    const msg = await readGitHubErrorMessage(treeRes);
+    warnings.push(`Árbol GitHub (${treeRes.status}): ${msg}`);
   }
 
   return {
     hasLicense,
     readmeLength,
+    readmeIsUntouchedTemplate,
     totalFiles,
     codeFiles,
     testFiles,
@@ -883,5 +916,7 @@ export async function inspectRepositoryForDeterministicEval(
     hasDbOrSchema,
     hasDockerOrCi,
     hasGitignoreOrEnvExample,
+    inspectionOk,
+    ...(warnings.length > 0 ? { inspectionWarning: warnings.join(' | ') } : {}),
   };
 }

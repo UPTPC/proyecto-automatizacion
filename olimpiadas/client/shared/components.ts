@@ -1,4 +1,4 @@
-import type { LeaderboardEntry, OlympiadStatus } from '../../shared/types.js';
+import type { LeaderboardEntry, OlympiadRubric, OlympiadStatus } from '../../shared/types.js';
 import { formatDateTime } from '../../shared/utils.js';
 import { esc, freezeBadge } from './dom.js';
 
@@ -143,4 +143,86 @@ export function bindLeaderboardInspectClicks(
       current.onInspect(team);
     }
   });
+}
+
+export function getRubricsMaxTotal(rubrics: OlympiadRubric[]): number {
+  return Math.round(rubrics.reduce((acc, r) => acc + (Number(r.maxPoints) || 0), 0) * 100) / 100;
+}
+
+/**
+ * Renders the full responsive table of rubric criteria configured in `/olimpiadas/admin`.
+ */
+export function renderRubricCriteriaTableHtml(
+  rubrics: OlympiadRubric[],
+  emptyMessage = 'Aún no se han configurado criterios de rúbrica para esta olimpiada.'
+): string {
+  if (rubrics.length === 0) {
+    return `
+      <div class="alert alert-light border small text-muted mb-0">
+        <i class="bi bi-info-circle me-1 text-primary"></i>${esc(emptyMessage)}
+      </div>`;
+  }
+
+  const rowsHtml = rubrics
+    .map(
+      (r, idx) => `
+        <tr>
+          <td class="text-center align-middle fw-semibold text-muted">${idx + 1}</td>
+          <td class="align-middle">
+            <div class="fw-bold text-break">${esc(r.title)}</div>
+            <div class="small text-muted text-break">${esc(r.description || 'Sin descripción adicional.')}</div>
+          </td>
+          <td class="text-end align-middle text-nowrap">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${Number(r.maxPoints)} pts</span>
+          </td>
+        </tr>`
+    )
+    .join('');
+
+  return `
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th class="text-center" style="width: 56px;">#</th>
+            <th>Criterio y Descripción</th>
+            <th class="text-end" style="width: 130px;">Puntaje Máx.</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>`;
+}
+
+/**
+ * Renders a compact list of configured rubric criteria for sidebar summary cards.
+ */
+export function renderRubricCriteriaCompactHtml(rubrics: OlympiadRubric[]): string {
+  if (rubrics.length === 0) {
+    return `
+      <div class="mb-2">Aún no hay criterios específicos configurados en <code>/olimpiadas/admin</code>. Aplican los criterios generales:</div>
+      <ul class="mb-0 ps-3 d-flex flex-column gap-1">
+        <li>Historial y claridad de los <strong>commits</strong>.</li>
+        <li>Organización de <strong>ramas</strong> y fusiones.</li>
+        <li>Limpieza y documentación en producción.</li>
+        <li>Uso obligatorio de <strong>GNU GPL v3.0</strong>.</li>
+        <li>Cero contenido con propiedad intelectual ajena.</li>
+      </ul>`;
+  }
+
+  return `
+    <div class="d-flex flex-column gap-2">
+      ${rubrics
+        .map(
+          (r, idx) => `
+          <div class="p-2 rounded border">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="fw-semibold text-break">${idx + 1}. ${esc(r.title)}</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-nowrap">${Number(r.maxPoints)} pts</span>
+            </div>
+            ${r.description ? `<div class="text-muted mt-1 text-break" style="font-size: 0.76rem;">${esc(r.description)}</div>` : ''}
+          </div>`
+        )
+        .join('')}
+    </div>`;
 }

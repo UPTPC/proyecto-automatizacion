@@ -70,7 +70,12 @@ import {
 } from './mappers.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from './readme.js';
 import { uploadImageToR2 } from './r2.js';
-import { handleGitHubWebhookEvent, insertActivityLogIdempotent, syncTeamsForOlympiad } from './sync.js';
+import {
+  handleGitHubWebhookEvent,
+  insertActivityLogIdempotent,
+  syncSingleTeam,
+  syncTeamsForOlympiad,
+} from './sync.js';
 import {
   HttpError,
   optionalString,
@@ -120,7 +125,10 @@ function ok<T>(data: T, status = 200, headers: Record<string, string> = {}): Int
 
 async function recalculateTeamRubricScore(client: Client, teamId: number): Promise<number> {
   const sumRes = await client.execute({
-    sql: 'SELECT COALESCE(SUM(score), 0) AS total FROM olympiad_team_scores WHERE team_id = ?',
+    sql: `SELECT COALESCE(SUM(s.score), 0) AS total
+          FROM olympiad_team_scores s
+          INNER JOIN olympiad_rubrics r ON r.id = s.rubric_id
+          WHERE s.team_id = ?`,
     args: [teamId],
   });
   const total = Math.round(Number(sumRes.rows[0]?.total ?? 0) * 100) / 100;
@@ -1127,6 +1135,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         sql: 'SELECT DISTINCT team_id FROM olympiad_team_scores WHERE rubric_id = ?',
         args: [rubricId],
       });
+      await client.execute({
+        sql: 'DELETE FROM olympiad_team_scores WHERE rubric_id = ?',
+        args: [rubricId],
+      });
       const del = await client.execute({
         sql: 'DELETE FROM olympiad_rubrics WHERE id = ?',
         args: [rubricId],
@@ -1747,7 +1759,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           args: [olympiadId],
         }),
         client.execute({
-          sql: 'SELECT id, project_name, github_repo, evaluator_notes FROM olympiad_teams WHERE olympiad_id = ? ORDER BY id ASC',
+          sql: 'SELECT * FROM olympiad_teams WHERE olympiad_id = ? ORDER BY id ASC',
           args: [olympiadId],
         }),
       ]);
@@ -1758,25 +1770,55 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       }
 
       const cfg = getServerConfig();
-      const results: Array<{ teamId: number; projectName: string; rubricScore: number }> = [];
+      const teams = teamsRes.rows.map(mapTeamRow);
+      const results: Array<{ teamId: number; projectName: string; teamName: string; rubricScore: number }> = [];
+      const warnings: string[] = [];
 
-      for (const teamRow of teamsRes.rows) {
-        const teamId = Number(teamRow.id);
-        const repoName = String(teamRow.github_repo);
+      const evaluateSingleTeam = async (
+        team: ReturnType<typeof mapTeamRow>
+      ): Promise<{ teamId: number; projectName: string; teamName: string; rubricScore: number }> => {
+        try {
+          await syncSingleTeam(client, team, cfg.githubToken);
+        } catch (syncErr) {
+          const msg = syncErr instanceof Error ? syncErr.message : 'No se pudo sincronizar actividad GitHub';
+          warnings.push(`${team.githubRepo}: Sync GitHub omitido (${msg})`);
+        }
 
         const [repoSignals, actRes] = await Promise.all([
-          inspectRepositoryForDeterministicEval(repoName, cfg.githubToken),
+          inspectRepositoryForDeterministicEval(team.githubRepo, cfg.githubToken).catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Error de red inspeccionando repositorio';
+            return {
+              hasLicense: false,
+              readmeLength: 0,
+              readmeIsUntouchedTemplate: false,
+              totalFiles: 0,
+              codeFiles: 0,
+              testFiles: 0,
+              hasPackageOrManifest: false,
+              modularDirsCount: 0,
+              hasDbOrSchema: false,
+              hasDockerOrCi: false,
+              hasGitignoreOrEnvExample: false,
+              inspectionOk: false,
+              inspectionWarning: msg,
+            };
+          }),
           client.execute({
             sql: `SELECT
                     SUM(CASE WHEN activity_type = 'COMMIT' THEN 1 ELSE 0 END) AS commits,
                     COUNT(DISTINCT CASE WHEN activity_type = 'BRANCH' AND event_subtype != 'MEMBER_CHANGE' THEN ref_name END) AS branches,
                     SUM(CASE WHEN activity_type = 'MERGE' THEN 1 ELSE 0 END) AS merges,
-                    COUNT(DISTINCT CASE WHEN github_username != '' THEN LOWER(github_username) END) AS authors
+                    COUNT(DISTINCT CASE WHEN activity_type IN ('COMMIT', 'MERGE') AND github_username != '' THEN LOWER(github_username) END) AS authors,
+                    MAX(CASE WHEN activity_type = 'BRANCH' AND event_subtype != 'DELETED' AND LOWER(ref_name) = 'produccion' THEN 1 ELSE 0 END) AS has_prod_branch
                   FROM olympiad_activity_logs
                   WHERE team_id = ?`,
-            args: [teamId],
+            args: [team.id],
           }),
         ]);
+
+        if (!repoSignals.inspectionOk && repoSignals.inspectionWarning) {
+          warnings.push(`${team.githubRepo}: ${repoSignals.inspectionWarning}`);
+        }
 
         const actRow = actRes.rows[0];
         const activitySignals = {
@@ -1784,36 +1826,52 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
           branches: Number(actRow?.branches ?? 0),
           merges: Number(actRow?.merges ?? 0),
           uniqueAuthors: Number(actRow?.authors ?? 0),
+          hasProduccionBranch: Number(actRow?.has_prod_branch ?? 0) === 1,
         };
 
-        for (const rubric of rubrics) {
+        const scoreStatements = rubrics.map((rubric) => {
           const score = scoreRubricDeterministically(rubric, repoSignals, activitySignals);
-          await client.execute({
-            sql: `INSERT INTO olympiad_team_scores (team_id, rubric_id, score, updated_by)
-                  VALUES (?, ?, ?, ?)
+          return {
+            sql: `INSERT INTO olympiad_team_scores (team_id, rubric_id, score, updated_by, updated_at)
+                  VALUES (?, ?, ?, ?, datetime('now'))
                   ON CONFLICT(team_id, rubric_id) DO UPDATE SET
                     score = excluded.score,
                     updated_by = excluded.updated_by,
-                    updated_at = CURRENT_TIMESTAMP`,
-            args: [teamId, rubric.id, score, user.id],
-          });
+                    updated_at = datetime('now')`,
+            args: [team.id, rubric.id, score, user.id],
+          };
+        });
+
+        if (scoreStatements.length > 0) {
+          await client.batch(scoreStatements, 'write');
         }
 
-        const rubricScore = await recalculateTeamRubricScore(client, teamId);
-        const autoSummary = `[Auto-Eval] Archivos:${repoSignals.totalFiles} (código:${repoSignals.codeFiles}, tests:${repoSignals.testFiles}), README:${repoSignals.readmeLength}c, Licencia:${repoSignals.hasLicense ? 'Sí' : 'No'}, Commits:${activitySignals.commits}, Ramas:${activitySignals.branches}, Merges:${activitySignals.merges}.`;
-        const prevNotes = String(teamRow.evaluator_notes ?? '').replace(/\[Auto-Eval\][^\n]*/g, '').trim();
+        const rubricScore = await recalculateTeamRubricScore(client, team.id);
+        const inspectionTag = repoSignals.inspectionOk
+          ? ''
+          : ` [Inspección GitHub incompleta: ${repoSignals.inspectionWarning || 'error'}]`;
+        const autoSummary = `[Auto-Eval] Archivos:${repoSignals.totalFiles} (código:${repoSignals.codeFiles}, tests:${repoSignals.testFiles}), README:${repoSignals.readmeLength}c, Licencia:${repoSignals.hasLicense ? 'Sí' : 'No'}, Commits:${activitySignals.commits}, Ramas:${activitySignals.branches}, Merges:${activitySignals.merges}.${inspectionTag}`;
+        const prevNotes = team.evaluatorNotes.replace(/\[Auto-Eval\][^\n]*/g, '').trim();
         const nextNotes = prevNotes ? `${prevNotes}\n${autoSummary}` : autoSummary;
 
         await client.execute({
           sql: 'UPDATE olympiad_teams SET evaluator_notes = ? WHERE id = ?',
-          args: [nextNotes.slice(0, 2000), teamId],
+          args: [nextNotes.slice(0, 2000), team.id],
         });
 
-        results.push({
-          teamId,
-          projectName: String(teamRow.project_name),
+        return {
+          teamId: team.id,
+          projectName: team.projectName,
+          teamName: team.teamName,
           rubricScore,
-        });
+        };
+      };
+
+      const CONCURRENCY = 4;
+      for (let i = 0; i < teams.length; i += CONCURRENCY) {
+        const chunk = teams.slice(i, i + CONCURRENCY);
+        const chunkResults = await Promise.all(chunk.map((team) => evaluateSingleTeam(team)));
+        results.push(...chunkResults);
       }
 
       return ok({
@@ -1821,6 +1879,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         teamsEvaluated: results.length,
         rubricsCount: rubrics.length,
         results,
+        warnings,
       });
     }
 

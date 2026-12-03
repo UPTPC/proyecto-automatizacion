@@ -27,6 +27,7 @@ import {
   resolveParticipantOAuthToken,
   resolveParticipantSession,
 } from '../server/auth.js';
+import { scoreRubricDeterministically } from '../server/autoEvaluate.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
@@ -1290,6 +1291,385 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       else process.env.GITHUB_CLIENT_ID = prevId;
       if (prevSec === undefined) delete process.env.GITHUB_CLIENT_SECRET;
       else process.env.GITHUB_CLIENT_SECRET = prevSec;
+      if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = prevGhToken;
+    }
+  });
+});
+
+describe('Deterministic rubric auto-evaluation & public rubric visibility', () => {
+  it('scores complete repositories higher than untouched starter repositories', () => {
+    const docRubric = {
+      id: 1,
+      olympiadId: 1,
+      title: 'Documentación técnica y README.md completo',
+      description: 'README claro con arquitectura e instalación',
+      maxPoints: 10,
+      sortOrder: 1,
+    };
+    const gitRubric = {
+      id: 2,
+      olympiadId: 1,
+      title: 'Organización de ramas e integración (Git Flow)',
+      description: 'Commits, ramas avance y produccion y merges en main',
+      maxPoints: 10,
+      sortOrder: 2,
+    };
+    const testRubric = {
+      id: 3,
+      olympiadId: 1,
+      title: 'Pruebas automatizadas (unitarias e integración)',
+      description: 'Incluye pruebas reproducibles',
+      maxPoints: 10,
+      sortOrder: 3,
+    };
+
+    const starterScoreDoc = scoreRubricDeterministically(
+      docRubric,
+      {
+        hasLicense: true,
+        readmeLength: 2200,
+        readmeIsUntouchedTemplate: true,
+        totalFiles: 2,
+        codeFiles: 0,
+        testFiles: 0,
+        hasPackageOrManifest: false,
+        modularDirsCount: 0,
+        hasDbOrSchema: false,
+        hasDockerOrCi: false,
+        hasGitignoreOrEnvExample: false,
+      },
+      { commits: 1, branches: 1, merges: 0, uniqueAuthors: 1 }
+    );
+    const fullScoreDoc = scoreRubricDeterministically(
+      docRubric,
+      {
+        hasLicense: true,
+        readmeLength: 1500,
+        readmeIsUntouchedTemplate: false,
+        totalFiles: 20,
+        codeFiles: 12,
+        testFiles: 3,
+        hasPackageOrManifest: true,
+        modularDirsCount: 3,
+        hasDbOrSchema: true,
+        hasDockerOrCi: true,
+        hasGitignoreOrEnvExample: true,
+      },
+      { commits: 18, branches: 3, merges: 2, uniqueAuthors: 3, hasProduccionBranch: true }
+    );
+    const fullScoreGit = scoreRubricDeterministically(
+      gitRubric,
+      {
+        hasLicense: true,
+        readmeLength: 1500,
+        readmeIsUntouchedTemplate: false,
+        totalFiles: 20,
+        codeFiles: 12,
+        testFiles: 3,
+        hasPackageOrManifest: true,
+        modularDirsCount: 3,
+        hasDbOrSchema: true,
+        hasDockerOrCi: true,
+        hasGitignoreOrEnvExample: true,
+      },
+      { commits: 18, branches: 3, merges: 2, uniqueAuthors: 3, hasProduccionBranch: true }
+    );
+    const fullScoreTests = scoreRubricDeterministically(
+      testRubric,
+      {
+        hasLicense: true,
+        readmeLength: 1500,
+        readmeIsUntouchedTemplate: false,
+        totalFiles: 20,
+        codeFiles: 12,
+        testFiles: 3,
+        hasPackageOrManifest: true,
+        modularDirsCount: 3,
+        hasDbOrSchema: true,
+        hasDockerOrCi: true,
+        hasGitignoreOrEnvExample: true,
+      },
+      { commits: 18, branches: 3, merges: 2, uniqueAuthors: 3, hasProduccionBranch: true }
+    );
+
+    assert.equal(starterScoreDoc, 2.5);
+    assert.equal(fullScoreDoc, 10);
+    assert.equal(fullScoreGit, 10);
+    assert.equal(fullScoreTests, 10);
+  });
+
+  it('syncs GitHub activity, evaluates rubrics deterministically, handles inspection warnings, and serves public rubrics', async () => {
+    const prevGhToken = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = 'ghp_auto_eval_mock';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    try {
+      const loginRes = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      assert.equal(loginRes.status, 200);
+      const superCookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      // Create EVALUADOR account to assert role restriction on auto-evaluate
+      await routeRequest({
+        method: 'POST',
+        route: '/users',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          username: 'EVAL_AUTO',
+          password: 'evalpass123',
+          role: 'EVALUADOR',
+          displayName: 'Evaluador Auto',
+        }),
+        isHttps: false,
+      });
+      const evalLogin = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'EVAL_AUTO', password: 'evalpass123' }),
+        isHttps: false,
+      });
+      const evalCookie = (evalLogin.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      // Create active olympiad
+      const olyRes = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada AutoEval 2026',
+          slug: 'olimpiada-autoeval-2026',
+          githubTopic: 'autoeval-2026',
+          category: 'Desarrollo de Software',
+          status: 'ACTIVE',
+        }),
+        isHttps: false,
+      });
+      assert.equal(olyRes.status, 201);
+      const olympiadId = (olyRes.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+      // Trying auto-evaluate with no rubrics returns 400
+      const noRubricsRes = await routeRequest({
+        method: 'POST',
+        route: `/olympiads/${olympiadId}/auto-evaluate`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(noRubricsRes.status, 400);
+
+      // Configure 3 rubric criteria in admin
+      const rubricInputs = [
+        {
+          title: 'Documentación técnica y README.md completo',
+          description: 'README completo con arquitectura',
+          maxPoints: 10,
+          sortOrder: 1,
+        },
+        {
+          title: 'Calidad y frecuencia del historial de commits',
+          description: 'Commits, ramas y merges en Git',
+          maxPoints: 10,
+          sortOrder: 2,
+        },
+        {
+          title: 'Pruebas automatizadas (unitarias e integración)',
+          description: 'Tests automatizados',
+          maxPoints: 10,
+          sortOrder: 3,
+        },
+      ];
+      for (const r of rubricInputs) {
+        const cr = await routeRequest({
+          method: 'POST',
+          route: '/rubrics',
+          query: {},
+          headers: { cookie: superCookie },
+          rawBody: JSON.stringify({ olympiadId, ...r }),
+          isHttps: false,
+        });
+        assert.equal(cr.status, 201);
+      }
+
+      // Public GET /rubrics returns configured criteria for /olimpiadas/ portal users (no auth needed)
+      const publicRubricsRes = await routeRequest({
+        method: 'GET',
+        route: '/rubrics',
+        query: { olympiadId: String(olympiadId) },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(publicRubricsRes.status, 200);
+      const publicRubrics = (
+        publicRubricsRes.body as { data: { rubrics: Array<{ title: string; maxPoints: number }> } }
+      ).data.rubrics;
+      assert.equal(publicRubrics.length, 3);
+      assert.equal(publicRubrics[0]?.title, 'Documentación técnica y README.md completo');
+      assert.equal(publicRubrics[0]?.maxPoints, 10);
+
+      // Insert two teams: one healthy repo and one missing repo (404)
+      await memClient.execute({
+        sql: `INSERT INTO olympiad_teams (olympiad_id, project_name, team_name, team_slug, github_repo, github_url, members_json)
+              VALUES
+                (?, 'Sistema Completo', 'Equipo Top', 'equipo-top', 'olimpiada-autoeval-equipo-top', 'https://github.com/UPTPC/olimpiada-autoeval-equipo-top', '[{"name":"Ana","github":"anadev","isCaptain":true},{"name":"Luis","github":"luisdev"}]'),
+                (?, 'Repo Faltante', 'Equipo Missing', 'equipo-missing', 'olimpiada-autoeval-missing', 'https://github.com/UPTPC/olimpiada-autoeval-missing', '[{"name":"Pedro","github":"pedrodev","isCaptain":true}]')`,
+        args: [olympiadId, olympiadId],
+      });
+
+      // Mock GitHub REST endpoints for sync + repository tree/readme inspection
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+        if (url.includes('/olimpiada-autoeval-equipo-top/branches')) {
+          return new Response(
+            JSON.stringify([
+              { name: 'main', commit: { sha: 'sha-main-1' } },
+              { name: 'avance', commit: { sha: 'sha-avance-1' } },
+              { name: 'produccion', commit: { sha: 'sha-prod-1' } },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/olimpiada-autoeval-equipo-top/commits')) {
+          return new Response(
+            JSON.stringify([
+              {
+                sha: 'c1',
+                parents: [{ sha: 'p0' }],
+                author: { login: 'anadev' },
+                commit: { message: 'feat: core api', author: { date: '2026-12-01T10:00:00Z' } },
+              },
+              {
+                sha: 'c2',
+                parents: [{ sha: 'p0' }],
+                author: { login: 'luisdev' },
+                commit: { message: 'test: add unit tests', author: { date: '2026-12-01T11:00:00Z' } },
+              },
+              {
+                sha: 'c3',
+                parents: [{ sha: 'p0' }, { sha: 'p1' }],
+                author: { login: 'anadev' },
+                commit: { message: 'Merge pull request #1 from UPTPC/avance', author: { date: '2026-12-01T12:00:00Z' } },
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/olimpiada-autoeval-equipo-top/git/trees/HEAD')) {
+          return new Response(
+            JSON.stringify({
+              tree: [
+                { type: 'blob', path: 'LICENSE' },
+                { type: 'blob', path: 'README.md' },
+                { type: 'blob', path: 'package.json' },
+                { type: 'blob', path: '.gitignore' },
+                { type: 'blob', path: 'src/index.ts' },
+                { type: 'blob', path: 'src/routes/api.ts' },
+                { type: 'blob', path: 'sql/schema.sql' },
+                { type: 'blob', path: 'tests/app.test.ts' },
+                { type: 'blob', path: 'tests/router.spec.ts' },
+                { type: 'blob', path: 'tests/e2e.test.ts' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/olimpiada-autoeval-equipo-top/readme')) {
+          const customReadme = '# Sistema Completo\n' + 'Documentación técnica detallada de arquitectura y pruebas. '.repeat(25);
+          return new Response(
+            JSON.stringify({ content: Buffer.from(customReadme, 'utf8').toString('base64') }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/olimpiada-autoeval-missing/')) {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        }
+        return new Response('Unhandled mock URL: ' + url, { status: 500 });
+      }) as typeof fetch;
+
+      // EVALUADOR cannot trigger auto-evaluate
+      const forbiddenAutoRes = await routeRequest({
+        method: 'POST',
+        route: `/olympiads/${olympiadId}/auto-evaluate`,
+        query: {},
+        headers: { cookie: evalCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(forbiddenAutoRes.status, 403);
+
+      // SUPER_ADMIN triggers auto-evaluate
+      const autoEvalRes = await routeRequest({
+        method: 'POST',
+        route: `/olympiads/${olympiadId}/auto-evaluate`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(autoEvalRes.status, 200);
+      const autoData = (
+        autoEvalRes.body as {
+          data: {
+            teamsEvaluated: number;
+            rubricsCount: number;
+            results: Array<{ teamId: number; projectName: string; rubricScore: number }>;
+            warnings: string[];
+          };
+        }
+      ).data;
+
+      assert.equal(autoData.teamsEvaluated, 2);
+      assert.equal(autoData.rubricsCount, 3);
+      assert.ok(autoData.warnings.length >= 1, 'Debe reportar advertencia cuando un repo devuelve 404 en GitHub');
+
+      const topResult = autoData.results.find((r) => r.projectName === 'Sistema Completo');
+      const missingResult = autoData.results.find((r) => r.projectName === 'Repo Faltante');
+      assert.ok(topResult && missingResult);
+      assert.ok(topResult.rubricScore > missingResult.rubricScore);
+
+      // Verify per-rubric scores were persisted in olympiad_team_scores & evaluator_notes updated
+      const scoresRes = await routeRequest({
+        method: 'GET',
+        route: `/teams/${topResult.teamId}/scores`,
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(scoresRes.status, 200);
+      const scorePayload = (
+        scoresRes.body as {
+          data: {
+            team: { rubricScore: number; evaluatorNotes: string };
+            scores: Array<{ rubricId: number; score: number }>;
+          };
+        }
+      ).data;
+      assert.equal(scorePayload.scores.length, 3);
+      assert.equal(scorePayload.team.rubricScore, topResult.rubricScore);
+      assert.ok(scorePayload.team.evaluatorNotes.includes('[Auto-Eval]'));
+      assert.ok(scorePayload.team.evaluatorNotes.includes('Commits:6'));
+      assert.ok(scorePayload.team.evaluatorNotes.includes('Ramas:3'));
+      assert.ok(scorePayload.team.evaluatorNotes.includes('tests:3'));
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
       if (prevGhToken === undefined) delete process.env.GITHUB_TOKEN;
       else process.env.GITHUB_TOKEN = prevGhToken;
     }
