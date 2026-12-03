@@ -12,9 +12,11 @@ import type {
 } from '../shared/types.js';
 import {
   buildPersonalizedGitGuide,
+  getTeamCaptain,
   type GitProtocolMode,
   isTeamCaptain,
   MAX_TEAM_MEMBERS,
+  normalizeGitHubUsername,
   TEAM_MEMBER_ROLES,
 } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
@@ -25,7 +27,12 @@ import {
   renderRubricCriteriaCompactHtml,
   renderRubricCriteriaTableHtml,
 } from './shared/components.js';
-import { mountTeamMembersEditor, openTeamMembersModal } from './shared/teamMembersModal.js';
+import {
+  buildTeamSyncResultHtml,
+  mountTeamMembersEditor,
+  openTeamMembersModal,
+  type TeamMembersSyncResponse,
+} from './shared/teamMembersModal.js';
 import {
   byId,
   esc,
@@ -66,6 +73,7 @@ interface PortalState {
   pagesErrorByTeamId: Record<number, string>;
   pagesLoadingTeamId: number | null;
   pagesSavingTeamId: number | null;
+  inlineEditorLastAlertHtml: string;
 }
 
 const state: PortalState = {
@@ -89,6 +97,7 @@ const state: PortalState = {
   pagesErrorByTeamId: {},
   pagesLoadingTeamId: null,
   pagesSavingTeamId: null,
+  inlineEditorLastAlertHtml: '',
 };
 
 function getSelectedOlympiad(): Olympiad | undefined {
@@ -117,6 +126,34 @@ function getMyTeamsInSelectedOlympiad(): ParticipantTeamOverview[] {
       olympiadCategory: curOly?.category ?? '',
       olympiadStatus: curOly?.status ?? 'ACTIVE',
     }));
+}
+
+function getPreferredTeamInSelectedOlympiad(): ParticipantTeamOverview | null {
+  const myTeamsInOly = getMyTeamsInSelectedOlympiad();
+  if (myTeamsInOly.length === 0) return null;
+  const byActive = myTeamsInOly.find((t) => t.id === state.activeMyTeamId);
+  if (byActive) return byActive;
+  const username = state.participant?.githubUsername || '';
+  const firstCaptainTeam = myTeamsInOly.find((t) => isTeamCaptain(t.members, username));
+  return firstCaptainTeam ?? myTeamsInOly[0] ?? null;
+}
+
+function getTeamMaxMembers(team: ParticipantTeamOverview): number {
+  const oly = state.olympiads.find((o) => Number(o.id) === Number(team.olympiadId));
+  return oly?.maxMembers ?? team.olympiadMaxMembers ?? MAX_TEAM_MEMBERS;
+}
+
+function notifyTeamMembersSaved(syncRes: TeamMembersSyncResponse | undefined): void {
+  if (!syncRes) return;
+  const { html, hasWarnings } = buildTeamSyncResultHtml(syncRes);
+  state.inlineEditorLastAlertHtml = html;
+  const addedSummary = syncRes.collaborators.added
+    .map((a) => `@${a.username}: ${a.status === 'invited' ? 'invitación enviada' : a.status === 'already_collaborator' ? 'colaborador activo' : a.detail || a.status}`)
+    .join(' • ');
+  const summaryText = hasWarnings
+    ? `Cambios guardados en Turso con advertencias en GitHub.${addedSummary ? ` ${addedSummary}` : ''}${syncRes.readmeWarning ? ` ${syncRes.readmeWarning}` : ''}`
+    : `Equipo "${syncRes.team.teamName}" (UPTPC/${syncRes.team.githubRepo}) actualizado y sincronizado con GitHub.${addedSummary ? ` ${addedSummary}` : ''}`;
+  showAlert('portal-alert', summaryText, hasWarnings ? 'warning' : 'success');
 }
 
 function getCurrentMaxMembers(): number {
@@ -347,7 +384,7 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     return;
   }
 
-  const team = myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0]!;
+  const team = getPreferredTeamInSelectedOlympiad() ?? myTeamsInOly[0]!;
   const isCap = isTeamCaptain(team.members, username);
   const canCreateAnotherRepo =
     current.status === 'ACTIVE' && maxReposPerCaptain > 1 && captainTeamsInOly.length < maxReposPerCaptain;
@@ -391,7 +428,7 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
          </div>`
       : '';
 
-  const mountKey = `${team.id}:${isCap ? 'cap' : 'mem'}:${canCreateAnotherRepo ? 1 : 0}:${maxReposPerCaptain}:${captainTeamsInOly.length}:${myTeamsInOly.length}:${team.teamName}:${team.githubRepo}:${team.projectName}:${team.members.map((m) => `${m.github}:${m.role || ''}:${m.isCaptain ? 1 : 0}`).join(',')}`;
+  const mountKey = `${team.id}:${isCap ? 'cap' : 'mem'}:${canCreateAnotherRepo ? 1 : 0}:${current.maxMembers}:${maxReposPerCaptain}:${captainTeamsInOly.length}:${myTeamsInOly.length}:${team.teamName}:${team.githubRepo}:${team.projectName}:${team.description}:${team.members.map((m) => `${m.name}|${m.github}:${m.role || ''}:${m.isCaptain ? 1 : 0}`).join(',')}:${state.inlineEditorLastAlertHtml ? 'alert' : 'clean'}`;
   if (panel.dataset.mountedKey === mountKey) return;
   panel.dataset.mountedKey = mountKey;
 
@@ -416,7 +453,9 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
       team,
       maxMembers: current.maxMembers,
       idPrefix: 'tm-inline',
-      onSaved: async () => {
+      initialAlertHtml: state.inlineEditorLastAlertHtml,
+      onSaved: async (_updatedTeam, syncRes) => {
+        notifyTeamMembersSaved(syncRes);
         await loadMyTeams();
         await refreshOlympiadData();
       },
@@ -424,14 +463,18 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
     return;
   }
 
+  const teamCaptain = getTeamCaptain(team.members);
+  const captainLoginLower = teamCaptain?.github.toLowerCase() ?? '';
   const membersHtml = team.members
     .map((m) => {
-      const capTag = m.isCaptain ? ' <span class="badge bg-warning text-dark">Capitán</span>' : '';
+      const isMemberCaptain = Boolean(m.isCaptain) || (captainLoginLower !== '' && m.github.toLowerCase() === captainLoginLower);
+      const capTag = isMemberCaptain ? ' <span class="badge bg-warning text-dark">Capitán</span>' : '';
       const roleTag = m.role ? ` <span class="text-muted">(${esc(m.role)})</span>` : '';
       return `<li><strong>${esc(m.name)}</strong> <code>@${esc(m.github)}</code>${capTag}${roleTag}</li>`;
     })
     .join('');
 
+  const captainHint = teamCaptain ? ` (<strong>@${esc(teamCaptain.github)}</strong>)` : '';
   panel.innerHTML = `
     ${multiTeamSelectorHtml}
     <div class="alert alert-info mb-0">
@@ -444,7 +487,7 @@ function renderAlreadyRegisteredPanel(current: Olympiad): void {
         <strong>Repositorio:</strong> <a href="${esc(team.githubUrl)}" target="_blank" rel="noopener">UPTPC/${esc(team.githubRepo)}</a>
       </div>
       <ul class="small mb-1 ps-3">${membersHtml}</ul>
-      <div class="small text-muted mt-2">Solo el Capitán del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>
+      <div class="small text-muted mt-2">Solo el Capitán del equipo${captainHint} o un Administrador puede editar integrantes, roles, nombre del equipo o repositorio.</div>
       ${extraRepoHint}
     </div>
     ${canCreateAnotherRepo ? '<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio como Capitán</h3>' : ''}`;
@@ -563,8 +606,7 @@ function renderGitStepBlockHtml(params: {
 }
 
 function getActiveMyTeam(): ParticipantTeamOverview | null {
-  const myTeamsInOly = getMyTeamsInSelectedOlympiad();
-  return myTeamsInOly.find((t) => t.id === state.activeMyTeamId) ?? myTeamsInOly[0] ?? null;
+  return getPreferredTeamInSelectedOlympiad();
 }
 
 function getPagesBuildStatusBadge(pages: GitHubPagesInfo | undefined): string {
@@ -851,7 +893,8 @@ function renderWorkspaceRepoAndGitGuide(): void {
   const memberRecord = activeTeam?.members.find(
     (m) => m.github.toLowerCase() === username.toLowerCase()
   );
-  const myRoleLabel = memberRecord?.isCaptain
+  const isActiveTeamCaptain = activeTeam ? isTeamCaptain(activeTeam.members, username) : false;
+  const myRoleLabel = isActiveTeamCaptain
     ? 'Capitán del Equipo'
     : memberRecord?.role || 'Integrante';
 
@@ -930,6 +973,13 @@ function renderWorkspaceRepoAndGitGuide(): void {
             <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-deploy-guide">
               <i class="bi bi-globe2 me-1"></i>Publicar Web (Pages/Vercel)
             </button>
+            ${
+              isActiveTeamCaptain
+                ? `<button type="button" class="btn btn-sm btn-outline-uptpc js-edit-active-team" data-team-id="${activeTeam.id}">
+                     <i class="bi bi-pencil-square me-1"></i>Editar Equipo / Integrantes
+                   </button>`
+                : ''
+            }
             ${
               canCreateAnotherRepo
                 ? `<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab">
@@ -1169,11 +1219,11 @@ function renderParticipantSessionCard(): void {
       const teamId = Number(el.dataset.teamId);
       const team = state.myTeams.find((t) => t.id === teamId);
       if (!team) return;
-      const oly = state.olympiads.find((o) => o.id === team.olympiadId);
       openTeamMembersModal({
         team,
-        maxMembers: oly?.maxMembers ?? MAX_TEAM_MEMBERS,
-        onSaved: async () => {
+        maxMembers: getTeamMaxMembers(team),
+        onSaved: async (_updatedTeam, syncRes) => {
+          notifyTeamMembersSaved(syncRes);
           await loadMyTeams();
           await refreshOlympiadData();
         },
@@ -1417,19 +1467,29 @@ async function handleRegisterSubmit(event: SubmitEvent): Promise<void> {
   const description = byId<HTMLTextAreaElement>('reg-description').value.trim();
 
   const members: Array<{ name: string; github: string; role?: string; isCaptain?: boolean }> = [];
-  document.querySelectorAll('.member-row').forEach((row, idx) => {
+  const rowEls = Array.from(document.querySelectorAll('.member-row'));
+  for (let idx = 0; idx < rowEls.length; idx++) {
+    const row = rowEls[idx]!;
     const name = (row.querySelector('.member-name') as HTMLInputElement).value.trim();
-    const github = (row.querySelector('.member-github') as HTMLInputElement).value.trim().replace(/^@+/, '');
+    const rawGithub = (row.querySelector('.member-github') as HTMLInputElement).value.trim();
+    const github = normalizeGitHubUsername(rawGithub);
     const role = (row.querySelector('.member-role') as HTMLSelectElement | null)?.value.trim() || '';
-    if (name && github) {
-      members.push({
-        name,
-        github,
-        ...(role ? { role } : {}),
-        ...(idx === 0 ? { isCaptain: true } : {}),
-      });
+    if (!name && !rawGithub) continue;
+    if (!name || !github) {
+      showAlert(
+        'portal-alert',
+        `Completa tanto el nombre completo como el usuario de GitHub en la fila de integrante #${idx + 1}.`,
+        'warning'
+      );
+      return;
     }
-  });
+    members.push({
+      name,
+      github,
+      ...(role ? { role } : {}),
+      ...(idx === 0 ? { isCaptain: true } : {}),
+    });
+  }
 
   const submitBtn = byId<HTMLButtonElement>('btn-register-submit');
   const loading = byId<HTMLSpanElement>('register-loading');
@@ -1484,7 +1544,9 @@ git push -u origin avance</div>
     `;
 
     byId<HTMLFormElement>('team-register-form').reset();
+    syncMemberRowsToLimit();
     state.activeMyTeamId = result.team.id;
+    state.inlineEditorLastAlertHtml = '';
     await loadParticipantSession();
     await refreshOlympiadData();
     showFeedbackModal(
@@ -1535,6 +1597,7 @@ async function initPortal(): Promise<void> {
     const val = Number((e.target as HTMLSelectElement).value);
     state.selectedOlympiadId = val || null;
     state.activeMyTeamId = null;
+    state.inlineEditorLastAlertHtml = '';
     state.timelineUserFilter = '';
     state.timelineBranchFilter = '';
     renderOlympiadSelector();
@@ -1543,8 +1606,12 @@ async function initPortal(): Promise<void> {
 
   byId('progress-team-filter').addEventListener('change', (e) => {
     state.activeMyTeamId = Number((e.target as HTMLSelectElement).value) || null;
+    state.inlineEditorLastAlertHtml = '';
     state.timelineUserFilter = '';
     state.timelineBranchFilter = '';
+    const curOly = getSelectedOlympiad();
+    if (curOly) renderAlreadyRegisteredPanel(curOly);
+    renderWorkspaceRepoAndGitGuide();
     void loadProgress();
   });
 
@@ -1578,6 +1645,7 @@ async function initPortal(): Promise<void> {
     state.pagesErrorByTeamId = {};
     state.pagesLoadingTeamId = null;
     state.pagesSavingTeamId = null;
+    state.inlineEditorLastAlertHtml = '';
     renderParticipantSessionCard();
   });
 
@@ -1658,6 +1726,27 @@ async function initPortal(): Promise<void> {
       return;
     }
 
+    const editActiveBtn = target.closest<HTMLElement>('.js-edit-active-team');
+    if (editActiveBtn) {
+      const teamId = Number(editActiveBtn.dataset.teamId);
+      const team =
+        state.myTeams.find((t) => t.id === teamId) ??
+        getMyTeamsInSelectedOlympiad().find((t) => t.id === teamId) ??
+        getActiveMyTeam();
+      if (team) {
+        openTeamMembersModal({
+          team,
+          maxMembers: getTeamMaxMembers(team),
+          onSaved: async (_updatedTeam, syncRes) => {
+            notifyTeamMembersSaved(syncRes);
+            await loadMyTeams();
+            await refreshOlympiadData();
+          },
+        });
+      }
+      return;
+    }
+
     if (target.closest('.js-goto-register-tab')) {
       byId<HTMLButtonElement>('tab-btn-register').click();
       window.setTimeout(() => {
@@ -1675,6 +1764,7 @@ async function initPortal(): Promise<void> {
       if (nextOlyId && state.olympiads.some((o) => o.id === nextOlyId)) {
         state.selectedOlympiadId = nextOlyId;
         state.activeMyTeamId = null;
+        state.inlineEditorLastAlertHtml = '';
         state.timelineUserFilter = '';
         state.timelineBranchFilter = '';
         renderOlympiadSelector();
@@ -1704,6 +1794,7 @@ async function initPortal(): Promise<void> {
     const nextTeamId = Number(select.value);
     if (!nextTeamId) return;
     state.activeMyTeamId = nextTeamId;
+    state.inlineEditorLastAlertHtml = '';
     state.timelineUserFilter = '';
     state.timelineBranchFilter = '';
     const curOly = getSelectedOlympiad();

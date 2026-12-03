@@ -380,9 +380,12 @@ function applyRoleVisibility(user: AuthUser): void {
   byId('team-eval-col').className = canEditTemplateAndRubrics(user.role) ? 'col-lg-7' : 'col-12';
   byId('rubric-scores-form').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
 
+  const canManageTeamMembers = canEditTemplateAndRubrics(user.role);
   const teamCrud = byId('super-admin-team-crud');
-  teamCrud.classList.toggle('d-none', !isSuper);
-  teamCrud.classList.toggle('d-flex', isSuper);
+  teamCrud.classList.toggle('d-none', !canManageTeamMembers);
+  teamCrud.classList.toggle('d-flex', canManageTeamMembers);
+  byId('btn-open-edit-team').classList.toggle('d-none', !isSuper);
+  byId('btn-delete-team').classList.toggle('d-none', !isSuper);
 
   const freezeBox = byId('freeze-control-box');
   freezeBox.classList.toggle('d-none', !canFreezeMain(user.role));
@@ -1373,7 +1376,7 @@ async function initAdmin(): Promise<void> {
     openTeamMembersModal({
       team,
       maxMembers: oly?.maxMembers ?? 4,
-      onSaved: () => loadMonitorAndEvalData(false),
+      onSaved: () => loadMonitorAndEvalData(true),
     });
   });
 

@@ -1,15 +1,15 @@
-var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,configurable:!0,writable:!0,value:t}):e[a]=t;var be=(e,a,t)=>Be(e,typeof a!="symbol"?a+"":a,t);var Y="UPTPC";var S=["Capit\xE1n / L\xEDder T\xE9cnico","Programador Full-Stack","Programador Backend","Programador Frontend","Dise\xF1ador UI/UX","Fusionador (Integrador Git / Merges)","Verificador / QA (Pruebas)","Remaster / Refactorizador","Arquitecto de Software","Base de Datos / DevOps","Documentador / Presentaci\xF3n","Seguridad / Auditor"],Ne=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],it=Ne[0];function Oe(e){return!Array.isArray(e)||e.length===0?null:e.find(a=>a.isCaptain)??e[0]??null}function j(e,a){let t=Oe(e);return!t||!a?!1:t.github.toLowerCase()===a.trim().replace(/^@+/,"").toLowerCase()}function k(e){if(!e)return"Sin registro";let a=e.includes("T")?e:`${e.replace(" ","T")}Z`,t=new Date(a);return Number.isNaN(t.getTime())?e:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(t)}function ge(e){let a=(e.repoSlug??"").trim().replace(/^UPTPC\//i,""),t=a.length>0,i=t?a:"<tu-repo>",r=t?(e.repoUrl||`https://github.com/${Y}/${i}`).replace(/\/+$/,""):`https://github.com/${Y}/<tu-repo>`,o=`${r}/invitations`,d=`${r}.git`,l=`git@github.com:${Y}/${i}.git`,m=e.protocol==="ssh"?"ssh":"https",u=m==="ssh"?l:d,p=(e.githubUsername??"").trim().replace(/^@+/,""),y=((e.displayName??"").trim()||p||"Tu Nombre").replace(/["`$\\]/g,"").trim()||p||"Tu Nombre",v=p?`${p}@users.noreply.github.com`:"<tu-usuario>@users.noreply.github.com",x=p?` (${p})`:"",T=[`git config --global user.name "${y}"`,`git config --global user.email "${v}"`].join(`
-`),M=[`git clone ${u}`,`cd ${i}`].join(`
-`),b=["git checkout -b avance","git push -u origin avance"].join(`
-`),f=["git pull origin main","git add .",`git commit -m "feat: describir avance realizado${x}"`,"git push"].join(`
-`),L=["git checkout main","git pull origin main","git merge avance","git push origin main"].join(`
-`),R=[`# 1. Aceptar invitaci\xF3n primero en: ${o}`,"# 2. Configurar Git (solo la primera vez en tu PC)",T,"",`# 3. Descargar (clonar) el repositorio en tu PC (${m.toUpperCase()})`,M,"","# 4. Crear tu rama de trabajo opcional (avance o produccion)",b,"","# 5. Guardar tus cambios y subir avances",f,"","# 6. Consolidar entrega final en la rama oficial main (\xFAnica evaluada)",L].join(`
-`);return{hasRepo:t,repoSlug:i,repoUrl:r,invitationsUrl:o,cloneUrl:u,httpsUrl:d,sshUrl:l,gitUserName:y,gitUserEmailHint:v,firstTimeConfigCommands:T,cloneCommands:M,workBranchCommands:b,saveAndPushCommands:f,deliverMainCommands:L,fullScript:R}}var je="/olimpiadas/api",_=class extends Error{constructor(t,i){super(i);be(this,"status");this.status=t}};async function w(e,a={}){let t=await fetch(`${je}${e}`,{method:a.method??"GET",credentials:"same-origin",headers:a.body!==void 0?{"Content-Type":"application/json"}:void 0,body:a.body!==void 0?JSON.stringify(a.body):void 0}),i;try{i=await t.json()}catch{throw new _(t.status,`Respuesta inv\xE1lida del servidor (HTTP ${t.status}).`)}if(!t.ok||!i.ok){let r=i.ok?`Error HTTP ${t.status}`:i.error;throw new _(t.status,r)}return i.data}function n(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function c(e){let a=document.getElementById(e);if(!a)throw new Error(`Elemento #${e} no encontrado en el DOM.`);return a}function $(e,a,t="info"){let i=document.getElementById(e);i&&(i.innerHTML=`
-    <div class="alert alert-${t} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
-      ${n(a)}
+var lt=Object.defineProperty;var ct=(e,t,a)=>t in e?lt(e,t,{enumerable:!0,configurable:!0,writable:!0,value:a}):e[t]=a;var Ae=(e,t,a)=>ct(e,typeof t!="symbol"?t+"":t,a);var se="UPTPC";var k=["Capit\xE1n / L\xEDder T\xE9cnico","Programador Full-Stack","Programador Backend","Programador Frontend","Dise\xF1ador UI/UX","Fusionador (Integrador Git / Merges)","Verificador / QA (Pruebas)","Remaster / Refactorizador","Arquitecto de Software","Base de Datos / DevOps","Documentador / Presentaci\xF3n","Seguridad / Auditor"],dt=["Desarrollo de Software","Desarrollo de Juegos","Desarrollo de APK","Desarrollo de APP Productivas","Hackat\xF3n de Desarrollo","Entrenamiento de Inteligencia Artificial","IoT y Automatizaci\xF3n","Ciberseguridad"],Pt=dt[0];function F(e){let t=e.trim();return t?(t=t.replace(/^https?:\/\/(?:www\.)?github\.com\//i,""),t=t.replace(/^(?:www\.)?github\.com\//i,""),t=t.split(/[/?#]/)[0]??"",t.trim().replace(/^@+/,"")):""}function He(e){let t=e.trim();return t?(t=t.replace(/^https?:\/\/(?:www\.)?github\.com\//i,""),t=t.replace(/^(?:www\.)?github\.com\//i,""),t=t.replace(/^UPTPC\//i,""),t=t.replace(/\.git$/i,""),t=t.replace(/^\/+|\/+$/g,""),t.trim()):""}function Se(e){return/^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(e.trim())}function ne(e){return!Array.isArray(e)||e.length===0?null:e.find(t=>t.isCaptain)??e[0]??null}function N(e,t){let a=ne(e);return!a||!t?!1:a.github.toLowerCase()===F(t).toLowerCase()}function z(e){if(!e)return"Sin registro";let t=e.includes("T")?e:`${e.replace(" ","T")}Z`,a=new Date(t);return Number.isNaN(a.getTime())?e:new Intl.DateTimeFormat("es-VE",{dateStyle:"short",timeStyle:"short"}).format(a)}function Re(e){let t=(e.repoSlug??"").trim().replace(/^UPTPC\//i,""),a=t.length>0,i=a?t:"<tu-repo>",n=a?(e.repoUrl||`https://github.com/${se}/${i}`).replace(/\/+$/,""):`https://github.com/${se}/<tu-repo>`,o=`${n}/invitations`,d=`${n}.git`,m=`git@github.com:${se}/${i}.git`,l=e.protocol==="ssh"?"ssh":"https",u=l==="ssh"?m:d,p=(e.githubUsername??"").trim().replace(/^@+/,""),v=((e.displayName??"").trim()||p||"Tu Nombre").replace(/["`$\\]/g,"").trim()||p||"Tu Nombre",b=p?`${p}@users.noreply.github.com`:"<tu-usuario>@users.noreply.github.com",$=p?` (${p})`:"",w=[`git config --global user.name "${v}"`,`git config --global user.email "${b}"`].join(`
+`),h=[`git clone ${u}`,`cd ${i}`].join(`
+`),T=["git checkout -b avance","git push -u origin avance"].join(`
+`),f=["git pull origin main","git add .",`git commit -m "feat: describir avance realizado${$}"`,"git push"].join(`
+`),x=["git checkout main","git pull origin main","git merge avance","git push origin main"].join(`
+`),y=[`# 1. Aceptar invitaci\xF3n primero en: ${o}`,"# 2. Configurar Git (solo la primera vez en tu PC)",w,"",`# 3. Descargar (clonar) el repositorio en tu PC (${l.toUpperCase()})`,h,"","# 4. Crear tu rama de trabajo opcional (avance o produccion)",T,"","# 5. Guardar tus cambios y subir avances",f,"","# 6. Consolidar entrega final en la rama oficial main (\xFAnica evaluada)",x].join(`
+`);return{hasRepo:a,repoSlug:i,repoUrl:n,invitationsUrl:o,cloneUrl:u,httpsUrl:d,sshUrl:m,gitUserName:v,gitUserEmailHint:b,firstTimeConfigCommands:w,cloneCommands:h,workBranchCommands:T,saveAndPushCommands:f,deliverMainCommands:x,fullScript:y}}var mt="/olimpiadas/api",K=class extends Error{constructor(a,i){super(i);Ae(this,"status");this.status=a}};async function M(e,t={}){let a=await fetch(`${mt}${e}`,{method:t.method??"GET",credentials:"same-origin",headers:t.body!==void 0?{"Content-Type":"application/json"}:void 0,body:t.body!==void 0?JSON.stringify(t.body):void 0}),i;try{i=await a.json()}catch{throw new K(a.status,`Respuesta inv\xE1lida del servidor (HTTP ${a.status}).`)}if(!a.ok||!i.ok){let n=i.ok?`Error HTTP ${a.status}`:i.error;throw new K(a.status,n)}return i.data}function r(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function c(e){let t=document.getElementById(e);if(!t)throw new Error(`Elemento #${e} no encontrado en el DOM.`);return t}function C(e,t,a="info"){let i=document.getElementById(e);i&&(i.innerHTML=`
+    <div class="alert alert-${a} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+      ${r(t)}
       <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
     </div>
-  `)}var qe={success:{headerCls:"bg-success text-white",iconCls:"bi-check-circle-fill text-success",defaultTitle:"Actualizaci\xF3n Aplicada",btnCls:"btn-success"},danger:{headerCls:"bg-danger text-white",iconCls:"bi-x-octagon-fill text-danger",defaultTitle:"Error en la Operaci\xF3n",btnCls:"btn-danger"},warning:{headerCls:"bg-warning text-dark",iconCls:"bi-exclamation-triangle-fill text-warning",defaultTitle:"Completado con Advertencias",btnCls:"btn-warning"},info:{headerCls:"text-white",iconCls:"bi-info-circle-fill text-primary",defaultTitle:"Informaci\xF3n del Sistema",btnCls:"btn-uptpc"}};function ze(){let e=document.getElementById("uptpc-feedback-modal");return e||(e=document.createElement("div"),e.id="uptpc-feedback-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+  `)}var pt={success:{headerCls:"bg-success text-white",iconCls:"bi-check-circle-fill text-success",defaultTitle:"Actualizaci\xF3n Aplicada",btnCls:"btn-success"},danger:{headerCls:"bg-danger text-white",iconCls:"bi-x-octagon-fill text-danger",defaultTitle:"Error en la Operaci\xF3n",btnCls:"btn-danger"},warning:{headerCls:"bg-warning text-dark",iconCls:"bi-exclamation-triangle-fill text-warning",defaultTitle:"Completado con Advertencias",btnCls:"btn-warning"},info:{headerCls:"text-white",iconCls:"bi-info-circle-fill text-primary",defaultTitle:"Informaci\xF3n del Sistema",btnCls:"btn-uptpc"}};function ut(){let e=document.getElementById("uptpc-feedback-modal");return e||(e=document.createElement("div"),e.id="uptpc-feedback-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg">
         <div id="uptpc-fb-header" class="modal-header">
@@ -28,10 +28,10 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         </div>
       </div>
     </div>
-  `,document.body.appendChild(e),e)}function Z(e,a){let t=e.variant??"info";a&&$(a,e.message,t);let i=qe[t],r=ze(),o=c("uptpc-fb-header"),d=c("uptpc-fb-close-x"),l=c("uptpc-fb-title"),m=c("uptpc-fb-icon"),u=c("uptpc-fb-message"),p=c("uptpc-fb-details"),g=c("uptpc-fb-ok");o.className=`modal-header ${i.headerCls}`,o.style.background=t==="info"?"linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%)":"",d.className=t==="warning"?"btn-close":"btn-close btn-close-white",l.textContent=e.title??i.defaultTitle,m.className=`bi ${i.iconCls}`,u.textContent=e.message,g.className=`btn btn-sm px-4 ${i.btnCls}`,e.details&&e.details.length>0?(p.classList.remove("d-none"),p.innerHTML=e.details.map(y=>`<div class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary-subtle">
-             <span class="text-muted">${n(y.label)}:</span>
-             <span class="fw-semibold text-end">${n(y.value)}</span>
-           </div>`).join("")):(p.classList.add("d-none"),p.innerHTML=""),H(r)}function H(e){window.bootstrap?.Modal?.getOrCreateInstance(e).show()}function De(){let e=document.getElementById("uptpc-image-modal");if(e)return e;e=document.createElement("div"),e.id="uptpc-image-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+  `,document.body.appendChild(e),e)}function re(e,t){let a=e.variant??"info";t&&C(t,e.message,a);let i=pt[a],n=ut(),o=c("uptpc-fb-header"),d=c("uptpc-fb-close-x"),m=c("uptpc-fb-title"),l=c("uptpc-fb-icon"),u=c("uptpc-fb-message"),p=c("uptpc-fb-details"),g=c("uptpc-fb-ok");o.className=`modal-header ${i.headerCls}`,o.style.background=a==="info"?"linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%)":"",d.className=a==="warning"?"btn-close":"btn-close btn-close-white",m.textContent=e.title??i.defaultTitle,l.className=`bi ${i.iconCls}`,u.textContent=e.message,g.className=`btn btn-sm px-4 ${i.btnCls}`,e.details&&e.details.length>0?(p.classList.remove("d-none"),p.innerHTML=e.details.map(v=>`<div class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary-subtle">
+             <span class="text-muted">${r(v.label)}:</span>
+             <span class="fw-semibold text-end">${r(v.value)}</span>
+           </div>`).join("")):(p.classList.add("d-none"),p.innerHTML=""),O(n)}function O(e){window.bootstrap?.Modal?.getOrCreateInstance(e).show()}function bt(){let e=document.getElementById("uptpc-image-modal");if(e)return e;e=document.createElement("div"),e.id="uptpc-image-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
     <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg">
         <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
@@ -52,7 +52,7 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         </div>
       </div>
     </div>
-  `,document.body.appendChild(e);let a=c("uptpc-img-modal-zoom-btn"),t=c("uptpc-img-modal-img");return a.addEventListener("click",()=>{t.dataset.zoomMode==="full"?(t.dataset.zoomMode="fit",t.style.maxWidth="100%",t.style.maxHeight="76vh",a.innerHTML='<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tama\xF1o original (1:1)'):(t.dataset.zoomMode="full",t.style.maxWidth="none",t.style.maxHeight="none",a.innerHTML='<i class="bi bi-fullscreen-exit me-1"></i>Ajustar a pantalla')}),e}function ye(e){let a=De(),t=c("uptpc-img-modal-title"),i=c("uptpc-img-modal-meta"),r=c("uptpc-img-modal-body"),o=c("uptpc-img-modal-img"),d=c("uptpc-img-modal-zoom-btn");t.textContent=e.title||"Imagen del Evento",i.textContent=e.subtitle||"",o.dataset.zoomMode="fit",o.style.width="auto",o.style.height="auto",o.style.maxWidth="100%",o.style.maxHeight="76vh",d.innerHTML='<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tama\xF1o original (1:1)',r.scrollTop=0,r.scrollLeft=0;let l=()=>{if(o.naturalWidth>0&&o.naturalHeight>0){let m=`${o.naturalWidth} \xD7 ${o.naturalHeight} px`;i.textContent=e.subtitle?`${e.subtitle} \u2022 ${m}`:m}};o.onload=l,o.alt=e.title||"Imagen del evento",o.src=e.imageUrl,l(),H(a)}function Ge(){let e=document.getElementById("uptpc-pdf-modal");return e||(e=document.createElement("div"),e.id="uptpc-pdf-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+  `,document.body.appendChild(e);let t=c("uptpc-img-modal-zoom-btn"),a=c("uptpc-img-modal-img");return t.addEventListener("click",()=>{a.dataset.zoomMode==="full"?(a.dataset.zoomMode="fit",a.style.maxWidth="100%",a.style.maxHeight="76vh",t.innerHTML='<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tama\xF1o original (1:1)'):(a.dataset.zoomMode="full",a.style.maxWidth="none",a.style.maxHeight="none",t.innerHTML='<i class="bi bi-fullscreen-exit me-1"></i>Ajustar a pantalla')}),e}function ke(e){let t=bt(),a=c("uptpc-img-modal-title"),i=c("uptpc-img-modal-meta"),n=c("uptpc-img-modal-body"),o=c("uptpc-img-modal-img"),d=c("uptpc-img-modal-zoom-btn");a.textContent=e.title||"Imagen del Evento",i.textContent=e.subtitle||"",o.dataset.zoomMode="fit",o.style.width="auto",o.style.height="auto",o.style.maxWidth="100%",o.style.maxHeight="76vh",d.innerHTML='<i class="bi bi-arrows-fullscreen me-1"></i>Ver en tama\xF1o original (1:1)',n.scrollTop=0,n.scrollLeft=0;let m=()=>{if(o.naturalWidth>0&&o.naturalHeight>0){let l=`${o.naturalWidth} \xD7 ${o.naturalHeight} px`;i.textContent=e.subtitle?`${e.subtitle} \u2022 ${l}`:l}};o.onload=m,o.alt=e.title||"Imagen del evento",o.src=e.imageUrl,m(),O(t)}function gt(){let e=document.getElementById("uptpc-pdf-modal");return e||(e=document.createElement("div"),e.id="uptpc-pdf-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
     <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg">
         <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
@@ -78,49 +78,49 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         </div>
       </div>
     </div>
-  `,document.body.appendChild(e),e)}function ve(e){let a=Ge(),t=c("uptpc-pdf-modal-title"),i=c("uptpc-pdf-modal-subtitle"),r=c("uptpc-pdf-modal-frame"),o=c("uptpc-pdf-modal-download");t.textContent=e.title,i.textContent=e.subtitle||"",r.getAttribute("src")!==e.viewUrl&&r.setAttribute("src",e.viewUrl),o.href=e.downloadUrl,o.download=e.downloadFileName||"documento.pdf",H(a)}function fe(e){let t={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[e]??{cls:"text-bg-secondary",label:e};return`<span class="badge ${t.cls}">${n(t.label)}</span>`}function he(e,a){if(e==="BRANCH")return a==="MEMBER_CHANGE"?'<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-people-fill me-1"></i>BIT\xC1CORA EQUIPO</span>':a==="DELETED"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-trash me-1"></i>RAMA ELIMINADA</span>':a==="UPDATED"?'<span class="badge bg-indigo-subtle text-primary border border-primary-subtle" style="background-color:#EEF2FF;"><i class="bi bi-arrow-up-circle me-1"></i>RAMA ACTUALIZADA</span>':'<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-diagram-2 me-1"></i>RAMA CREADA</span>';let i={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[e]??{cls:"bg-secondary",icon:"bi-circle",label:e};return`<span class="badge ${i.cls}"><i class="bi ${i.icon} me-1"></i>${n(i.label)}</span>`}function xe(e){return e?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function te(e,a={}){if(e.length===0)return`
+  `,document.body.appendChild(e),e)}function Ue(e){let t=gt(),a=c("uptpc-pdf-modal-title"),i=c("uptpc-pdf-modal-subtitle"),n=c("uptpc-pdf-modal-frame"),o=c("uptpc-pdf-modal-download");a.textContent=e.title,i.textContent=e.subtitle||"",n.getAttribute("src")!==e.viewUrl&&n.setAttribute("src",e.viewUrl),o.href=e.downloadUrl,o.download=e.downloadFileName||"documento.pdf",O(t)}function Be(e){let a={ACTIVE:{cls:"text-bg-success",label:"Activa"},DRAFT:{cls:"text-bg-secondary",label:"Borrador"},CLOSED:{cls:"text-bg-dark",label:"Cerrada"}}[e]??{cls:"text-bg-secondary",label:e};return`<span class="badge ${a.cls}">${r(a.label)}</span>`}function Ne(e,t){if(e==="BRANCH")return t==="MEMBER_CHANGE"?'<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-people-fill me-1"></i>BIT\xC1CORA EQUIPO</span>':t==="DELETED"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-trash me-1"></i>RAMA ELIMINADA</span>':t==="UPDATED"?'<span class="badge bg-indigo-subtle text-primary border border-primary-subtle" style="background-color:#EEF2FF;"><i class="bi bi-arrow-up-circle me-1"></i>RAMA ACTUALIZADA</span>':'<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-diagram-2 me-1"></i>RAMA CREADA</span>';let i={COMMIT:{cls:"bg-primary-subtle text-primary border border-primary-subtle",icon:"bi-git",label:"COMMIT"},MERGE:{cls:"bg-success-subtle text-success border border-success-subtle",icon:"bi-sign-merge-left",label:"MERGE"}}[e]??{cls:"bg-secondary",icon:"bi-circle",label:e};return`<span class="badge ${i.cls}"><i class="bi ${i.icon} me-1"></i>${r(i.label)}</span>`}function Oe(e){return e?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-lock-fill me-1"></i>main congelada</span>':'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-unlock me-1"></i>main abierta</span>'}function le(e,t={}){if(e.length===0)return`
       <tr>
-        <td colspan="${a.showNotes?9:8}" class="text-center text-muted py-4 small">
-          ${n(a.emptyMessage||"A\xFAn no hay equipos participantes registrados en esta olimpiada.")}
+        <td colspan="${t.showNotes?9:8}" class="text-center text-muted py-4 small">
+          ${r(t.emptyMessage||"A\xFAn no hay equipos participantes registrados en esta olimpiada.")}
         </td>
       </tr>
-    `;let t=a.olympiadStatus==="CLOSED";return[...e].sort((r,o)=>o.totalScore-r.totalScore||o.rubricScore-r.rubricScore||r.id-o.id).map((r,o)=>({...r,rank:o+1})).map(r=>{let o=a.inspectableTeamIds==="ALL"||a.inspectableTeamIds instanceof Set&&a.inspectableTeamIds.has(r.id),d=a.highlightTeamIds?.has(r.id)??!1,l;t?l=r.rank===1?'<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1 Oro</span>':r.rank===2?'<span class="badge text-dark" style="background: linear-gradient(135deg, #f1f5f9, #94a3b8);"><i class="bi bi-trophy-fill me-1"></i>#2 Plata</span>':r.rank===3?'<span class="badge text-white" style="background: linear-gradient(135deg, #d97706, #92400e);"><i class="bi bi-trophy-fill me-1"></i>#3 Bronce</span>':`<span class="fw-semibold text-muted small">#${r.rank}</span>`:l=`<span class="fw-semibold text-muted small">#${r.rank}</span>`;let m=r.members.map(v=>`@${v.github}`).join(", "),u=a.showNotes?`<td class="small text-muted text-break" style="white-space: pre-line;">${n(r.evaluatorNotes||"\u2014")}</td>`:"",p=d?'<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>':"",g=o?`<div class="mt-1">
-             <button type="button" class="btn btn-xs btn-outline-uptpc js-inspect-team" data-inspect-team-id="${r.id}">
+    `;let a=t.olympiadStatus==="CLOSED";return[...e].sort((n,o)=>o.totalScore-n.totalScore||o.rubricScore-n.rubricScore||n.id-o.id).map((n,o)=>({...n,rank:o+1})).map(n=>{let o=t.inspectableTeamIds==="ALL"||t.inspectableTeamIds instanceof Set&&t.inspectableTeamIds.has(n.id),d=t.highlightTeamIds?.has(n.id)??!1,m;a?m=n.rank===1?'<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1 Oro</span>':n.rank===2?'<span class="badge text-dark" style="background: linear-gradient(135deg, #f1f5f9, #94a3b8);"><i class="bi bi-trophy-fill me-1"></i>#2 Plata</span>':n.rank===3?'<span class="badge text-white" style="background: linear-gradient(135deg, #d97706, #92400e);"><i class="bi bi-trophy-fill me-1"></i>#3 Bronce</span>':`<span class="fw-semibold text-muted small">#${n.rank}</span>`:m=`<span class="fw-semibold text-muted small">#${n.rank}</span>`;let l=n.members.map(b=>`@${b.github}`).join(", "),u=t.showNotes?`<td class="small text-muted text-break" style="white-space: pre-line;">${r(n.evaluatorNotes||"\u2014")}</td>`:"",p=d?'<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>':"",g=o?`<div class="mt-1">
+             <button type="button" class="btn btn-xs btn-outline-uptpc js-inspect-team" data-inspect-team-id="${n.id}">
                <i class="bi bi-diagram-3 me-1"></i>Ver ramas y l\xEDnea
              </button>
            </div>`:"";return`
-        <tr ${o?`class="team-row-clickable ${d?"table-primary uptpc-my-team-row":""}" data-inspect-team-id="${r.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:d?'class="table-primary uptpc-my-team-row"':""}>
-          <td class="text-center align-middle">${l}</td>
+        <tr ${o?`class="team-row-clickable ${d?"table-primary uptpc-my-team-row":""}" data-inspect-team-id="${n.id}" title="Haz clic para ver ramas, aportes y l\xEDnea de tiempo"`:d?'class="table-primary uptpc-my-team-row"':""}>
+          <td class="text-center align-middle">${m}</td>
           <td class="align-middle">
-            <div class="fw-bold text-break" style="font-size: 0.88rem;">${n(r.projectName)}${p}</div>
-            <div class="text-muted text-break" style="font-size: 0.77rem;">Equipo: ${n(r.teamName)}</div>
-            <div class="text-secondary text-break" style="font-size: 0.74rem;">${n(m)}</div>
+            <div class="fw-bold text-break" style="font-size: 0.88rem;">${r(n.projectName)}${p}</div>
+            <div class="text-muted text-break" style="font-size: 0.77rem;">Equipo: ${r(n.teamName)}</div>
+            <div class="text-secondary text-break" style="font-size: 0.74rem;">${r(l)}</div>
           </td>
           <td class="align-middle">
-            <a href="${n(r.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold text-break" style="color: var(--uptpc-blue); font-size: 0.82rem;">
-              <i class="bi bi-github me-1"></i>UPTPC/${n(r.githubRepo)}
+            <a href="${r(n.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold text-break" style="color: var(--uptpc-blue); font-size: 0.82rem;">
+              <i class="bi bi-github me-1"></i>UPTPC/${r(n.githubRepo)}
             </a>
-            <div class="text-muted" style="font-size: 0.73rem;">Sync: ${n(k(r.lastSyncedAt))}</div>
+            <div class="text-muted" style="font-size: 0.73rem;">Sync: ${r(z(n.lastSyncedAt))}</div>
           </td>
-          <td class="align-middle">${xe(r.mainFrozen)}</td>
+          <td class="align-middle">${Oe(n.mainFrozen)}</td>
           <td class="text-center align-middle">
             <div class="d-inline-flex flex-wrap justify-content-center gap-1">
-              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${r.activity.commits} C</span>
-              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${r.activity.branches} R</span>
-              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${r.activity.merges} M</span>
+              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${n.activity.commits} C</span>
+              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${n.activity.branches} R</span>
+              <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">${n.activity.merges} M</span>
             </div>
             ${g}
           </td>
-          <td class="text-end align-middle fw-semibold" style="font-size: 0.84rem;">${r.rubricScore.toFixed(2)}</td>
-          <td class="text-end align-middle fw-semibold text-primary" style="font-size: 0.84rem;">+${r.manualBonusScore.toFixed(2)}</td>
+          <td class="text-end align-middle fw-semibold" style="font-size: 0.84rem;">${n.rubricScore.toFixed(2)}</td>
+          <td class="text-end align-middle fw-semibold text-primary" style="font-size: 0.84rem;">+${n.manualBonusScore.toFixed(2)}</td>
           <td class="text-end align-middle">
-            <span class="fw-bold" style="color: var(--uptpc-blue); font-size: 0.92rem;">${r.totalScore.toFixed(2)}</span>
+            <span class="fw-bold" style="color: var(--uptpc-blue); font-size: 0.92rem;">${n.totalScore.toFixed(2)}</span>
           </td>
           ${u}
         </tr>
-      `}).join("")}var ee=new WeakMap;function Te(e,a,t){let i=ee.has(e);ee.set(e,{teams:a,onInspect:t}),!i&&e.addEventListener("click",r=>{let o=r.target;if(!o||o.closest("a"))return;let d=o.closest("[data-inspect-team-id]");if(!d)return;let l=Number(d.dataset.inspectTeamId),m=ee.get(e),u=m?.teams.find(p=>p.id===l);u&&m&&m.onInspect(u)})}function Ee(e){return Math.round(e.reduce((a,t)=>a+(Number(t.maxPoints)||0),0)*100)/100}function ae(e,a="A\xFAn no se han configurado criterios de r\xFAbrica para esta olimpiada."){return e.length===0?`
+      `}).join("")}var oe=new WeakMap;function je(e,t,a){let i=oe.has(e);oe.set(e,{teams:t,onInspect:a}),!i&&e.addEventListener("click",n=>{let o=n.target;if(!o||o.closest("a"))return;let d=o.closest("[data-inspect-team-id]");if(!d)return;let m=Number(d.dataset.inspectTeamId),l=oe.get(e),u=l?.teams.find(p=>p.id===m);u&&l&&l.onInspect(u)})}function ze(e){return Math.round(e.reduce((t,a)=>t+(Number(a.maxPoints)||0),0)*100)/100}function ce(e,t="A\xFAn no se han configurado criterios de r\xFAbrica para esta olimpiada."){return e.length===0?`
       <div class="alert alert-light border small text-muted mb-0">
-        <i class="bi bi-info-circle me-1 text-primary"></i>${n(a)}
+        <i class="bi bi-info-circle me-1 text-primary"></i>${r(t)}
       </div>`:`
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
@@ -131,19 +131,19 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
             <th class="text-end" style="width: 130px;">Puntaje M\xE1x.</th>
           </tr>
         </thead>
-        <tbody>${e.map((i,r)=>`
+        <tbody>${e.map((i,n)=>`
         <tr>
-          <td class="text-center align-middle fw-semibold text-muted">${r+1}</td>
+          <td class="text-center align-middle fw-semibold text-muted">${n+1}</td>
           <td class="align-middle">
-            <div class="fw-bold text-break">${n(i.title)}</div>
-            <div class="small text-muted text-break">${n(i.description||"Sin descripci\xF3n adicional.")}</div>
+            <div class="fw-bold text-break">${r(i.title)}</div>
+            <div class="small text-muted text-break">${r(i.description||"Sin descripci\xF3n adicional.")}</div>
           </td>
           <td class="text-end align-middle text-nowrap">
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${Number(i.maxPoints)} pts</span>
           </td>
         </tr>`).join("")}</tbody>
       </table>
-    </div>`}function we(e){return e.length===0?`
+    </div>`}function qe(e){return e.length===0?`
       <div class="mb-2">A\xFAn no hay criterios espec\xEDficos configurados en <code>/olimpiadas/admin</code>. Aplican los criterios generales:</div>
       <ul class="mb-0 ps-3 d-flex flex-column gap-1">
         <li>Historial y claridad de los <strong>commits</strong>.</li>
@@ -153,35 +153,35 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         <li>Cero contenido con propiedad intelectual ajena.</li>
       </ul>`:`
     <div class="d-flex flex-column gap-2">
-      ${e.map((a,t)=>`
+      ${e.map((t,a)=>`
           <div class="p-2 rounded border">
             <div class="d-flex justify-content-between align-items-start gap-2">
-              <span class="fw-semibold text-break">${t+1}. ${n(a.title)}</span>
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-nowrap">${Number(a.maxPoints)} pts</span>
+              <span class="fw-semibold text-break">${a+1}. ${r(t.title)}</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-nowrap">${Number(t.maxPoints)} pts</span>
             </div>
-            ${a.description?`<div class="text-muted mt-1 text-break" style="font-size: 0.76rem;">${n(a.description)}</div>`:""}
+            ${t.description?`<div class="text-muted mt-1 text-break" style="font-size: 0.76rem;">${r(t.description)}</div>`:""}
           </div>`).join("")}
-    </div>`}function Fe(e){let a=S.map(r=>`<option value="${n(r)}" ${e===r?"selected":""}>${n(r)}</option>`).join(""),i=e&&!S.includes(e)?`<option value="${n(e)}" selected>${n(e)}</option>`:"";return`<select class="form-select form-select-sm tm-role">${a}${i}</select>`}function Me(e,a){let t=!!e.isCaptain,i=e.role||(t?S[0]:S[1]);return`
+    </div>`}function vt(e){let t=k.map(n=>`<option value="${r(n)}" ${e===n?"selected":""}>${r(n)}</option>`).join(""),i=e&&!k.includes(e)?`<option value="${r(e)}" selected>${r(e)}</option>`:"";return`<select class="form-select form-select-sm tm-role">${t}${i}</select>`}function Ge(e,t){let a=!!e.isCaptain,i=e.role||(a?k[0]:k[1]);return`
     <div class="tm-row border rounded p-2 mb-2" style="background: rgba(255, 255, 255, 0.03);">
       <div class="row g-2 align-items-center">
         <div class="col-md-3">
           <label class="form-label mb-1" style="font-size: 0.72rem;">Nombre completo *</label>
-          <input type="text" class="form-control form-control-sm tm-name" maxlength="80" required value="${n(e.name)}" placeholder="Nombre y apellido">
+          <input type="text" class="form-control form-control-sm tm-name" maxlength="80" required value="${r(e.name)}" placeholder="Nombre y apellido">
         </div>
         <div class="col-md-3">
           <label class="form-label mb-1" style="font-size: 0.72rem;">Usuario GitHub *</label>
           <div class="input-group input-group-sm">
             <span class="input-group-text">@</span>
-            <input type="text" class="form-control tm-github" maxlength="39" required value="${n(e.github)}" placeholder="usuario">
+            <input type="text" class="form-control tm-github" maxlength="100" required value="${r(e.github)}" placeholder="usuario">
           </div>
         </div>
         <div class="col-md-4">
           <label class="form-label mb-1" style="font-size: 0.72rem;">Rol / Tarea asignada *</label>
-          ${Fe(i)}
+          ${vt(i)}
         </div>
         <div class="col-md-2 d-flex flex-column align-items-end justify-content-between gap-1">
           <div class="form-check mb-0">
-            <input class="form-check-input tm-captain" type="radio" name="${n(a)}" ${t?"checked":""} title="Designar como Capit\xE1n">
+            <input class="form-check-input tm-captain" type="radio" name="${r(t)}" ${a?"checked":""} title="Designar como Capit\xE1n">
             <label class="form-check-label small fw-semibold" style="font-size: 0.72rem;">Capit\xE1n</label>
           </div>
           <button type="button" class="btn btn-xs btn-outline-danger tm-remove" title="Quitar integrante">
@@ -189,24 +189,37 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
           </button>
         </div>
       </div>
-    </div>`}function ie(e,a){let t=a.idPrefix||"tm",i=`${t}-captain-radio`,r=a.team,o=a.maxMembers,d=r.members.map((v,x)=>({...v,isCaptain:r.members.some(T=>T.isCaptain)?!!v.isCaptain:x===0}));e.innerHTML=`
-    <form class="tm-editor-form">
-      <div class="tm-alert-box"></div>
+    </div>`}function de(e){let a=e.collaborators.added.some(b=>b.status==="error"||b.status==="not_found")||e.collaborators.removed.some(b=>b.status==="error")||!!e.readmeWarning,i=e.collaborators.added.some(b=>b.status==="invited"),n=e.invitationsUrl||`${e.team.githubUrl}/invitations`,o=e.collaborators.removed.map(b=>{let $=b.status==="removed"?"bg-success":b.status==="error"?"bg-danger":"bg-secondary",w=b.status==="removed"?"Permiso revocado":b.detail||b.status;return`<li>Salida <code>@${r(b.username)}</code> \u2014 <span class="badge ${$}">${r(w)}</span></li>`}).join(""),d=e.collaborators.added.map(b=>{let $=b.status==="invited"||b.status==="already_collaborator"?"bg-success":b.status==="error"?"bg-danger":"bg-warning text-dark",w=b.status==="invited"?"Invitaci\xF3n push enviada":b.status==="already_collaborator"?"Colaborador activo":b.detail||b.status;return`<li>Ingreso <code>@${r(b.username)}</code> \u2014 <span class="badge ${$} text-wrap text-start">${r(w)}</span></li>`}).join(""),m=e.readmeUpdated?`<div><span class="badge bg-success me-1">README.md actualizado y validado</span><code>UPTPC/${r(e.team.githubRepo)}</code> (${r(e.team.teamName)})</div>`:e.readmeWarning?`<div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle me-1"></i>${r(e.readmeWarning)}</div>`:"",l=i?`<div class="mt-2 small">
+         <strong>Paso obligatorio para los nuevos integrantes:</strong> aceptar la invitaci\xF3n en
+         <a href="${r(n)}" target="_blank" rel="noopener" class="fw-bold text-break">${r(n)}</a>
+       </div>`:"";return{html:`
+    <div class="alert alert-${a?"warning":"success"} small py-2 mb-3">
+      <div class="fw-bold mb-1"><i class="bi ${a?"bi-exclamation-triangle-fill":"bi-check-circle-fill"} me-1"></i>${a?"Cambios guardados en Turso con advertencias de sincronizaci\xF3n en GitHub":"Cambios guardados y sincronizados con GitHub correctamente"}</div>
+      ${m}
+      ${o||d?`<ul class="mb-0 mt-1 ps-3">${o}${d}</ul>`:""}
+      ${l}
+    </div>`,hasWarnings:a}}function me(e,t){let a=t.idPrefix||"tm",i=`${a}-captain-radio`,n=t.team,o=Math.max(1,t.maxMembers||4),d=n.members.map((h,T)=>({...h,isCaptain:n.members.some(f=>f.isCaptain)?!!h.isCaptain:T===0}));e.innerHTML=`
+    <form class="tm-editor-form" novalidate>
+      <div class="tm-alert-box">${t.initialAlertHtml||""}</div>
       <div class="row g-2 mb-3 p-2 rounded border" style="background: rgba(255, 255, 255, 0.03);">
         <div class="col-md-4">
-          <label for="${n(t)}-project-name" class="form-label mb-1 small fw-bold">Nombre del Proyecto *</label>
-          <input type="text" id="${n(t)}-project-name" class="form-control form-control-sm tm-project-name" maxlength="100" required value="${n(r.projectName)}">
+          <label for="${r(a)}-project-name" class="form-label mb-1 small fw-bold">Nombre del Proyecto *</label>
+          <input type="text" id="${r(a)}-project-name" class="form-control form-control-sm tm-project-name" maxlength="100" required value="${r(n.projectName)}">
         </div>
         <div class="col-md-4">
-          <label for="${n(t)}-team-name" class="form-label mb-1 small fw-bold">Nombre del Equipo *</label>
-          <input type="text" id="${n(t)}-team-name" class="form-control form-control-sm tm-team-name" maxlength="80" required value="${n(r.teamName)}">
+          <label for="${r(a)}-team-name" class="form-label mb-1 small fw-bold">Nombre del Equipo *</label>
+          <input type="text" id="${r(a)}-team-name" class="form-control form-control-sm tm-team-name" maxlength="80" required value="${r(n.teamName)}">
         </div>
         <div class="col-md-4">
-          <label for="${n(t)}-github-repo" class="form-label mb-1 small fw-bold">Nombre del Repositorio *</label>
+          <label for="${r(a)}-github-repo" class="form-label mb-1 small fw-bold">Nombre del Repositorio *</label>
           <div class="input-group input-group-sm">
             <span class="input-group-text">UPTPC/</span>
-            <input type="text" id="${n(t)}-github-repo" class="form-control tm-github-repo" maxlength="100" required value="${n(r.githubRepo)}">
+            <input type="text" id="${r(a)}-github-repo" class="form-control tm-github-repo" maxlength="180" required value="${r(n.githubRepo)}">
           </div>
+        </div>
+        <div class="col-12">
+          <label for="${r(a)}-description" class="form-label mb-1 small fw-semibold">Descripci\xF3n del Proyecto</label>
+          <textarea id="${r(a)}-description" class="form-control form-control-sm tm-description" rows="2" maxlength="1200" placeholder="Objetivo y alcance del proyecto...">${r(n.description||"")}</textarea>
         </div>
         <div class="col-12 small text-muted">
           Si cambias el equipo o repositorio, se renombrar\xE1 en GitHub y se validar\xE1/actualizar\xE1 autom\xE1ticamente en <code>README.md</code>.
@@ -223,28 +236,32 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
       </div>
 
       <div class="tm-rows-container mb-3">
-        ${d.map(v=>Me(v,i)).join("")}
+        ${d.map(h=>Ge(h,i)).join("")}
+      </div>
+
+      <div class="form-check mb-3">
+        <input class="form-check-input tm-reinvite-all" type="checkbox" id="${r(a)}-reinvite-all">
+        <label class="form-check-label small text-muted" for="${r(a)}-reinvite-all">
+          Reenviar invitaciones <code>push</code> en GitHub a todos los integrantes actuales (\xFAtil si alguna invitaci\xF3n expir\xF3 o no lleg\xF3).
+        </label>
       </div>
 
       <div class="mb-3">
-        <label for="${n(t)}-reason-input" class="form-label small fw-bold">
-          Justificaci\xF3n del cambio (obligatorio para bit\xE1cora) *
+        <label for="${r(a)}-reason-input" class="form-label small fw-bold">
+          Justificaci\xF3n del cambio (obligatorio para bit\xE1cora, m\xEDn. 5 caracteres) *
         </label>
-        <textarea id="${n(t)}-reason-input" class="form-control form-control-sm tm-reason-input" rows="2" minlength="5" maxlength="500" required
-          placeholder="Ej: Reemplazo por retiro de integrante, actualizaci\xF3n de repositorio o reasignaci\xF3n de roles."></textarea>
+        <textarea id="${r(a)}-reason-input" class="form-control form-control-sm tm-reason-input" rows="2" minlength="5" maxlength="500" required
+          placeholder="Ej: Incorporaci\xF3n de nuevo integrante, actualizaci\xF3n de repositorio o reasignaci\xF3n de roles."></textarea>
       </div>
+
+      <div class="tm-bottom-alert-box"></div>
 
       <div class="d-flex justify-content-end">
         <button type="submit" class="btn btn-sm btn-uptpc px-4 tm-save-btn">
           <i class="bi bi-check2-circle me-1"></i>Guardar Cambios y Sincronizar GitHub
         </button>
       </div>
-    </form>`;let l=e.querySelector(".tm-rows-container"),m=e.querySelector(".tm-add-btn"),u=e.querySelector(".tm-editor-form"),p=e.querySelector(".tm-alert-box"),g=e.querySelector(".tm-save-btn");function y(){let v=l.querySelectorAll(".tm-row");m.disabled=v.length>=o,v.forEach(x=>{let T=x.querySelector(".tm-remove");T&&(T.disabled=v.length<=1)})}y(),l.addEventListener("click",v=>{let x=v.target.closest(".tm-remove");if(!x||l.querySelectorAll(".tm-row").length<=1)return;let M=x.closest(".tm-row"),b=M?.querySelector(".tm-captain")?.checked;if(M?.remove(),b){let f=l.querySelector(".tm-captain");f&&(f.checked=!0)}y()}),m.addEventListener("click",()=>{l.querySelectorAll(".tm-row").length>=o||(l.insertAdjacentHTML("beforeend",Me({name:"",github:"",role:S[1],isCaptain:!1},i)),y())}),u.addEventListener("submit",async v=>{v.preventDefault();let x=e.querySelector(".tm-reason-input"),T=x.value.trim();if(T.length<5){p.innerHTML='<div class="alert alert-warning small py-2">Debes ingresar una justificaci\xF3n de al menos 5 caracteres.</div>';return}let M=e.querySelector(".tm-project-name")?.value.trim()||"",b=e.querySelector(".tm-team-name")?.value.trim()||"",f=(e.querySelector(".tm-github-repo")?.value.trim()||"").replace(/^UPTPC\//i,"");if(!M||!b||!f){p.innerHTML='<div class="alert alert-warning small py-2">Proyecto, equipo y repositorio son obligatorios.</div>';return}let L=[];if(l.querySelectorAll(".tm-row").forEach(E=>{let N=E.querySelector(".tm-name")?.value.trim()||"",O=(E.querySelector(".tm-github")?.value.trim()||"").replace(/^@+/,""),Q=E.querySelector(".tm-role")?.value.trim()||"",F=!!E.querySelector(".tm-captain")?.checked;N&&O&&L.push({name:N,github:O,role:Q,isCaptain:F})}),L.length===0){p.innerHTML='<div class="alert alert-warning small py-2">El equipo debe tener al menos 1 integrante v\xE1lido.</div>';return}g.disabled=!0;let R=g.innerHTML;g.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Sincronizando...',p.innerHTML="";try{let E=await w(`/teams/${r.id}/members`,{method:"PUT",body:{projectName:M,teamName:b,githubRepo:f,members:L,reason:T}}),N=E.collaborators.removed.map(P=>`<li>Salida <code>@${n(P.username)}</code> \u2014 <span class="badge ${P.status==="removed"?"bg-success":"bg-secondary"}">${n(P.status==="removed"?"Permiso revocado":P.detail||P.status)}</span></li>`).join(""),O=E.collaborators.added.map(P=>`<li>Ingreso <code>@${n(P.username)}</code> \u2014 <span class="badge ${P.status==="invited"||P.status==="already_collaborator"?"bg-success":"bg-warning text-dark"}">${n(P.status==="invited"?"Invitaci\xF3n enviada":P.status==="already_collaborator"?"Colaborador activo":P.detail||P.status)}</span></li>`).join(""),Q=E.readmeUpdated?`<div><span class="badge bg-success me-1">README.md actualizado y validado</span><code>UPTPC/${n(E.team.githubRepo)}</code> (${n(E.team.teamName)})</div>`:E.readmeWarning?`<div class="text-warning-emphasis small mt-1"><i class="bi bi-exclamation-triangle me-1"></i>${n(E.readmeWarning)}</div>`:"";p.innerHTML=`
-        <div class="alert alert-success small py-2 mb-3">
-          <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i>Cambios guardados y registrados en la bit\xE1cora</div>
-          ${Q}
-          ${N||O?`<ul class="mb-0 mt-1 ps-3">${N}${O}</ul>`:""}
-        </div>`,x.value="",r=E.team;let F=e.querySelector(".tm-github-repo");F&&(F.value=E.team.githubRepo),await a.onSaved(E.team)}catch(E){p.innerHTML=`<div class="alert alert-danger small py-2 mb-3">${n(E instanceof Error?E.message:"Error guardando cambios.")}</div>`}finally{g.disabled=!1,g.innerHTML=R}})}function _e(){let e=document.getElementById("uptpc-team-members-modal");return e||(e=document.createElement("div"),e.id="uptpc-team-members-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+    </form>`;let m=e.querySelector(".tm-rows-container"),l=e.querySelector(".tm-add-btn"),u=e.querySelector(".tm-editor-form"),p=e.querySelector(".tm-alert-box"),g=e.querySelector(".tm-bottom-alert-box"),v=e.querySelector(".tm-save-btn");function b(h,T=!1){p.innerHTML=h,g.innerHTML=h,(T?g:p).scrollIntoView({behavior:"smooth",block:"nearest"})}function $(){p.innerHTML="",g.innerHTML=""}function w(){let h=m.querySelectorAll(".tm-row");l.disabled=h.length>=o,h.forEach(T=>{let f=T.querySelector(".tm-remove");f&&(f.disabled=h.length<=1)})}w(),m.addEventListener("click",h=>{let T=h.target.closest(".tm-remove");if(!T||m.querySelectorAll(".tm-row").length<=1)return;let x=T.closest(".tm-row"),y=x?.querySelector(".tm-captain")?.checked;if(x?.remove(),y){let H=m.querySelector(".tm-captain");H&&(H.checked=!0)}w()}),l.addEventListener("click",()=>{if(m.querySelectorAll(".tm-row").length>=o)return;m.insertAdjacentHTML("beforeend",Ge({name:"",github:"",role:k[1],isCaptain:!1},i)),w(),m.querySelector(".tm-row:last-child .tm-name")?.focus()}),u.addEventListener("submit",async h=>{h.preventDefault();let T=e.querySelector(".tm-project-name"),f=e.querySelector(".tm-team-name"),x=e.querySelector(".tm-github-repo"),y=e.querySelector(".tm-description"),H=e.querySelector(".tm-reinvite-all"),U=e.querySelector(".tm-reason-input"),D=T?.value.trim()||"",ae=f?.value.trim()||"",we=He(x?.value||""),tt=y?.value.trim()||"",at=!!H?.checked,Me=U.value.trim();if(!D||!ae||!we){b('<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>Nombre del proyecto, nombre del equipo y nombre del repositorio son obligatorios.</div>',!0),D?ae?x?.focus():f?.focus():T?.focus();return}let ie=[],$e=new Set,Le=Array.from(m.querySelectorAll(".tm-row"));for(let L=0;L<Le.length;L++){let S=Le[L],Ce=S.querySelector(".tm-name"),B=S.querySelector(".tm-github"),st=S.querySelector(".tm-role"),nt=S.querySelector(".tm-captain"),J=Ce?.value.trim()||"",Pe=B?.value.trim()||"",R=F(Pe),rt=st?.value.trim()||"",ot=!!nt?.checked;if(!J&&!Pe)continue;if(!J||!R){b(`<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>Completa tanto el <strong>nombre completo</strong> como el <strong>usuario de GitHub</strong> en la fila #${L+1} (o quita la fila vac\xEDa).</div>`,!0),J?B?.focus():Ce?.focus();return}if(!Se(R)){b(`<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>El usuario de GitHub <code>@${r(R)}</code> en la fila #${L+1} no tiene un formato v\xE1lido (usa solo letras, n\xFAmeros y guiones simples, sin espacios).</div>`,!0),B?.focus();return}let Ie=R.toLowerCase();if($e.has(Ie)){b(`<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>El usuario <code>@${r(R)}</code> est\xE1 repetido en la lista de integrantes.</div>`,!0),B?.focus();return}$e.add(Ie),B&&B.value.trim()!==R&&(B.value=R),ie.push({name:J,github:R,role:rt,isCaptain:ot})}if(ie.length===0){b('<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>El equipo debe tener al menos 1 integrante v\xE1lido.</div>',!0);return}if(Me.length<5){b('<div class="alert alert-warning small py-2 mb-3"><i class="bi bi-exclamation-triangle me-1"></i>Debes escribir una <strong>justificaci\xF3n del cambio</strong> de al menos 5 caracteres antes de guardar.</div>',!0),U.focus();return}v.disabled=!0;let it=v.innerHTML;v.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Sincronizando...',$();try{let L=await M(`/teams/${n.id}/members`,{method:"PUT",body:{projectName:D,teamName:ae,description:tt,githubRepo:we,members:ie,reason:Me,reinviteAll:at}}),{html:S}=de(L);b(S,!1),U.value="",H&&(H.checked=!1),n=L.team,x&&(x.value=L.team.githubRepo),T&&(T.value=L.team.projectName),f&&(f.value=L.team.teamName),y&&(y.value=L.team.description||""),await t.onSaved(L.team,L)}catch(L){let S=L instanceof Error?L.message:"Error guardando cambios.";b(`<div class="alert alert-danger small py-2 mb-3"><i class="bi bi-x-octagon-fill me-1"></i>${r(S)}</div>`,!0)}finally{v.disabled=!1,v.innerHTML=it}})}function ft(){let e=document.getElementById("uptpc-team-members-modal");return e||(e=document.createElement("div"),e.id="uptpc-team-members-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg">
         <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
@@ -259,7 +276,7 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
         </div>
       </div>
-    </div>`,document.body.appendChild(e),e)}function $e(e){let a=_e(),t=a.querySelector("#tm-modal-subtitle"),i=a.querySelector("#tm-modal-body-host");t&&(t.textContent=`${e.team.projectName} (${e.team.teamName}) \u2022 UPTPC/${e.team.githubRepo} \u2022 M\xE1x. ${e.maxMembers} integrantes`),ie(i,{...e,idPrefix:"tm-modal",onSaved:async r=>{t&&(t.textContent=`${r.projectName} (${r.teamName}) \u2022 UPTPC/${r.githubRepo} \u2022 M\xE1x. ${e.maxMembers} integrantes`),await e.onSaved(r)}}),H(a)}function Le(e){let a=document.getElementById("uptpc-header");a&&(a.className="uptpc-header",a.innerHTML=`
+    </div>`,document.body.appendChild(e),e)}function pe(e){let t=ft(),a=t.querySelector("#tm-modal-subtitle"),i=t.querySelector("#tm-modal-body-host");a&&(a.textContent=`${e.team.projectName} (${e.team.teamName}) \u2022 UPTPC/${e.team.githubRepo} \u2022 M\xE1x. ${e.maxMembers} integrantes`),me(i,{...e,idPrefix:"tm-modal",onSaved:async(n,o)=>{a&&(a.textContent=`${n.projectName} (${n.teamName}) \u2022 UPTPC/${n.githubRepo} \u2022 M\xE1x. ${e.maxMembers} integrantes`),await e.onSaved(n,o)}}),O(t)}function De(e){let t=document.getElementById("uptpc-header");t&&(t.className="uptpc-header",t.innerHTML=`
       <div class="container d-flex flex-column flex-lg-row justify-content-between align-items-center gap-3">
         <div class="d-flex align-items-center gap-3">
           <div class="logo-header-pair">
@@ -292,7 +309,7 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
           </a>
         </nav>
       </div>
-    `);let t=document.getElementById("uptpc-footer");t&&(t.className="uptpc-footer text-center",t.innerHTML=`
+    `);let a=document.getElementById("uptpc-footer");a&&(a.className="uptpc-footer text-center",a.innerHTML=`
       <div class="container">
         <div class="footer-logos">
           <img src="/img/educacion.png" alt="Ministerio del Poder Popular para la Educaci\xF3n Universitaria" class="img-fluid logo-footer">
@@ -316,7 +333,7 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         </p>
         <p class="mb-0">RIF: G-20005608-8</p>
       </div>
-    `)}function se(e){let a=e.mostActiveBranch?`<span class="badge bg-warning-subtle text-dark border border-warning text-break" style="font-size: 0.78rem; line-height: 1.25;">\u2B50 ${n(e.mostActiveBranch)}</span>`:'<span class="text-muted" style="font-size: 0.9rem;">\u2014</span>';return`
+    `)}function ue(e){let t=e.mostActiveBranch?`<span class="badge bg-warning-subtle text-dark border border-warning text-break" style="font-size: 0.78rem; line-height: 1.25;">\u2B50 ${r(e.mostActiveBranch)}</span>`:'<span class="text-muted" style="font-size: 0.9rem;">\u2014</span>';return`
     <div class="col-6 col-sm-4 col-md">
       <div class="kpi-card h-100">
         <div class="kpi-value">${e.totalCommits}</div>
@@ -343,66 +360,66 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
     </div>
     <div class="col-12 col-sm-6 col-md">
       <div class="kpi-card h-100">
-        <div class="kpi-value mb-1">${a}</div>
+        <div class="kpi-value mb-1">${t}</div>
         <div class="kpi-label">Rama M\xE1s Activa</div>
       </div>
     </div>
-  `}function re(e,a){return e.length===0?`
+  `}function be(e,t){return e.length===0?`
       <div class="col-12">
         <div class="alert alert-light border small text-muted mb-0">
           Sin aportes registrados todav\xEDa. Haz clic en <strong>Sincronizar desde GitHub</strong> para actualizar commits y ramas.
         </div>
-      </div>`:e.map(t=>`
+      </div>`:e.map(a=>`
         <div class="col-md-6 col-lg-4">
-          <div class="member-contrib-card h-100 ${!!a&&a.toLowerCase()===t.githubUsername.toLowerCase()?"active":""}" data-username="${n(t.githubUsername)}" title="Haz clic para filtrar l\xEDnea de tiempo por @${n(t.githubUsername)}">
+          <div class="member-contrib-card h-100 ${!!t&&t.toLowerCase()===a.githubUsername.toLowerCase()?"active":""}" data-username="${r(a.githubUsername)}" title="Haz clic para filtrar l\xEDnea de tiempo por @${r(a.githubUsername)}">
             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
               <div class="fw-bold text-break" style="color: var(--uptpc-blue); font-size: 0.86rem;">
-                <i class="bi bi-person-circle me-1"></i>@${n(t.githubUsername)}
+                <i class="bi bi-person-circle me-1"></i>@${r(a.githubUsername)}
               </div>
-              <span class="badge bg-primary rounded-pill flex-shrink-0" style="font-size: 0.72rem;">${t.commits} commits</span>
+              <span class="badge bg-primary rounded-pill flex-shrink-0" style="font-size: 0.72rem;">${a.commits} commits</span>
             </div>
             <div class="progress mb-2" style="height: 6px;">
-              <div class="progress-bar" role="progressbar" style="width: ${t.sharePercent}%; background-color: var(--uptpc-blue);" aria-valuenow="${t.sharePercent}" aria-valuemin="0" aria-valuemax="100"></div>
+              <div class="progress-bar" role="progressbar" style="width: ${a.sharePercent}%; background-color: var(--uptpc-blue);" aria-valuenow="${a.sharePercent}" aria-valuemin="0" aria-valuemax="100"></div>
             </div>
             <div class="text-muted" style="font-size: 0.76rem;">
-              ${t.sharePercent}% aporte \u2022 ${t.merges} merges \u2022 ${t.branches} ramas
+              ${a.sharePercent}% aporte \u2022 ${a.merges} merges \u2022 ${a.branches} ramas
             </div>
-            <div class="text-secondary mt-1" style="font-size: 0.72rem;">\xDAltima: ${n(k(t.lastActivityAt))}</div>
+            <div class="text-secondary mt-1" style="font-size: 0.72rem;">\xDAltima: ${r(z(a.lastActivityAt))}</div>
           </div>
-        </div>`).join("")}function ne(e,a=""){return e.length===0?'<div class="col-12 small text-muted">Sin ramas sincronizadas todav\xEDa.</div>':e.map(t=>{let i=!!a&&a===t.refName,r=["branch-card","branch-card-clickable","h-100",t.status==="DELETED"?"branch-deleted":t.isMostActive?"branch-top":"",i?"branch-selected":""].filter(Boolean).join(" "),o=t.status==="DELETED"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;">Eliminada</span>':t.status==="UPDATED"?'<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;">Actualizada</span>':'<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">Creada / Activa</span>',d=t.isMostActive?'<span class="badge bg-warning text-dark ms-1" style="font-size: 0.68rem;">\u2B50 M\xE1s activa</span>':"";return`
+        </div>`).join("")}function ge(e,t=""){return e.length===0?'<div class="col-12 small text-muted">Sin ramas sincronizadas todav\xEDa.</div>':e.map(a=>{let i=!!t&&t===a.refName,n=["branch-card","branch-card-clickable","h-100",a.status==="DELETED"?"branch-deleted":a.isMostActive?"branch-top":"",i?"branch-selected":""].filter(Boolean).join(" "),o=a.status==="DELETED"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;">Eliminada</span>':a.status==="UPDATED"?'<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;">Actualizada</span>':'<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">Creada / Activa</span>',d=a.isMostActive?'<span class="badge bg-warning text-dark ms-1" style="font-size: 0.68rem;">\u2B50 M\xE1s activa</span>':"";return`
         <div class="col-md-6 col-lg-4">
-          <div class="${r}" data-branch="${n(t.refName)}" title="Clic para filtrar eventos de la rama ${n(t.refName)}">
+          <div class="${n}" data-branch="${r(a.refName)}" title="Clic para filtrar eventos de la rama ${r(a.refName)}">
             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-              <code class="fw-bold text-dark text-break" style="font-size: 0.8rem;">${n(t.refName)}</code>
+              <code class="fw-bold text-dark text-break" style="font-size: 0.8rem;">${r(a.refName)}</code>
               <div class="flex-shrink-0 text-end">${o}${d}</div>
             </div>
             <div class="text-muted mb-1" style="font-size: 0.76rem;">
-              <strong>${t.commits}</strong> commits \u2022 <strong>${t.merges}</strong> merges \u2022 <strong>${t.updates}</strong> act.
+              <strong>${a.commits}</strong> commits \u2022 <strong>${a.merges}</strong> merges \u2022 <strong>${a.updates}</strong> act.
             </div>
             <div class="text-secondary text-break" style="font-size: 0.72rem;">
-              \xDAltimo: <strong>@${n(t.lastAuthor)}</strong> \u2022 ${n(k(t.lastActivityAt))}
+              \xDAltimo: <strong>@${r(a.lastAuthor)}</strong> \u2022 ${r(z(a.lastActivityAt))}
             </div>
           </div>
-        </div>`}).join("")}function oe(e,a){let t=e.filter(i=>!(a.typeFilter!=="ALL"&&i.activityType!==a.typeFilter||a.userFilter&&i.githubUsername.toLowerCase()!==a.userFilter.toLowerCase()||a.branchFilter&&i.refName!==a.branchFilter));return t.length===0?`
+        </div>`}).join("")}function ve(e,t){let a=e.filter(i=>!(t.typeFilter!=="ALL"&&i.activityType!==t.typeFilter||t.userFilter&&i.githubUsername.toLowerCase()!==t.userFilter.toLowerCase()||t.branchFilter&&i.refName!==t.branchFilter));return a.length===0?`
       <div class="alert alert-light border small text-muted mb-0">
         No hay eventos registrados para este filtro. Haz clic en <strong>Sincronizar desde GitHub</strong> para traer commits, merges y ramas de este repositorio.
-      </div>`:t.map(i=>{let r="timeline-dot--commit",o="bi-git";return i.activityType==="MERGE"?(r="timeline-dot--merge",o="bi-sign-merge-left-fill"):i.activityType==="BRANCH"&&(i.eventSubtype==="MEMBER_CHANGE"?(r="timeline-dot--updated",o="bi-people-fill"):i.eventSubtype==="DELETED"?(r="timeline-dot--deleted",o="bi-trash-fill"):i.eventSubtype==="UPDATED"?(r="timeline-dot--updated",o="bi-arrow-up-circle-fill"):(r="timeline-dot--created",o="bi-diagram-2-fill")),`
+      </div>`:a.map(i=>{let n="timeline-dot--commit",o="bi-git";return i.activityType==="MERGE"?(n="timeline-dot--merge",o="bi-sign-merge-left-fill"):i.activityType==="BRANCH"&&(i.eventSubtype==="MEMBER_CHANGE"?(n="timeline-dot--updated",o="bi-people-fill"):i.eventSubtype==="DELETED"?(n="timeline-dot--deleted",o="bi-trash-fill"):i.eventSubtype==="UPDATED"?(n="timeline-dot--updated",o="bi-arrow-up-circle-fill"):(n="timeline-dot--created",o="bi-diagram-2-fill")),`
         <div class="timeline-item">
-          <div class="timeline-dot ${r}">
+          <div class="timeline-dot ${n}">
             <i class="bi ${o}"></i>
           </div>
           <div class="timeline-card">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
               <div class="d-flex flex-wrap align-items-center gap-1" style="min-width: 0;">
-                ${he(i.activityType,i.eventSubtype)}
-                <span class="fw-bold text-break" style="color: var(--uptpc-blue); font-size: 0.78rem;">@${n(i.githubUsername)}</span>
-                <code class="text-break" style="font-size: 0.75rem;">${n(i.refName)}</code>
+                ${Ne(i.activityType,i.eventSubtype)}
+                <span class="fw-bold text-break" style="color: var(--uptpc-blue); font-size: 0.78rem;">@${r(i.githubUsername)}</span>
+                <code class="text-break" style="font-size: 0.75rem;">${r(i.refName)}</code>
               </div>
-              <span class="text-muted flex-shrink-0" style="font-size: 0.72rem;">${n(k(i.recordedAt))}</span>
+              <span class="text-muted flex-shrink-0" style="font-size: 0.72rem;">${r(z(i.recordedAt))}</span>
             </div>
-            <div class="text-dark fw-medium text-break" style="font-size: 0.8rem;">${n(i.summary)}</div>
+            <div class="text-dark fw-medium text-break" style="font-size: 0.8rem;">${r(i.summary)}</div>
           </div>
-        </div>`}).join("")}var h={currentOptions:null,payload:null,filters:{typeFilter:"ALL",userFilter:"",branchFilter:""}};function U(){let e=c("uptpc-tp-loading"),a=c("uptpc-tp-error"),t=c("uptpc-tp-content");if(!h.payload){t.classList.add("d-none");return}e.classList.add("d-none"),a.classList.add("d-none"),t.classList.remove("d-none");let i=h.payload;c("uptpc-tp-kpis").innerHTML=se(i.totals);let r=c("uptpc-tp-members");r.innerHTML=re(i.userSummaries,h.filters.userFilter),r.querySelectorAll(".member-contrib-card").forEach(m=>{m.addEventListener("click",()=>{let u=m.dataset.username||"";h.filters.userFilter=h.filters.userFilter.toLowerCase()===u.toLowerCase()?"":u,U()})});let o=c("uptpc-tp-branches");o.innerHTML=ne(i.branchInsights,h.filters.branchFilter),o.querySelectorAll(".branch-card-clickable").forEach(m=>{m.addEventListener("click",()=>{let u=m.dataset.branch||"";h.filters.branchFilter=h.filters.branchFilter===u?"":u,U()})});let d=c("uptpc-tp-clear-user");d.classList.toggle("d-none",!h.filters.userFilter),d.textContent=h.filters.userFilter?`Quitar filtro @${h.filters.userFilter}`:"Todos";let l=c("uptpc-tp-clear-branch");l.classList.toggle("d-none",!h.filters.branchFilter),l.textContent=h.filters.branchFilter?`Quitar rama ${h.filters.branchFilter}`:"Todas las ramas",c("uptpc-tp-timeline").innerHTML=oe(i.logs,h.filters)}function Ve(){let e=document.getElementById("uptpc-team-progress-modal");return e||(e=document.createElement("div"),e.id="uptpc-team-progress-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
+        </div>`}).join("")}var E={currentOptions:null,payload:null,filters:{typeFilter:"ALL",userFilter:"",branchFilter:""}};function q(){let e=c("uptpc-tp-loading"),t=c("uptpc-tp-error"),a=c("uptpc-tp-content");if(!E.payload){a.classList.add("d-none");return}e.classList.add("d-none"),t.classList.add("d-none"),a.classList.remove("d-none");let i=E.payload;c("uptpc-tp-kpis").innerHTML=ue(i.totals);let n=c("uptpc-tp-members");n.innerHTML=be(i.userSummaries,E.filters.userFilter),n.querySelectorAll(".member-contrib-card").forEach(l=>{l.addEventListener("click",()=>{let u=l.dataset.username||"";E.filters.userFilter=E.filters.userFilter.toLowerCase()===u.toLowerCase()?"":u,q()})});let o=c("uptpc-tp-branches");o.innerHTML=ge(i.branchInsights,E.filters.branchFilter),o.querySelectorAll(".branch-card-clickable").forEach(l=>{l.addEventListener("click",()=>{let u=l.dataset.branch||"";E.filters.branchFilter=E.filters.branchFilter===u?"":u,q()})});let d=c("uptpc-tp-clear-user");d.classList.toggle("d-none",!E.filters.userFilter),d.textContent=E.filters.userFilter?`Quitar filtro @${E.filters.userFilter}`:"Todos";let m=c("uptpc-tp-clear-branch");m.classList.toggle("d-none",!E.filters.branchFilter),m.textContent=E.filters.branchFilter?`Quitar rama ${E.filters.branchFilter}`:"Todas las ramas",c("uptpc-tp-timeline").innerHTML=ve(i.logs,E.filters)}function yt(){let e=document.getElementById("uptpc-team-progress-modal");return e||(e=document.createElement("div"),e.id="uptpc-team-progress-modal",e.className="modal fade",e.tabIndex=-1,e.setAttribute("aria-hidden","true"),e.innerHTML=`
     <div class="modal-dialog modal-xl modal-fullscreen-md-down modal-dialog-scrollable modal-dialog-centered">
       <div class="modal-content border-0 shadow-lg">
         <div class="modal-header text-white py-2 px-3 px-md-4" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
@@ -470,14 +487,14 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
         </div>
       </div>
     </div>
-  `,document.body.appendChild(e),c("uptpc-tp-clear-user").addEventListener("click",()=>{h.filters.userFilter="",U()}),c("uptpc-tp-clear-branch").addEventListener("click",()=>{h.filters.branchFilter="",U()}),e.querySelectorAll(".tp-type-btn").forEach(a=>{a.addEventListener("click",()=>{e.querySelectorAll(".tp-type-btn").forEach(t=>t.classList.remove("active")),a.classList.add("active"),h.filters.typeFilter=a.dataset.type||"ALL",U()})}),c("uptpc-tp-sync-btn").addEventListener("click",async()=>{let a=h.currentOptions;if(!a)return;let t=c("uptpc-tp-sync-btn");t.disabled=!0;let i=t.innerHTML;t.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Sincronizando...';try{await w("/sync",{method:"POST",body:{olympiadId:a.olympiadId,teamId:a.teamId}}),await Pe(a),await a.onAfterSync?.()}catch(r){let o=c("uptpc-tp-error");o.textContent=r instanceof Error?r.message:"Error sincronizando GitHub.",o.classList.remove("d-none")}finally{t.disabled=!1,t.innerHTML=i}}),e)}async function Pe(e){let a=new URLSearchParams({olympiadId:String(e.olympiadId),teamId:String(e.teamId)}),t=await w(`/progress?${a.toString()}`);h.payload=t,U()}async function le(e){let a=Ve();h.currentOptions=e,h.payload=null,h.filters={typeFilter:"ALL",userFilter:"",branchFilter:""},a.querySelectorAll(".tp-type-btn").forEach(r=>{r.classList.toggle("active",r.dataset.type==="ALL")}),c("uptpc-tp-title").textContent=`${e.projectName} \u2022 ${e.teamName}`,c("uptpc-tp-subtitle").textContent=`Repositorio UPTPC/${e.githubRepo}`;let t=c("uptpc-tp-repo-link");t.href=e.githubUrl,t.innerHTML=`<i class="bi bi-github me-1"></i>UPTPC/${n(e.githubRepo)}`,c("uptpc-tp-sync-btn").classList.toggle("d-none",e.canSync===!1),c("uptpc-tp-loading").classList.remove("d-none"),c("uptpc-tp-error").classList.add("d-none"),c("uptpc-tp-content").classList.add("d-none"),H(a);try{await Pe(e)}catch(r){c("uptpc-tp-loading").classList.add("d-none");let o=c("uptpc-tp-error");o.textContent=r instanceof Error?r.message:"No se pudo cargar el progreso del repositorio.",o.classList.remove("d-none")}}var s={olympiads:[],selectedOlympiadId:null,teams:[],rubrics:[],rubricsOlympiadId:null,oauthEnabled:!1,participant:null,myTeams:[],activeMyTeamId:null,lastProgress:null,timelineTypeFilter:"ALL",timelineUserFilter:"",timelineBranchFilter:"",gitProtocolMode:"https",deployBranch:"produccion",deployPath:"/",pagesByTeamId:{},pagesErrorByTeamId:{},pagesLoadingTeamId:null,pagesSavingTeamId:null};function A(){return s.olympiads.find(e=>Number(e.id)===Number(s.selectedOlympiadId))}function B(){if(!s.selectedOlympiadId)return[];let e=Number(s.selectedOlympiadId),a=s.myTeams.filter(r=>Number(r.olympiadId)===e);if(a.length>0)return a;let t=s.participant?.githubUsername?.toLowerCase();if(!t)return[];let i=A();return s.teams.filter(r=>Number(r.olympiadId)===e&&r.members.some(o=>o.github.toLowerCase()===t)).map(r=>({...r,olympiadName:i?.name??"",olympiadCategory:i?.category??"",olympiadStatus:i?.status??"ACTIVE"}))}function pe(){return A()?.maxMembers??4}function Xe(){let e=s.participant!==null;c("participant-login-gate").classList.toggle("d-none",e),c("portal-workspace").classList.toggle("d-none",!e),c("hero-olympiad-selector").classList.toggle("d-none",!e),c("oauth-unconfigured-hint").classList.toggle("d-none",e||s.oauthEnabled)}function We(){if(!s.participant)return;let e=document.querySelector(".member-row");if(!e)return;let a=e.querySelector(".member-name"),t=e.querySelector(".member-github");a&&!a.value.trim()&&(a.value=s.participant.displayName||s.participant.githubUsername),t&&!t.value.trim()&&(t.value=s.participant.githubUsername)}function Je(){let e=pe(),a=c("members-container");c("members-heading").textContent=`Integrantes del Equipo (m\xE1ximo ${e})`;let t=Array.from(a.querySelectorAll(".member-row"));for(;t.length>e;)t.pop()?.remove();t.length===0&&V(),We(),ce()}function V(e="",a=""){let t=pe(),i=c("members-container"),r=i.querySelectorAll(".member-row").length;if(r>=t)return;let o=r+1,d=S.map((m,u)=>`<option value="${n(m)}" ${o===1&&u===0||o>1&&u===1?"selected":""}>${n(m)}</option>`).join(""),l=document.createElement("div");l.className="row g-2 align-items-center member-row",l.innerHTML=`
+  `,document.body.appendChild(e),c("uptpc-tp-clear-user").addEventListener("click",()=>{E.filters.userFilter="",q()}),c("uptpc-tp-clear-branch").addEventListener("click",()=>{E.filters.branchFilter="",q()}),e.querySelectorAll(".tp-type-btn").forEach(t=>{t.addEventListener("click",()=>{e.querySelectorAll(".tp-type-btn").forEach(a=>a.classList.remove("active")),t.classList.add("active"),E.filters.typeFilter=t.dataset.type||"ALL",q()})}),c("uptpc-tp-sync-btn").addEventListener("click",async()=>{let t=E.currentOptions;if(!t)return;let a=c("uptpc-tp-sync-btn");a.disabled=!0;let i=a.innerHTML;a.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Sincronizando...';try{await M("/sync",{method:"POST",body:{olympiadId:t.olympiadId,teamId:t.teamId}}),await Fe(t),await t.onAfterSync?.()}catch(n){let o=c("uptpc-tp-error");o.textContent=n instanceof Error?n.message:"Error sincronizando GitHub.",o.classList.remove("d-none")}finally{a.disabled=!1,a.innerHTML=i}}),e)}async function Fe(e){let t=new URLSearchParams({olympiadId:String(e.olympiadId),teamId:String(e.teamId)}),a=await M(`/progress?${t.toString()}`);E.payload=a,q()}async function fe(e){let t=yt();E.currentOptions=e,E.payload=null,E.filters={typeFilter:"ALL",userFilter:"",branchFilter:""},t.querySelectorAll(".tp-type-btn").forEach(n=>{n.classList.toggle("active",n.dataset.type==="ALL")}),c("uptpc-tp-title").textContent=`${e.projectName} \u2022 ${e.teamName}`,c("uptpc-tp-subtitle").textContent=`Repositorio UPTPC/${e.githubRepo}`;let a=c("uptpc-tp-repo-link");a.href=e.githubUrl,a.innerHTML=`<i class="bi bi-github me-1"></i>UPTPC/${r(e.githubRepo)}`,c("uptpc-tp-sync-btn").classList.toggle("d-none",e.canSync===!1),c("uptpc-tp-loading").classList.remove("d-none"),c("uptpc-tp-error").classList.add("d-none"),c("uptpc-tp-content").classList.add("d-none"),O(t);try{await Fe(e)}catch(n){c("uptpc-tp-loading").classList.add("d-none");let o=c("uptpc-tp-error");o.textContent=n instanceof Error?n.message:"No se pudo cargar el progreso del repositorio.",o.classList.remove("d-none")}}var s={olympiads:[],selectedOlympiadId:null,teams:[],rubrics:[],rubricsOlympiadId:null,oauthEnabled:!1,participant:null,myTeams:[],activeMyTeamId:null,lastProgress:null,timelineTypeFilter:"ALL",timelineUserFilter:"",timelineBranchFilter:"",gitProtocolMode:"https",deployBranch:"produccion",deployPath:"/",pagesByTeamId:{},pagesErrorByTeamId:{},pagesLoadingTeamId:null,pagesSavingTeamId:null,inlineEditorLastAlertHtml:""};function A(){return s.olympiads.find(e=>Number(e.id)===Number(s.selectedOlympiadId))}function j(){if(!s.selectedOlympiadId)return[];let e=Number(s.selectedOlympiadId),t=s.myTeams.filter(n=>Number(n.olympiadId)===e);if(t.length>0)return t;let a=s.participant?.githubUsername?.toLowerCase();if(!a)return[];let i=A();return s.teams.filter(n=>Number(n.olympiadId)===e&&n.members.some(o=>o.github.toLowerCase()===a)).map(n=>({...n,olympiadName:i?.name??"",olympiadCategory:i?.category??"",olympiadStatus:i?.status??"ACTIVE"}))}function Xe(){let e=j();if(e.length===0)return null;let t=e.find(n=>n.id===s.activeMyTeamId);if(t)return t;let a=s.participant?.githubUsername||"";return e.find(n=>N(n.members,a))??e[0]??null}function Je(e){return s.olympiads.find(a=>Number(a.id)===Number(e.olympiadId))?.maxMembers??e.olympiadMaxMembers??4}function xe(e){if(!e)return;let{html:t,hasWarnings:a}=de(e);s.inlineEditorLastAlertHtml=t;let i=e.collaborators.added.map(o=>`@${o.username}: ${o.status==="invited"?"invitaci\xF3n enviada":o.status==="already_collaborator"?"colaborador activo":o.detail||o.status}`).join(" \u2022 "),n=a?`Cambios guardados en Turso con advertencias en GitHub.${i?` ${i}`:""}${e.readmeWarning?` ${e.readmeWarning}`:""}`:`Equipo "${e.team.teamName}" (UPTPC/${e.team.githubRepo}) actualizado y sincronizado con GitHub.${i?` ${i}`:""}`;C("portal-alert",n,a?"warning":"success")}function Te(){return A()?.maxMembers??4}function ht(){let e=s.participant!==null;c("participant-login-gate").classList.toggle("d-none",e),c("portal-workspace").classList.toggle("d-none",!e),c("hero-olympiad-selector").classList.toggle("d-none",!e),c("oauth-unconfigured-hint").classList.toggle("d-none",e||s.oauthEnabled)}function xt(){if(!s.participant)return;let e=document.querySelector(".member-row");if(!e)return;let t=e.querySelector(".member-name"),a=e.querySelector(".member-github");t&&!t.value.trim()&&(t.value=s.participant.displayName||s.participant.githubUsername),a&&!a.value.trim()&&(a.value=s.participant.githubUsername)}function Ke(){let e=Te(),t=c("members-container");c("members-heading").textContent=`Integrantes del Equipo (m\xE1ximo ${e})`;let a=Array.from(t.querySelectorAll(".member-row"));for(;a.length>e;)a.pop()?.remove();a.length===0&&Q(),xt(),ye()}function Q(e="",t=""){let a=Te(),i=c("members-container"),n=i.querySelectorAll(".member-row").length;if(n>=a)return;let o=n+1,d=k.map((l,u)=>`<option value="${r(l)}" ${o===1&&u===0||o>1&&u===1?"selected":""}>${r(l)}</option>`).join(""),m=document.createElement("div");m.className="row g-2 align-items-center member-row",m.innerHTML=`
     <div class="col-md-4">
-      <input type="text" class="form-control form-control-sm member-name" placeholder="Nombre del integrante ${o}" value="${n(e)}" maxlength="80">
+      <input type="text" class="form-control form-control-sm member-name" placeholder="Nombre del integrante ${o}" value="${r(e)}" maxlength="80">
     </div>
     <div class="col-md-3">
       <div class="input-group input-group-sm">
         <span class="input-group-text">@</span>
-        <input type="text" class="form-control member-github" placeholder="usuario-github" value="${n(a)}" maxlength="39">
+        <input type="text" class="form-control member-github" placeholder="usuario-github" value="${r(t)}" maxlength="39">
       </div>
     </div>
     <div class="col-md-3">
@@ -486,86 +503,86 @@ var Ue=Object.defineProperty;var Be=(e,a,t)=>a in e?Ue(e,a,{enumerable:!0,config
     <div class="col-md-2 text-end">
       ${o>1?'<button type="button" class="btn btn-sm btn-outline-danger btn-remove-member"><i class="bi bi-trash"></i></button>':'<span class="badge bg-warning text-dark">Capit\xE1n</span>'}
     </div>
-  `,l.querySelector(".btn-remove-member")?.addEventListener("click",()=>{l.remove(),ce()}),i.appendChild(l),ce()}function ce(){let e=pe(),t=c("members-container").querySelectorAll(".member-row").length,i=c("btn-add-member");i.disabled=t>=e}function X(){let e=c("olympiad-select"),a=c("olympiad-status-badge"),t=c("olympiad-meta"),i=c("btn-register-submit"),r=c("no-active-banner"),o=c("tab-btn-register-li"),d=c("olympiad-event-showcase"),l=s.olympiads.some(u=>u.status==="ACTIVE");if(r.classList.toggle("d-none",l),r.classList.toggle("d-flex",!l),o.classList.toggle("d-none",!l),s.olympiads.length===0){e.innerHTML='<option value="">No hay olimpiadas registradas a\xFAn</option>',a.innerHTML="",t.textContent="A\xFAn no existen ediciones activas ni resultados de olimpiadas anteriores.",d.classList.add("d-none"),i.disabled=!0,c("tab-btn-leaderboard").click();return}if(e.innerHTML=s.olympiads.map(u=>`<option value="${u.id}">${n(u.name)} \u2022 ${n(u.category)} (${n(u.status)})</option>`).join(""),!s.selectedOlympiadId||!s.olympiads.some(u=>u.id===s.selectedOlympiadId)){let u=s.myTeams.find(g=>s.olympiads.some(y=>y.id===g.olympiadId&&y.status==="ACTIVE")),p=(u?s.olympiads.find(g=>g.id===u.olympiadId):void 0)??s.olympiads.find(g=>g.status==="ACTIVE")??s.olympiads[0];s.selectedOlympiadId=p?.id??null}s.selectedOlympiadId&&(e.value=String(s.selectedOlympiadId));let m=A();if(m){a.innerHTML=fe(m.status),t.innerHTML=`
+  `,m.querySelector(".btn-remove-member")?.addEventListener("click",()=>{m.remove(),ye()}),i.appendChild(m),ye()}function ye(){let e=Te(),a=c("members-container").querySelectorAll(".member-row").length,i=c("btn-add-member");i.disabled=a>=e}function Y(){let e=c("olympiad-select"),t=c("olympiad-status-badge"),a=c("olympiad-meta"),i=c("btn-register-submit"),n=c("no-active-banner"),o=c("tab-btn-register-li"),d=c("olympiad-event-showcase"),m=s.olympiads.some(u=>u.status==="ACTIVE");if(n.classList.toggle("d-none",m),n.classList.toggle("d-flex",!m),o.classList.toggle("d-none",!m),s.olympiads.length===0){e.innerHTML='<option value="">No hay olimpiadas registradas a\xFAn</option>',t.innerHTML="",a.textContent="A\xFAn no existen ediciones activas ni resultados de olimpiadas anteriores.",d.classList.add("d-none"),i.disabled=!0,c("tab-btn-leaderboard").click();return}if(e.innerHTML=s.olympiads.map(u=>`<option value="${u.id}">${r(u.name)} \u2022 ${r(u.category)} (${r(u.status)})</option>`).join(""),!s.selectedOlympiadId||!s.olympiads.some(u=>u.id===s.selectedOlympiadId)){let u=s.myTeams.find(g=>s.olympiads.some(v=>v.id===g.olympiadId&&v.status==="ACTIVE")),p=(u?s.olympiads.find(g=>g.id===u.olympiadId):void 0)??s.olympiads.find(g=>g.status==="ACTIVE")??s.olympiads[0];s.selectedOlympiadId=p?.id??null}s.selectedOlympiadId&&(e.value=String(s.selectedOlympiadId));let l=A();if(l){t.innerHTML=Be(l.status),a.innerHTML=`
       <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1">
-        <i class="bi bi-tag-fill me-1"></i>${n(m.category)}
+        <i class="bi bi-tag-fill me-1"></i>${r(l.category)}
       </span>
-      <span class="badge bg-light text-dark border me-1">M\xE1x. ${m.maxMembers} integrantes</span>
-      <span class="badge bg-light text-dark border me-1">M\xE1x. ${m.maxReposPerCaptain} repo(s)/capit\xE1n</span>
-      Topic: <code>${n(m.githubTopic)}</code>
-    `;let u=!!(m.description&&m.description.trim()),p=!!(m.imageUrl&&m.imageUrl.trim());if(d.classList.toggle("d-none",!u&&!p),u||p){let g=c("olympiad-event-image-col"),y=c("olympiad-event-info-col"),v=c("olympiad-event-image"),x=c("olympiad-event-image-trigger"),T=c("olympiad-event-image-zoom-btn"),M=c("olympiad-event-title"),b=c("olympiad-event-category-badge"),f=c("olympiad-event-description");if(M.textContent=m.name,b.innerHTML=`<i class="bi bi-tag-fill me-1"></i>${n(m.category)}`,f.textContent=u?m.description:"Sin descripci\xF3n adicional registrada para este evento.",f.classList.toggle("fst-italic",!u),p&&m.imageUrl){let L=m.imageUrl;v.src=L,v.alt=`Imagen oficial de ${m.name}`,g.classList.remove("d-none"),y.className="col-md-8 col-lg-9";let R=()=>{ye({title:m.name,imageUrl:L,subtitle:m.category})};x.onclick=R,T.onclick=R}else v.removeAttribute("src"),x.onclick=null,T.onclick=null,g.classList.add("d-none"),y.className="col-12"}i.disabled=m.status!=="ACTIVE",Je(),K(m)}C(),l||c("tab-btn-leaderboard").click()}function K(e){let a=document.getElementById("already-registered-panel"),t=document.getElementById("team-register-form"),i=document.getElementById("tab-btn-register"),r=document.getElementById("tab-register-title"),o=document.getElementById("tab-register-subtitle");if(!a||!t)return;let d=B(),l=Math.max(1,e.maxReposPerCaptain||1),m=s.participant?.githubUsername||"",u=d.filter(b=>j(b.members,m));if(d.length===0){a.classList.add("d-none"),a.innerHTML="",delete a.dataset.mountedKey,t.classList.remove("d-none"),i&&(i.innerHTML='<i class="bi bi-rocket-takeoff me-1"></i>Registrar Equipo'),r&&(r.textContent="Inscripci\xF3n Autom\xE1tica en GitHub (UPTPC)"),o&&(o.innerHTML="Al registrar tu equipo, el sistema crea el repositorio en <code>github.com/UPTPC</code> con licencia <strong>GNU GPL v3.0</strong>, el <code>README.md</code> oficial de la olimpiada y env\xEDa las invitaciones con permisos de <code>push</code>.");return}let p=d.find(b=>b.id===s.activeMyTeamId)??d[0],g=j(p.members,m),y=e.status==="ACTIVE"&&l>1&&u.length<l;i&&(i.innerHTML=y?'<i class="bi bi-plus-circle me-1"></i>Equipos / Nuevo Repo':g?'<i class="bi bi-pencil-square me-1"></i>Editar Equipo':'<i class="bi bi-people-fill me-1"></i>Mi Equipo'),r&&(r.textContent=y?`Gestionar Equipos o Crear Nuevo Repositorio (${u.length}/${l})`:g?"Editar Equipo, Integrantes, Roles y Repositorio":"Tu Equipo Inscrito en esta Olimpiada"),o&&(o.textContent=l===1?"Solo se permite 1 equipo/repositorio por integrante en cada olimpiada. Desde aqu\xED puedes revisar el equipo y (si eres Capit\xE1n) editar usuarios, roles, nombre del equipo o repositorio.":`Esta olimpiada permite hasta ${l} repositorio(s) por Capit\xE1n. Puedes editar tus equipos actuales o crear un nuevo repositorio abajo mientras tengas cupo disponible.`),t.classList.toggle("d-none",!y),a.classList.remove("d-none");let v=d.length>1?`<div class="mb-3">
+      <span class="badge bg-light text-dark border me-1">M\xE1x. ${l.maxMembers} integrantes</span>
+      <span class="badge bg-light text-dark border me-1">M\xE1x. ${l.maxReposPerCaptain} repo(s)/capit\xE1n</span>
+      Topic: <code>${r(l.githubTopic)}</code>
+    `;let u=!!(l.description&&l.description.trim()),p=!!(l.imageUrl&&l.imageUrl.trim());if(d.classList.toggle("d-none",!u&&!p),u||p){let g=c("olympiad-event-image-col"),v=c("olympiad-event-info-col"),b=c("olympiad-event-image"),$=c("olympiad-event-image-trigger"),w=c("olympiad-event-image-zoom-btn"),h=c("olympiad-event-title"),T=c("olympiad-event-category-badge"),f=c("olympiad-event-description");if(h.textContent=l.name,T.innerHTML=`<i class="bi bi-tag-fill me-1"></i>${r(l.category)}`,f.textContent=u?l.description:"Sin descripci\xF3n adicional registrada para este evento.",f.classList.toggle("fst-italic",!u),p&&l.imageUrl){let x=l.imageUrl;b.src=x,b.alt=`Imagen oficial de ${l.name}`,g.classList.remove("d-none"),v.className="col-md-8 col-lg-9";let y=()=>{ke({title:l.name,imageUrl:x,subtitle:l.category})};$.onclick=y,w.onclick=y}else b.removeAttribute("src"),$.onclick=null,w.onclick=null,g.classList.add("d-none"),v.className="col-12"}i.disabled=l.status!=="ACTIVE",Ke(),W(l)}P(),m||c("tab-btn-leaderboard").click()}function W(e){let t=document.getElementById("already-registered-panel"),a=document.getElementById("team-register-form"),i=document.getElementById("tab-btn-register"),n=document.getElementById("tab-register-title"),o=document.getElementById("tab-register-subtitle");if(!t||!a)return;let d=j(),m=Math.max(1,e.maxReposPerCaptain||1),l=s.participant?.githubUsername||"",u=d.filter(y=>N(y.members,l));if(d.length===0){t.classList.add("d-none"),t.innerHTML="",delete t.dataset.mountedKey,a.classList.remove("d-none"),i&&(i.innerHTML='<i class="bi bi-rocket-takeoff me-1"></i>Registrar Equipo'),n&&(n.textContent="Inscripci\xF3n Autom\xE1tica en GitHub (UPTPC)"),o&&(o.innerHTML="Al registrar tu equipo, el sistema crea el repositorio en <code>github.com/UPTPC</code> con licencia <strong>GNU GPL v3.0</strong>, el <code>README.md</code> oficial de la olimpiada y env\xEDa las invitaciones con permisos de <code>push</code>.");return}let p=Xe()??d[0],g=N(p.members,l),v=e.status==="ACTIVE"&&m>1&&u.length<m;i&&(i.innerHTML=v?'<i class="bi bi-plus-circle me-1"></i>Equipos / Nuevo Repo':g?'<i class="bi bi-pencil-square me-1"></i>Editar Equipo':'<i class="bi bi-people-fill me-1"></i>Mi Equipo'),n&&(n.textContent=v?`Gestionar Equipos o Crear Nuevo Repositorio (${u.length}/${m})`:g?"Editar Equipo, Integrantes, Roles y Repositorio":"Tu Equipo Inscrito en esta Olimpiada"),o&&(o.textContent=m===1?"Solo se permite 1 equipo/repositorio por integrante en cada olimpiada. Desde aqu\xED puedes revisar el equipo y (si eres Capit\xE1n) editar usuarios, roles, nombre del equipo o repositorio.":`Esta olimpiada permite hasta ${m} repositorio(s) por Capit\xE1n. Puedes editar tus equipos actuales o crear un nuevo repositorio abajo mientras tengas cupo disponible.`),a.classList.toggle("d-none",!v),t.classList.remove("d-none");let b=d.length>1?`<div class="mb-3">
            <label for="inline-team-select" class="form-label small fw-semibold mb-1">Selecciona cu\xE1l de tus equipos/repositorios editar:</label>
            <select id="inline-team-select" class="form-select form-select-sm js-active-team-select">
-             ${d.map(b=>`<option value="${b.id}" ${b.id===p.id?"selected":""}>${n(b.teamName)} \u2014 UPTPC/${n(b.githubRepo)}</option>`).join("")}
+             ${d.map(y=>`<option value="${y.id}" ${y.id===p.id?"selected":""}>${r(y.teamName)} \u2014 UPTPC/${r(y.githubRepo)}</option>`).join("")}
            </select>
-         </div>`:"",x=`${p.id}:${g?"cap":"mem"}:${y?1:0}:${l}:${u.length}:${d.length}:${p.teamName}:${p.githubRepo}:${p.projectName}:${p.members.map(b=>`${b.github}:${b.role||""}:${b.isCaptain?1:0}`).join(",")}`;if(a.dataset.mountedKey===x)return;a.dataset.mountedKey=x;let T=y?`<div class="mt-2 small fw-semibold text-success">
-         <i class="bi bi-plus-circle-fill me-1"></i>Cupo como Capit\xE1n: ${u.length} de ${l} repositorio(s). Puedes registrar otro proyecto en el formulario de abajo.
-       </div>`:"";if(g){a.innerHTML=`
-      ${v}
+         </div>`:"",$=`${p.id}:${g?"cap":"mem"}:${v?1:0}:${e.maxMembers}:${m}:${u.length}:${d.length}:${p.teamName}:${p.githubRepo}:${p.projectName}:${p.description}:${p.members.map(y=>`${y.name}|${y.github}:${y.role||""}:${y.isCaptain?1:0}`).join(",")}:${s.inlineEditorLastAlertHtml?"alert":"clean"}`;if(t.dataset.mountedKey===$)return;t.dataset.mountedKey=$;let w=v?`<div class="mt-2 small fw-semibold text-success">
+         <i class="bi bi-plus-circle-fill me-1"></i>Cupo como Capit\xE1n: ${u.length} de ${m} repositorio(s). Puedes registrar otro proyecto en el formulario de abajo.
+       </div>`:"";if(g){t.innerHTML=`
+      ${b}
       <div class="alert alert-info small py-2 mb-3">
         <i class="bi bi-star-fill text-warning me-1"></i>
-        <strong>Modo Capit\xE1n activo:</strong> Editando <code>UPTPC/${n(p.githubRepo)}</code> (${u.length}/${l} repositorio(s) como capit\xE1n).
-        ${T}
+        <strong>Modo Capit\xE1n activo:</strong> Editando <code>UPTPC/${r(p.githubRepo)}</code> (${u.length}/${m} repositorio(s) como capit\xE1n).
+        ${w}
       </div>
       <div id="inline-team-editor-host"></div>
-      ${y?'<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio Adicional</h3>':""}`;let b=a.querySelector("#inline-team-editor-host");ie(b,{team:p,maxMembers:e.maxMembers,idPrefix:"tm-inline",onSaved:async()=>{await G(),await I()}});return}let M=p.members.map(b=>{let f=b.isCaptain?' <span class="badge bg-warning text-dark">Capit\xE1n</span>':"",L=b.role?` <span class="text-muted">(${n(b.role)})</span>`:"";return`<li><strong>${n(b.name)}</strong> <code>@${n(b.github)}</code>${f}${L}</li>`}).join("");a.innerHTML=`
-    ${v}
+      ${v?'<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio Adicional</h3>':""}`;let y=t.querySelector("#inline-team-editor-host");me(y,{team:p,maxMembers:e.maxMembers,idPrefix:"tm-inline",initialAlertHtml:s.inlineEditorLastAlertHtml,onSaved:async(H,U)=>{xe(U),await G(),await I()}});return}let h=ne(p.members),T=h?.github.toLowerCase()??"",f=p.members.map(y=>{let U=!!y.isCaptain||T!==""&&y.github.toLowerCase()===T?' <span class="badge bg-warning text-dark">Capit\xE1n</span>':"",D=y.role?` <span class="text-muted">(${r(y.role)})</span>`:"";return`<li><strong>${r(y.name)}</strong> <code>@${r(y.github)}</code>${U}${D}</li>`}).join(""),x=h?` (<strong>@${r(h.github)}</strong>)`:"";t.innerHTML=`
+    ${b}
     <div class="alert alert-info mb-0">
       <div class="fw-bold mb-1">
-        <i class="bi bi-check-circle-fill me-1"></i>Ya est\xE1s inscrito en esta olimpiada (${d.length}/${l} permitido)
+        <i class="bi bi-check-circle-fill me-1"></i>Ya est\xE1s inscrito en esta olimpiada (${d.length}/${m} permitido)
       </div>
       <div class="small mb-2">
-        <strong>Proyecto:</strong> ${n(p.projectName)} &bull;
-        <strong>Equipo:</strong> ${n(p.teamName)} &bull;
-        <strong>Repositorio:</strong> <a href="${n(p.githubUrl)}" target="_blank" rel="noopener">UPTPC/${n(p.githubRepo)}</a>
+        <strong>Proyecto:</strong> ${r(p.projectName)} &bull;
+        <strong>Equipo:</strong> ${r(p.teamName)} &bull;
+        <strong>Repositorio:</strong> <a href="${r(p.githubUrl)}" target="_blank" rel="noopener">UPTPC/${r(p.githubRepo)}</a>
       </div>
-      <ul class="small mb-1 ps-3">${M}</ul>
-      <div class="small text-muted mt-2">Solo el Capit\xE1n del equipo o un <code>SUPER_ADMIN</code> puede editar integrantes, roles, nombre del equipo o repositorio.</div>
-      ${T}
+      <ul class="small mb-1 ps-3">${f}</ul>
+      <div class="small text-muted mt-2">Solo el Capit\xE1n del equipo${x} o un Administrador puede editar integrantes, roles, nombre del equipo o repositorio.</div>
+      ${w}
     </div>
-    ${y?'<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio como Capit\xE1n</h3>':""}`}function Se(){let e=B(),a=c("progress-team-filter"),t=c("progress-my-team-label"),i=c("progress-no-team-banner"),r=c("progress-my-team-detail");if(e.length===0){s.activeMyTeamId=null,a.innerHTML="",a.classList.add("d-none"),t.textContent="No perteneces a ning\xFAn equipo registrado en esta olimpiada.",i.classList.remove("d-none"),r.classList.add("d-none");return}i.classList.add("d-none"),r.classList.remove("d-none"),(!s.activeMyTeamId||!e.some(d=>d.id===s.activeMyTeamId))&&(s.activeMyTeamId=e[0].id),a.innerHTML=e.map(d=>`<option value="${d.id}">${n(d.teamName)} \u2014 ${n(d.projectName)}</option>`).join(""),a.value=String(s.activeMyTeamId),a.classList.toggle("d-none",e.length<=1);let o=e.find(d=>d.id===s.activeMyTeamId)??e[0];t.innerHTML=`Equipo: <strong>${n(o.teamName)}</strong> (${n(o.projectName)}) \u2022 <a href="${n(o.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">UPTPC/${n(o.githubRepo)}</a>`}async function de(e,a,t=!1){s.selectedOlympiadId!==e&&s.olympiads.some(i=>i.id===e)&&(s.selectedOlympiadId=e,X(),await Promise.all([W(),z()])),s.activeMyTeamId=a,s.timelineUserFilter="",s.timelineBranchFilter="",t?(await w("/sync",{method:"POST",body:{olympiadId:e,teamId:a}}),await G(),await Promise.all([W(),z()])):s.rubricsOlympiadId!==s.selectedOlympiadId&&await z(),Se(),c("tab-btn-progress").click(),await J()}async function Ke(e,a){let t=e.innerHTML;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(a);else{let i=document.createElement("textarea");i.value=a,i.style.position="fixed",i.style.opacity="0",document.body.appendChild(i),i.select(),document.execCommand("copy"),i.remove()}e.innerHTML='<i class="bi bi-check2-circle me-1"></i>\xA1Copiado!',e.disabled=!0,window.setTimeout(()=>{e.innerHTML=t,e.disabled=!1},1600)}catch{$("portal-alert","No se pudo copiar autom\xE1ticamente; selecciona el comando y copia con Ctrl+C.","warning")}}function q(e){return`
+    ${v?'<hr class="my-4"><h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);"><i class="bi bi-git me-1"></i>Crear Nuevo Repositorio como Capit\xE1n</h3>':""}`}function Qe(){let e=j(),t=c("progress-team-filter"),a=c("progress-my-team-label"),i=c("progress-no-team-banner"),n=c("progress-my-team-detail");if(e.length===0){s.activeMyTeamId=null,t.innerHTML="",t.classList.add("d-none"),a.textContent="No perteneces a ning\xFAn equipo registrado en esta olimpiada.",i.classList.remove("d-none"),n.classList.add("d-none");return}i.classList.add("d-none"),n.classList.remove("d-none"),(!s.activeMyTeamId||!e.some(d=>d.id===s.activeMyTeamId))&&(s.activeMyTeamId=e[0].id),t.innerHTML=e.map(d=>`<option value="${d.id}">${r(d.teamName)} \u2014 ${r(d.projectName)}</option>`).join(""),t.value=String(s.activeMyTeamId),t.classList.toggle("d-none",e.length<=1);let o=e.find(d=>d.id===s.activeMyTeamId)??e[0];a.innerHTML=`Equipo: <strong>${r(o.teamName)}</strong> (${r(o.projectName)}) \u2022 <a href="${r(o.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">UPTPC/${r(o.githubRepo)}</a>`}async function he(e,t,a=!1){s.selectedOlympiadId!==e&&s.olympiads.some(i=>i.id===e)&&(s.selectedOlympiadId=e,Y(),await Promise.all([ee(),V()])),s.activeMyTeamId=t,s.timelineUserFilter="",s.timelineBranchFilter="",a?(await M("/sync",{method:"POST",body:{olympiadId:e,teamId:t}}),await G(),await Promise.all([ee(),V()])):s.rubricsOlympiadId!==s.selectedOlympiadId&&await V(),Qe(),c("tab-btn-progress").click(),await te()}async function Tt(e,t){let a=e.innerHTML;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(t);else{let i=document.createElement("textarea");i.value=t,i.style.position="fixed",i.style.opacity="0",document.body.appendChild(i),i.select(),document.execCommand("copy"),i.remove()}e.innerHTML='<i class="bi bi-check2-circle me-1"></i>\xA1Copiado!',e.disabled=!0,window.setTimeout(()=>{e.innerHTML=a,e.disabled=!1},1600)}catch{C("portal-alert","No se pudo copiar autom\xE1ticamente; selecciona el comando y copia con Ctrl+C.","warning")}}function _(e){return`
     <div class="p-3 rounded border">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
         <div class="fw-bold small">
-          <span class="badge bg-primary me-1">Paso ${e.stepNumber}</span>${n(e.title)}
+          <span class="badge bg-primary me-1">Paso ${e.stepNumber}</span>${r(e.title)}
         </div>
-        <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${n(e.commands)}">
+        <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${r(e.commands)}">
           <i class="bi bi-clipboard me-1"></i>Copiar
         </button>
       </div>
       <div class="small text-muted mb-2">${e.hint}</div>
-      <div class="code-snippet mb-0">${n(e.commands)}</div>
-    </div>`}function me(){let e=B();return e.find(a=>a.id===s.activeMyTeamId)??e[0]??null}function Qe(e){if(!e||!e.enabled)return'<span class="badge bg-warning-subtle border border-warning-subtle">Sin activar</span>';let a=(e.status??"").toLowerCase();return a==="built"?'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Publicado</span>':a==="errored"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-x-octagon-fill me-1"></i>Error al compilar</span>':`<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-hourglass-split me-1"></i>${n(a?`En proceso (${a})`:"Activado (espera 1-3 min)")}</span>`}async function He(e,a=!1){if(!(!a&&(s.pagesByTeamId[e]||s.pagesLoadingTeamId===e))){s.pagesLoadingTeamId=e,delete s.pagesErrorByTeamId[e],C();try{let t=await w(`/teams/${e}/pages`);s.pagesByTeamId[e]=t.pages,t.pages.enabled&&(t.pages.branch==="produccion"||t.pages.branch==="main")&&(s.deployBranch=t.pages.branch),t.pages.enabled&&(t.pages.path==="/"||t.pages.path==="/docs")&&(s.deployPath=t.pages.path)}catch(t){s.pagesErrorByTeamId[e]=t instanceof Error?t.message:"No se pudo consultar el estado de GitHub Pages."}finally{s.pagesLoadingTeamId===e&&(s.pagesLoadingTeamId=null),C()}}}async function Ye(e){s.pagesSavingTeamId=e,delete s.pagesErrorByTeamId[e],C();try{let a=await w(`/teams/${e}/pages`,{method:"POST",body:{branch:s.deployBranch,path:s.deployPath}});s.pagesByTeamId[e]=a.pages;let t=a.pages.htmlUrl||`https://uptpc.github.io/${a.githubRepo}/`,i=a.pages.branchCreated?` Creamos autom\xE1ticamente la rama "${s.deployBranch}" desde main.`:"";$("portal-alert",`GitHub Pages configurado en ${s.deployBranch} (${s.deployPath}).${i} En 1-3 minutos estar\xE1 visible en ${t}`,"success")}catch(a){let t=a instanceof Error?a.message:"No se pudo activar GitHub Pages para este repositorio.";s.pagesErrorByTeamId[e]=t,$("portal-alert",t,"danger")}finally{s.pagesSavingTeamId===e&&(s.pagesSavingTeamId=null),C()}}function Ce(e,a){let t=document.getElementById("portal-deploy-container"),i=document.getElementById("deploy-pages-top-badge");if(!t)return;let r=e?.githubRepo||"<tu-repo>",o=`https://uptpc.github.io/${r}/`,d=e?s.pagesByTeamId[e.id]:void 0,l=e?s.pagesErrorByTeamId[e.id]:void 0,m=e!==null&&s.pagesLoadingTeamId===e.id,u=e!==null&&s.pagesSavingTeamId===e.id,p=a==="CLOSED",g=d?.htmlUrl||o,y=`# Desde la carpeta de tu repositorio clonado:
-cd ${r}
+      <div class="code-snippet mb-0">${r(e.commands)}</div>
+    </div>`}function Z(){return Xe()}function Et(e){if(!e||!e.enabled)return'<span class="badge bg-warning-subtle border border-warning-subtle">Sin activar</span>';let t=(e.status??"").toLowerCase();return t==="built"?'<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Publicado</span>':t==="errored"?'<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-x-octagon-fill me-1"></i>Error al compilar</span>':`<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-hourglass-split me-1"></i>${r(t?`En proceso (${t})`:"Activado (espera 1-3 min)")}</span>`}async function Ye(e,t=!1){if(!(!t&&(s.pagesByTeamId[e]||s.pagesLoadingTeamId===e))){s.pagesLoadingTeamId=e,delete s.pagesErrorByTeamId[e],P();try{let a=await M(`/teams/${e}/pages`);s.pagesByTeamId[e]=a.pages,a.pages.enabled&&(a.pages.branch==="produccion"||a.pages.branch==="main")&&(s.deployBranch=a.pages.branch),a.pages.enabled&&(a.pages.path==="/"||a.pages.path==="/docs")&&(s.deployPath=a.pages.path)}catch(a){s.pagesErrorByTeamId[e]=a instanceof Error?a.message:"No se pudo consultar el estado de GitHub Pages."}finally{s.pagesLoadingTeamId===e&&(s.pagesLoadingTeamId=null),P()}}}async function wt(e){s.pagesSavingTeamId=e,delete s.pagesErrorByTeamId[e],P();try{let t=await M(`/teams/${e}/pages`,{method:"POST",body:{branch:s.deployBranch,path:s.deployPath}});s.pagesByTeamId[e]=t.pages;let a=t.pages.htmlUrl||`https://uptpc.github.io/${t.githubRepo}/`,i=t.pages.branchCreated?` Creamos autom\xE1ticamente la rama "${s.deployBranch}" desde main.`:"";C("portal-alert",`GitHub Pages configurado en ${s.deployBranch} (${s.deployPath}).${i} En 1-3 minutos estar\xE1 visible en ${a}`,"success")}catch(t){let a=t instanceof Error?t.message:"No se pudo activar GitHub Pages para este repositorio.";s.pagesErrorByTeamId[e]=a,C("portal-alert",a,"danger")}finally{s.pagesSavingTeamId===e&&(s.pagesSavingTeamId=null),P()}}function _e(e,t){let a=document.getElementById("portal-deploy-container"),i=document.getElementById("deploy-pages-top-badge");if(!a)return;let n=e?.githubRepo||"<tu-repo>",o=`https://uptpc.github.io/${n}/`,d=e?s.pagesByTeamId[e.id]:void 0,m=e?s.pagesErrorByTeamId[e.id]:void 0,l=e!==null&&s.pagesLoadingTeamId===e.id,u=e!==null&&s.pagesSavingTeamId===e.id,p=t==="CLOSED",g=d?.htmlUrl||o,v=`# Desde la carpeta de tu repositorio clonado:
+cd ${n}
 # Si usas Vite/React/Astro primero compila si es necesario
 npx vercel login
-npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-subtle","border-info-subtle"),i.textContent="Activando GitHub Pages..."):m&&!d?(i.classList.add("bg-info-subtle","border-info-subtle"),i.textContent="Consultando GitHub Pages..."):d?.enabled?(i.classList.add("bg-success-subtle","text-success","border-success-subtle"),i.textContent=`GitHub Pages Activo (${d.branch??s.deployBranch})`):(i.classList.add("bg-warning-subtle","border-warning-subtle"),i.textContent="GitHub Pages sin activar"):(i.classList.add("bg-secondary-subtle","border-secondary-subtle"),i.textContent="Registra o selecciona un equipo"));let v=!e||u||p,x=e?`
+npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-subtle","border-info-subtle"),i.textContent="Activando GitHub Pages..."):l&&!d?(i.classList.add("bg-info-subtle","border-info-subtle"),i.textContent="Consultando GitHub Pages..."):d?.enabled?(i.classList.add("bg-success-subtle","text-success","border-success-subtle"),i.textContent=`GitHub Pages Activo (${d.branch??s.deployBranch})`):(i.classList.add("bg-warning-subtle","border-warning-subtle"),i.textContent="GitHub Pages sin activar"):(i.classList.add("bg-secondary-subtle","border-secondary-subtle"),i.textContent="Registra o selecciona un equipo"));let b=!e||u||p,$=e?`
       <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-          <span class="fw-bold small">Estado actual en UPTPC/${n(e.githubRepo)}</span>
-          ${Qe(d)}
+          <span class="fw-bold small">Estado actual en UPTPC/${r(e.githubRepo)}</span>
+          ${Et(d)}
         </div>
         ${d?.enabled?`<div class="small mt-1">
                  <div class="mb-1">
                    Enlace p\xFAblico:
-                   <a href="${n(g)}" target="_blank" rel="noopener" class="fw-bold text-break text-decoration-none">${n(g)}</a>
-                   <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-copy-text" data-copy-text="${n(g)}">
+                   <a href="${r(g)}" target="_blank" rel="noopener" class="fw-bold text-break text-decoration-none">${r(g)}</a>
+                   <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-copy-text" data-copy-text="${r(g)}">
                      <i class="bi bi-clipboard me-1"></i>Copiar URL
                    </button>
                  </div>
                  <div class="text-muted">
-                   Fuente activa: rama <code>${n(d.branch??s.deployBranch)}</code> &bull; carpeta <code>${n(d.path??s.deployPath)}</code>
+                   Fuente activa: rama <code>${r(d.branch??s.deployBranch)}</code> &bull; carpeta <code>${r(d.path??s.deployPath)}</code>
                  </div>
                </div>`:`<div class="small text-muted mt-1">
-                 Tu URL p\xFAblica ser\xE1: <code>${n(o)}</code>. Selecciona la rama abajo y pulsa <strong>Activar GitHub Pages</strong>.
+                 Tu URL p\xFAblica ser\xE1: <code>${r(o)}</code>. Selecciona la rama abajo y pulsa <strong>Activar GitHub Pages</strong>.
                </div>`}
-        ${d?.warning?`<div class="small text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>${n(d.warning)}</div>`:""}
-        ${l?`<div class="small text-danger mt-2"><i class="bi bi-exclamation-octagon me-1"></i>${n(l)}</div>`:""}
+        ${d?.warning?`<div class="small text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>${r(d.warning)}</div>`:""}
+        ${m?`<div class="small text-danger mt-2"><i class="bi bi-exclamation-octagon me-1"></i>${r(m)}</div>`:""}
       </div>`:`
       <div class="alert alert-warning small mb-3">
         <i class="bi bi-info-circle me-1"></i>
         Cuando registres tu equipo o te unas con tu Capit\xE1n en esta olimpiada, aqu\xED podr\xE1s activar GitHub Pages con un clic para <code>https://uptpc.github.io/&lt;tu-repo&gt;/</code>.
-      </div>`;t.innerHTML=`
+      </div>`;a.innerHTML=`
     <div class="row g-3 mt-1">
       <div class="col-md-6">
         <div class="p-3 rounded border h-100 d-flex flex-column justify-content-between">
@@ -579,29 +596,29 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
             <p class="small text-muted mb-3">
               Como los repositorios pertenecen a la organizaci\xF3n <strong>UPTPC</strong>, GitHub oculta <em>Settings &rarr; Pages</em> a los participantes. Act\xEDvalo directamente desde este bot\xF3n usando el permiso del servidor.
             </p>
-            ${x}
+            ${$}
             <div class="row g-2 mb-3">
               <div class="col-sm-7">
                 <label class="form-label small fw-semibold mb-1" for="deploy-pages-branch">Rama a publicar</label>
-                <select id="deploy-pages-branch" class="form-select form-select-sm" ${v?"disabled":""}>
+                <select id="deploy-pages-branch" class="form-select form-select-sm" ${b?"disabled":""}>
                   <option value="produccion" ${s.deployBranch==="produccion"?"selected":""}>produccion (Recomendada: no ensucia main)</option>
                   <option value="main" ${s.deployBranch==="main"?"selected":""}>main (Solo HTML/CSS/JS directo en ra\xEDz)</option>
                 </select>
               </div>
               <div class="col-sm-5">
                 <label class="form-label small fw-semibold mb-1" for="deploy-pages-path">Carpeta origen</label>
-                <select id="deploy-pages-path" class="form-select form-select-sm" ${v?"disabled":""}>
+                <select id="deploy-pages-path" class="form-select form-select-sm" ${b?"disabled":""}>
                   <option value="/" ${s.deployPath==="/"?"selected":""}>/ (ra\xEDz)</option>
                   <option value="/docs" ${s.deployPath==="/docs"?"selected":""}>/docs</option>
                 </select>
               </div>
             </div>
             <div class="d-flex flex-wrap gap-2 mb-3">
-              <button type="button" id="btn-activate-pages" class="btn btn-sm btn-uptpc" ${v?"disabled":""}>
+              <button type="button" id="btn-activate-pages" class="btn btn-sm btn-uptpc" ${b?"disabled":""}>
                 <i class="bi bi-rocket-takeoff me-1"></i>${u?"Activando...":d?.enabled?"Actualizar GitHub Pages":"Activar GitHub Pages"}
               </button>
-              <button type="button" id="btn-refresh-pages" class="btn btn-sm btn-outline-uptpc" ${!e||m||u?"disabled":""}>
-                <i class="bi bi-arrow-clockwise me-1"></i>${m?"Consultando...":"Actualizar estado"}
+              <button type="button" id="btn-refresh-pages" class="btn btn-sm btn-outline-uptpc" ${!e||l||u?"disabled":""}>
+                <i class="bi bi-arrow-clockwise me-1"></i>${l?"Consultando...":"Actualizar estado"}
               </button>
             </div>
             ${p?'<div class="small text-muted mb-2"><i class="bi bi-lock me-1"></i>Olimpiada cerrada: solo un administrador puede cambiar Pages.</div>':""}
@@ -610,7 +627,7 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
             <strong><i class="bi bi-lightbulb me-1 text-warning"></i>Consejos clave para que no d\xE9 error 404 ni estilos rotos:</strong>
             <ul class="mb-0 ps-3 mt-1">
               <li>La rama elegida debe tener un archivo <code>index.html</code> dentro de la carpeta seleccionada (si usas <code>produccion</code>, cr\xE9ala o sube all\xED tu build; el bot\xF3n la crea desde <code>main</code> si no existe).</li>
-              <li>Tu web cargar\xE1 bajo <code>/${n(r)}/</code>: en HTML usa rutas relativas (<code>./estilos.css</code>, <code>./app.js</code>, NO <code>/estilos.css</code>).</li>
+              <li>Tu web cargar\xE1 bajo <code>/${r(n)}/</code>: en HTML usa rutas relativas (<code>./estilos.css</code>, <code>./app.js</code>, NO <code>/estilos.css</code>).</li>
               <li>Si usas <strong>Vite / React / Vue</strong>, configura <code>base: './'</code> en <code>vite.config.*</code> antes de compilar.</li>
             </ul>
           </div>
@@ -632,11 +649,11 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
             <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
                 <span class="fw-bold small">Comandos para publicar en Vercel</span>
-                <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${n(y)}">
+                <button type="button" class="btn btn-xs btn-outline-uptpc js-copy-text" data-copy-text="${r(v)}">
                   <i class="bi bi-clipboard me-1"></i>Copiar comandos
                 </button>
               </div>
-              <div class="code-snippet mb-0">${n(y)}</div>
+              <div class="code-snippet mb-0">${r(v)}</div>
             </div>
           </div>
           <div class="alert alert-light border small mb-0">
@@ -648,7 +665,7 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
           </div>
         </div>
       </div>
-    </div>`}function C(){let e=document.getElementById("portal-repo-spotlight"),a=document.getElementById("portal-repo-spotlight-body"),t=document.getElementById("git-guide-personalized-box"),i=document.getElementById("git-mode-https"),r=document.getElementById("git-mode-ssh");if(i?.classList.toggle("active",s.gitProtocolMode==="https"),r?.classList.toggle("active",s.gitProtocolMode==="ssh"),!s.participant){e?.classList.add("d-none"),a&&(a.innerHTML=""),t&&(t.innerHTML=""),Ce(null,void 0);return}let o=A(),d=B(),l=me(),m=l?null:s.myTeams[0]??null;l&&!s.pagesByTeamId[l.id]&&s.pagesLoadingTeamId!==l.id&&!s.pagesErrorByTeamId[l.id]&&He(l.id);let u=l?s.pagesByTeamId[l.id]:void 0,p=s.participant.githubUsername,g=Math.max(1,o?.maxReposPerCaptain??1),y=d.filter(f=>j(f.members,p)).length,v=!!(o&&o.status==="ACTIVE")&&g>1&&y<g,x=s.participant.displayName||p,T=l?.members.find(f=>f.github.toLowerCase()===p.toLowerCase()),M=T?.isCaptain?"Capit\xE1n del Equipo":T?.role||"Integrante",b=ge({repoSlug:l?.githubRepo,repoUrl:l?.githubUrl,githubUsername:p,displayName:x,protocol:s.gitProtocolMode});if(e&&a&&(e.classList.remove("d-none"),l?a.innerHTML=`
+    </div>`}function P(){let e=document.getElementById("portal-repo-spotlight"),t=document.getElementById("portal-repo-spotlight-body"),a=document.getElementById("git-guide-personalized-box"),i=document.getElementById("git-mode-https"),n=document.getElementById("git-mode-ssh");if(i?.classList.toggle("active",s.gitProtocolMode==="https"),n?.classList.toggle("active",s.gitProtocolMode==="ssh"),!s.participant){e?.classList.add("d-none"),t&&(t.innerHTML=""),a&&(a.innerHTML=""),_e(null,void 0);return}let o=A(),d=j(),m=Z(),l=m?null:s.myTeams[0]??null;m&&!s.pagesByTeamId[m.id]&&s.pagesLoadingTeamId!==m.id&&!s.pagesErrorByTeamId[m.id]&&Ye(m.id);let u=m?s.pagesByTeamId[m.id]:void 0,p=s.participant.githubUsername,g=Math.max(1,o?.maxReposPerCaptain??1),v=d.filter(x=>N(x.members,p)).length,b=!!(o&&o.status==="ACTIVE")&&g>1&&v<g,$=s.participant.displayName||p,w=m?.members.find(x=>x.github.toLowerCase()===p.toLowerCase()),h=m?N(m.members,p):!1,T=h?"Capit\xE1n del Equipo":w?.role||"Integrante",f=Re({repoSlug:m?.githubRepo,repoUrl:m?.githubUrl,githubUsername:p,displayName:$,protocol:s.gitProtocolMode});if(e&&t&&(e.classList.remove("d-none"),m?t.innerHTML=`
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
           <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -656,41 +673,41 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
                 <i class="bi bi-git me-1"></i>TU REPOSITORIO DE TRABAJO
               </span>
               <span class="badge bg-primary-subtle border border-primary-subtle">
-                <i class="bi bi-person-badge me-1"></i>@${n(p)} &bull; ${n(M)}
+                <i class="bi bi-person-badge me-1"></i>@${r(p)} &bull; ${r(T)}
               </span>
-              ${g>1?`<span class="badge bg-info-subtle border border-info-subtle">Repos capit\xE1n: ${y}/${g}</span>`:""}
-              ${u?.enabled&&u.htmlUrl?`<a href="${n(u.htmlUrl)}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
+              ${g>1?`<span class="badge bg-info-subtle border border-info-subtle">Repos capit\xE1n: ${v}/${g}</span>`:""}
+              ${u?.enabled&&u.htmlUrl?`<a href="${r(u.htmlUrl)}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
                        <i class="bi bi-globe2 me-1"></i>GitHub Pages en vivo
                      </a>`:""}
             </div>
             ${d.length>1?`<div class="mb-2" style="max-width: 360px;">
                      <select class="form-select form-select-sm js-active-team-select" aria-label="Seleccionar repositorio activo">
-                       ${d.map(f=>`<option value="${f.id}" ${f.id===l.id?"selected":""}>${n(f.teamName)} \u2014 UPTPC/${n(f.githubRepo)}</option>`).join("")}
+                       ${d.map(x=>`<option value="${x.id}" ${x.id===m.id?"selected":""}>${r(x.teamName)} \u2014 UPTPC/${r(x.githubRepo)}</option>`).join("")}
                      </select>
                    </div>`:""}
             <h2 class="h4 fw-bold mb-1 text-break">
-              <a href="${n(b.repoUrl)}" target="_blank" rel="noopener" class="text-decoration-none text-neon-cyan">
-                <i class="bi bi-github me-2"></i>UPTPC/${n(b.repoSlug)}
+              <a href="${r(f.repoUrl)}" target="_blank" rel="noopener" class="text-decoration-none text-neon-cyan">
+                <i class="bi bi-github me-2"></i>UPTPC/${r(f.repoSlug)}
               </a>
             </h2>
             <div class="small text-muted">
-              Proyecto: <strong class="text-dark">${n(l.projectName)}</strong> &bull;
-              Equipo: <strong class="text-dark">${n(l.teamName)}</strong>
-              ${o?` &bull; ${n(o.name)}`:""}
+              Proyecto: <strong class="text-dark">${r(m.projectName)}</strong> &bull;
+              Equipo: <strong class="text-dark">${r(m.teamName)}</strong>
+              ${o?` &bull; ${r(o.name)}`:""}
             </div>
             <div class="small mt-2">
               <span class="text-muted">Direcci\xF3n Git (${s.gitProtocolMode.toUpperCase()}):</span>
-              <code class="ms-1 text-break">${n(b.cloneUrl)}</code>
+              <code class="ms-1 text-break">${r(f.cloneUrl)}</code>
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center">
-            <a href="${n(b.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-olimpiadas-cta">
+            <a href="${r(f.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-olimpiadas-cta">
               <i class="bi bi-envelope-check me-1"></i>1. Aceptar Invitaci\xF3n
             </a>
-            <a href="${n(b.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
+            <a href="${r(f.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
               <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Repositorio
             </a>
-            <button type="button" class="btn btn-sm btn-outline-uptpc js-copy-text" data-copy-text="${n(b.cloneUrl)}">
+            <button type="button" class="btn btn-sm btn-outline-uptpc js-copy-text" data-copy-text="${r(f.cloneUrl)}">
               <i class="bi bi-clipboard me-1"></i>Copiar URL ${s.gitProtocolMode.toUpperCase()}
             </button>
             <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-git-guide">
@@ -699,43 +716,46 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
             <button type="button" class="btn btn-sm btn-outline-uptpc js-goto-deploy-guide">
               <i class="bi bi-globe2 me-1"></i>Publicar Web (Pages/Vercel)
             </button>
-            ${v?`<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab">
-                     <i class="bi bi-plus-circle me-1"></i>Crear otro repo (${y}/${g})
+            ${h?`<button type="button" class="btn btn-sm btn-outline-uptpc js-edit-active-team" data-team-id="${m.id}">
+                     <i class="bi bi-pencil-square me-1"></i>Editar Equipo / Integrantes
+                   </button>`:""}
+            ${b?`<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab">
+                     <i class="bi bi-plus-circle me-1"></i>Crear otro repo (${v}/${g})
                    </button>`:""}
           </div>
-        </div>`:m?a.innerHTML=`
+        </div>`:l?t.innerHTML=`
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
             <span class="badge bg-warning-subtle border border-warning-subtle mb-2">
               <i class="bi bi-arrow-left-right me-1"></i>EQUIPO EN OTRA OLIMPIADA
             </span>
             <div class="fw-bold">
-              @${n(p)}, a\xFAn no tienes repositorio en ${o?`"${n(o.name)}"`:"esta olimpiada"}.
+              @${r(p)}, a\xFAn no tienes repositorio en ${o?`"${r(o.name)}"`:"esta olimpiada"}.
             </div>
             <div class="small text-muted mt-1">
-              Tu repositorio activo est\xE1 en <strong>${n(m.olympiadName)}</strong>:
-              <a href="${n(m.githubUrl)}" target="_blank" rel="noopener" class="fw-semibold text-decoration-none">
-                UPTPC/${n(m.githubRepo)}
+              Tu repositorio activo est\xE1 en <strong>${r(l.olympiadName)}</strong>:
+              <a href="${r(l.githubUrl)}" target="_blank" rel="noopener" class="fw-semibold text-decoration-none">
+                UPTPC/${r(l.githubRepo)}
               </a>
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-uptpc js-switch-olympiad" data-switch-olympiad="${m.olympiadId}">
-              <i class="bi bi-award me-1"></i>Cambiar a ${n(m.olympiadName)}
+            <button type="button" class="btn btn-sm btn-uptpc js-switch-olympiad" data-switch-olympiad="${l.olympiadId}">
+              <i class="bi bi-award me-1"></i>Cambiar a ${r(l.olympiadName)}
             </button>
             ${o?.status==="ACTIVE"?'<button type="button" class="btn btn-sm btn-outline-uptpc js-goto-register-tab"><i class="bi bi-rocket-takeoff me-1"></i>Registrar aqu\xED</button>':""}
           </div>
-        </div>`:a.innerHTML=`
+        </div>`:t.innerHTML=`
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
             <span class="badge bg-primary-subtle border border-primary-subtle mb-2">
               <i class="bi bi-compass me-1"></i>PRIMER PASO PARA PARTICIPAR
             </span>
             <div class="fw-bold">
-              \xA1Hola @${n(p)}! A\xFAn no tienes un repositorio asignado para trabajar.
+              \xA1Hola @${r(p)}! A\xFAn no tienes un repositorio asignado para trabajar.
             </div>
             <div class="small text-muted mt-1">
-              Para crear tu repositorio oficial en <code>UPTPC/</code>, registra tu equipo o p\xEDdele al <strong>Capit\xE1n</strong> de tu grupo que agregue tu usuario <code>@${n(p)}</code>.
+              Para crear tu repositorio oficial en <code>UPTPC/</code>, registra tu equipo o p\xEDdele al <strong>Capit\xE1n</strong> de tu grupo que agregue tu usuario <code>@${r(p)}</code>.
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2">
@@ -744,22 +764,22 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
               <i class="bi bi-terminal me-1"></i>Ver Gu\xEDa Git
             </button>
           </div>
-        </div>`),t){let f=b.hasRepo?`
+        </div>`),a){let x=f.hasRepo?`
         <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="small">
               <div class="fw-bold text-neon-cyan">
-                <i class="bi bi-person-check-fill me-1"></i>Comandos listos para @${n(p)}
+                <i class="bi bi-person-check-fill me-1"></i>Comandos listos para @${r(p)}
               </div>
               <div class="mt-1">
                 Repositorio destino:
-                <a href="${n(b.repoUrl)}" target="_blank" rel="noopener" class="fw-bold text-decoration-none">
-                  UPTPC/${n(b.repoSlug)}
+                <a href="${r(f.repoUrl)}" target="_blank" rel="noopener" class="fw-bold text-decoration-none">
+                  UPTPC/${r(f.repoSlug)}
                 </a>
               </div>
             </div>
             <div class="d-flex flex-wrap gap-1">
-              <button type="button" class="btn btn-xs btn-uptpc js-copy-text" data-copy-text="${n(b.fullScript)}">
+              <button type="button" class="btn btn-xs btn-uptpc js-copy-text" data-copy-text="${r(f.fullScript)}">
                 <i class="bi bi-clipboard-check me-1"></i>Copiar todos los pasos
               </button>
             </div>
@@ -767,54 +787,54 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
         </div>`:`
         <div class="alert alert-warning small mb-3">
           <div class="fw-bold mb-1">
-            <i class="bi bi-exclamation-triangle-fill me-1"></i>A\xFAn no tienes repositorio en esta olimpiada (@${n(p)})
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>A\xFAn no tienes repositorio en esta olimpiada (@${r(p)})
           </div>
           <div>
             Los ejemplos debajo usan <code>&lt;tu-repo&gt;</code>. Registra tu equipo (o \xFAnete con tu Capit\xE1n) y esta gu\xEDa se actualizar\xE1 autom\xE1ticamente con el enlace real de tu proyecto.
           </div>
-          ${m?`<button type="button" class="btn btn-xs btn-uptpc mt-2 js-switch-olympiad" data-switch-olympiad="${m.olympiadId}"><i class="bi bi-award me-1"></i>Usar mi repo de ${n(m.olympiadName)} (UPTPC/${n(m.githubRepo)})</button>`:""}
-        </div>`,L=`
+          ${l?`<button type="button" class="btn btn-xs btn-uptpc mt-2 js-switch-olympiad" data-switch-olympiad="${l.olympiadId}"><i class="bi bi-award me-1"></i>Usar mi repo de ${r(l.olympiadName)} (UPTPC/${r(l.githubRepo)})</button>`:""}
+        </div>`,y=`
       <div class="p-3 rounded border" style="border-color: var(--uptpc-blue-border) !important;">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
           <div class="fw-bold small">
             <span class="badge bg-primary me-1">Paso 1</span>Acepta tu invitaci\xF3n en GitHub (Obligatorio)
           </div>
-          <a href="${n(b.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-olimpiadas-cta">
+          <a href="${r(f.invitationsUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-olimpiadas-cta">
             <i class="bi bi-envelope-check me-1"></i>Abrir Invitaciones
           </a>
         </div>
         <div class="small text-muted">
           Antes de hacer <code>git push</code>, entra a
-          <a href="${n(b.invitationsUrl)}" target="_blank" rel="noopener" class="text-break">${n(b.invitationsUrl)}</a>
+          <a href="${r(f.invitationsUrl)}" target="_blank" rel="noopener" class="text-break">${r(f.invitationsUrl)}</a>
           y pulsa <strong>Accept invitation</strong>. Sin esto, GitHub bloquear\xE1 tus subidas.
         </div>
-      </div>`;t.innerHTML=`
-      ${f}
+      </div>`;a.innerHTML=`
+      ${x}
       <div class="d-flex flex-column gap-2 mb-3">
-        ${L}
-        ${q({stepNumber:2,title:"Configura tu usuario (solo la primera vez en esa PC)",hint:`Si usas el correo de tu cuenta GitHub (o <code>${n(b.gitUserEmailHint)}</code>), tus commits contar\xE1n para <strong>@${n(p)}</strong> en la Tabla de Avances.`,commands:b.firstTimeConfigCommands})}
-        ${q({stepNumber:3,title:`Descarga (clona) tu repositorio en tu PC (${s.gitProtocolMode.toUpperCase()})`,hint:s.gitProtocolMode==="https"?"Si Git te pide contrase\xF1a por HTTPS, pega tu <strong>Personal Access Token (PAT)</strong> de GitHub o inicia sesi\xF3n en VS Code.":"Usa este comando si ya agregaste tu llave p\xFAblica SSH en tu cuenta de GitHub.",commands:b.cloneCommands})}
-        ${q({stepNumber:4,title:"Crea tu rama de trabajo (opcional: avance o produccion)",hint:"Trabajar en <code>avance</code> evita da\xF1ar <code>main</code> mientras pruebas cambios.",commands:b.workBranchCommands})}
-        ${q({stepNumber:5,title:"Guarda tus cambios y s\xFAbelos a GitHub",hint:"Ejecuta estos comandos cada vez que completes una mejora.",commands:b.saveAndPushCommands})}
-        ${q({stepNumber:6,title:"Entrega final en la rama oficial main (la \xFAnica que se eval\xFAa)",hint:"Antes del cierre, fusiona tu trabajo en <code>main</code> y s\xFAbelo.",commands:b.deliverMainCommands})}
+        ${y}
+        ${_({stepNumber:2,title:"Configura tu usuario (solo la primera vez en esa PC)",hint:`Si usas el correo de tu cuenta GitHub (o <code>${r(f.gitUserEmailHint)}</code>), tus commits contar\xE1n para <strong>@${r(p)}</strong> en la Tabla de Avances.`,commands:f.firstTimeConfigCommands})}
+        ${_({stepNumber:3,title:`Descarga (clona) tu repositorio en tu PC (${s.gitProtocolMode.toUpperCase()})`,hint:s.gitProtocolMode==="https"?"Si Git te pide contrase\xF1a por HTTPS, pega tu <strong>Personal Access Token (PAT)</strong> de GitHub o inicia sesi\xF3n en VS Code.":"Usa este comando si ya agregaste tu llave p\xFAblica SSH en tu cuenta de GitHub.",commands:f.cloneCommands})}
+        ${_({stepNumber:4,title:"Crea tu rama de trabajo (opcional: avance o produccion)",hint:"Trabajar en <code>avance</code> evita da\xF1ar <code>main</code> mientras pruebas cambios.",commands:f.workBranchCommands})}
+        ${_({stepNumber:5,title:"Guarda tus cambios y s\xFAbelos a GitHub",hint:"Ejecuta estos comandos cada vez que completes una mejora.",commands:f.saveAndPushCommands})}
+        ${_({stepNumber:6,title:"Entrega final en la rama oficial main (la \xFAnica que se eval\xFAa)",hint:"Antes del cierre, fusiona tu trabajo en <code>main</code> y s\xFAbelo.",commands:f.deliverMainCommands})}
       </div>
       <div class="alert alert-light border small mb-0">
         <i class="bi bi-info-circle me-1 text-primary"></i>
         Despu\xE9s de hacer <code>git push</code>, entra a <strong>Tabla de Avances</strong> y presiona <strong>Sincronizar desde GitHub</strong> para ver tus commits en Turso.
-      </div>`}Ce(l,o?.status)}function ue(){Xe();let e=A();if(e&&K(e),C(),!s.participant)return;let a=c("participant-avatar");s.participant.avatarUrl?(a.src=s.participant.avatarUrl,a.classList.remove("d-none")):a.classList.add("d-none"),c("participant-identity").textContent=`${s.participant.displayName} (@${s.participant.githubUsername})`,c("participant-auth-mode").textContent=s.participant.authMode==="github_oauth"?"Conectado con GitHub \u2022 Acceso habilitado a inscripci\xF3n, l\xEDnea de tiempo y clasificaci\xF3n":"Sesi\xF3n verificada \u2022 Acceso habilitado a avances de tu repositorio";let t=c("my-teams-list");if(s.myTeams.length===0){t.innerHTML=`
+      </div>`}_e(m,o?.status)}function Ee(){ht();let e=A();if(e&&W(e),P(),!s.participant)return;let t=c("participant-avatar");s.participant.avatarUrl?(t.src=s.participant.avatarUrl,t.classList.remove("d-none")):t.classList.add("d-none"),c("participant-identity").textContent=`${s.participant.displayName} (@${s.participant.githubUsername})`,c("participant-auth-mode").textContent=s.participant.authMode==="github_oauth"?"Conectado con GitHub \u2022 Acceso habilitado a inscripci\xF3n, l\xEDnea de tiempo y clasificaci\xF3n":"Sesi\xF3n verificada \u2022 Acceso habilitado a avances de tu repositorio";let a=c("my-teams-list");if(s.myTeams.length===0){a.innerHTML=`
       <div class="col-12 small text-muted">
-        Tu usuario <code>@${n(s.participant.githubUsername)}</code> a\xFAn no pertenece a un equipo inscrito. Completa el formulario de <strong>Registrar Equipo</strong> abajo para crear tu repositorio en <code>UPTPC/</code>.
-      </div>`;return}t.innerHTML=s.myTeams.map(i=>{let r=j(i.members,s.participant?.githubUsername||""),o=r?'<span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill me-1"></i>Capit\xE1n</span>':"",d=r?`<button type="button" class="btn btn-sm btn-outline-uptpc btn-manage-team-members" data-olympiad-id="${i.olympiadId}" data-team-id="${i.id}">
+        Tu usuario <code>@${r(s.participant.githubUsername)}</code> a\xFAn no pertenece a un equipo inscrito. Completa el formulario de <strong>Registrar Equipo</strong> abajo para crear tu repositorio en <code>UPTPC/</code>.
+      </div>`;return}a.innerHTML=s.myTeams.map(i=>{let n=N(i.members,s.participant?.githubUsername||""),o=n?'<span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill me-1"></i>Capit\xE1n</span>':"",d=n?`<button type="button" class="btn btn-sm btn-outline-uptpc btn-manage-team-members" data-olympiad-id="${i.olympiadId}" data-team-id="${i.id}">
              <i class="bi bi-people-fill me-1"></i>Gestionar Equipo
            </button>`:"";return`
     <div class="col-md-6">
       <div class="p-2 rounded border d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
         <div class="small">
-          <div class="fw-bold" style="color: var(--uptpc-blue);">${n(i.projectName)} <span class="text-muted fw-normal">(${n(i.teamName)})</span>${o}</div>
-          <div class="text-muted">${n(i.olympiadName)} \u2022 ${n(i.olympiadCategory)}</div>
+          <div class="fw-bold" style="color: var(--uptpc-blue);">${r(i.projectName)} <span class="text-muted fw-normal">(${r(i.teamName)})</span>${o}</div>
+          <div class="text-muted">${r(i.olympiadName)} \u2022 ${r(i.olympiadCategory)}</div>
           <div class="mt-1 d-flex flex-wrap align-items-center gap-1">
-            <a href="${n(i.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold me-1">
-              <i class="bi bi-github me-1"></i>UPTPC/${n(i.githubRepo)}
+            <a href="${r(i.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none fw-semibold me-1">
+              <i class="bi bi-github me-1"></i>UPTPC/${r(i.githubRepo)}
             </a>
             <span class="badge bg-primary-subtle text-primary">${i.activity.commits} Commits</span>
             <span class="badge bg-info-subtle text-info-emphasis">${i.activity.branches} Ramas</span>
@@ -828,21 +848,21 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
           </button>
         </div>
       </div>
-    </div>`}).join(""),t.querySelectorAll(".btn-view-my-progress").forEach(i=>{i.addEventListener("click",()=>{let r=i,o=Number(r.dataset.olympiadId),d=Number(r.dataset.teamId);o&&d&&de(o,d,!1)})}),t.querySelectorAll(".btn-manage-team-members").forEach(i=>{i.addEventListener("click",()=>{let o=Number(i.dataset.teamId),d=s.myTeams.find(m=>m.id===o);if(!d)return;let l=s.olympiads.find(m=>m.id===d.olympiadId);$e({team:d,maxMembers:l?.maxMembers??4,onSaved:async()=>{await G(),await I()}})})})}async function G(){let e=await w("/my-teams");s.participant=e.participant,s.myTeams=e.teams,ue()}async function Re(){let e=await w("/auth/github/status");s.oauthEnabled=e.oauthEnabled,s.participant=e.participant,s.participant?await G():ue()}function Ie(){let e=Ee(s.rubrics),a=s.rubrics.length,t=`${a} ${a===1?"criterio":"criterios"} \u2022 Total: ${e} pts`,i=document.getElementById("portal-register-rubrics-badge"),r=document.getElementById("portal-register-rubrics-list");i&&(i.textContent=`Total: ${e} pts`),r&&(r.innerHTML=we(s.rubrics));let o=document.getElementById("portal-rules-rubrics-badge"),d=document.getElementById("portal-rules-rubrics-container");o&&(o.textContent=t),d&&(d.innerHTML=ae(s.rubrics));let l=document.getElementById("portal-leaderboard-rubrics-badge"),m=document.getElementById("portal-leaderboard-rubrics-container");l&&(l.textContent=t),m&&(m.innerHTML=ae(s.rubrics))}async function z(){if(!s.selectedOlympiadId){s.rubrics=[],s.rubricsOlympiadId=null,Ie();return}let e=s.selectedOlympiadId,a=await w(`/rubrics?olympiadId=${e}`);s.rubrics=a.rubrics,s.rubricsOlympiadId=e,Ie()}async function W(){let e=c("leaderboard-body");if(!s.selectedOlympiadId){s.teams=[],e.innerHTML=te([]);return}let a=await w(`/teams?olympiadId=${s.selectedOlympiadId}`);s.teams=a.teams;let t=new Set(s.myTeams.map(i=>i.id));e.innerHTML=te(s.teams,{inspectableTeamIds:t,highlightTeamIds:t,olympiadStatus:A()?.status}),Te(e,s.teams,i=>{!s.selectedOlympiadId||!t.has(i.id)||le({olympiadId:s.selectedOlympiadId,teamId:i.id,projectName:i.projectName,teamName:i.teamName,githubRepo:i.githubRepo,githubUrl:i.githubUrl,canSync:!0,onAfterSync:()=>I()})})}function ke(){let e=c("progress-timeline-container"),a=s.lastProgress;if(!a){e.innerHTML="";return}e.innerHTML=oe(a.logs,{typeFilter:s.timelineTypeFilter,userFilter:s.timelineUserFilter,branchFilter:s.timelineBranchFilter})}function Ze(e){let a=c("progress-all-teams-summary-body");if(e.length===0){a.innerHTML=`
+    </div>`}).join(""),a.querySelectorAll(".btn-view-my-progress").forEach(i=>{i.addEventListener("click",()=>{let n=i,o=Number(n.dataset.olympiadId),d=Number(n.dataset.teamId);o&&d&&he(o,d,!1)})}),a.querySelectorAll(".btn-manage-team-members").forEach(i=>{i.addEventListener("click",()=>{let o=Number(i.dataset.teamId),d=s.myTeams.find(m=>m.id===o);d&&pe({team:d,maxMembers:Je(d),onSaved:async(m,l)=>{xe(l),await G(),await I()}})})})}async function G(){let e=await M("/my-teams");s.participant=e.participant,s.myTeams=e.teams,Ee()}async function Ze(){let e=await M("/auth/github/status");s.oauthEnabled=e.oauthEnabled,s.participant=e.participant,s.participant?await G():Ee()}function Ve(){let e=ze(s.rubrics),t=s.rubrics.length,a=`${t} ${t===1?"criterio":"criterios"} \u2022 Total: ${e} pts`,i=document.getElementById("portal-register-rubrics-badge"),n=document.getElementById("portal-register-rubrics-list");i&&(i.textContent=`Total: ${e} pts`),n&&(n.innerHTML=qe(s.rubrics));let o=document.getElementById("portal-rules-rubrics-badge"),d=document.getElementById("portal-rules-rubrics-container");o&&(o.textContent=a),d&&(d.innerHTML=ce(s.rubrics));let m=document.getElementById("portal-leaderboard-rubrics-badge"),l=document.getElementById("portal-leaderboard-rubrics-container");m&&(m.textContent=a),l&&(l.innerHTML=ce(s.rubrics))}async function V(){if(!s.selectedOlympiadId){s.rubrics=[],s.rubricsOlympiadId=null,Ve();return}let e=s.selectedOlympiadId,t=await M(`/rubrics?olympiadId=${e}`);s.rubrics=t.rubrics,s.rubricsOlympiadId=e,Ve()}async function ee(){let e=c("leaderboard-body");if(!s.selectedOlympiadId){s.teams=[],e.innerHTML=le([]);return}let t=await M(`/teams?olympiadId=${s.selectedOlympiadId}`);s.teams=t.teams;let a=new Set(s.myTeams.map(i=>i.id));e.innerHTML=le(s.teams,{inspectableTeamIds:a,highlightTeamIds:a,olympiadStatus:A()?.status}),je(e,s.teams,i=>{!s.selectedOlympiadId||!a.has(i.id)||fe({olympiadId:s.selectedOlympiadId,teamId:i.id,projectName:i.projectName,teamName:i.teamName,githubRepo:i.githubRepo,githubUrl:i.githubUrl,canSync:!0,onAfterSync:()=>I()})})}function et(){let e=c("progress-timeline-container"),t=s.lastProgress;if(!t){e.innerHTML="";return}e.innerHTML=ve(t.logs,{typeFilter:s.timelineTypeFilter,userFilter:s.timelineUserFilter,branchFilter:s.timelineBranchFilter})}function Mt(e){let t=c("progress-all-teams-summary-body");if(e.length===0){t.innerHTML=`
       <tr>
         <td colspan="6" class="text-center text-muted py-3 small">
           A\xFAn no hay grupos registrados en esta olimpiada.
         </td>
-      </tr>`;return}let t=new Set(s.myTeams.map(i=>i.id));a.innerHTML=e.map(i=>{let r=t.has(i.teamId),o=r?'<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>':"",d=r?` <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-summary-open-modal" data-team-id="${i.teamId}">
+      </tr>`;return}let a=new Set(s.myTeams.map(i=>i.id));t.innerHTML=e.map(i=>{let n=a.has(i.teamId),o=n?'<span class="badge bg-primary ms-1" style="font-size: 0.68rem;">Tu equipo</span>':"",d=n?` <button type="button" class="btn btn-xs btn-outline-uptpc ms-1 js-summary-open-modal" data-team-id="${i.teamId}">
               <i class="bi bi-diagram-3 me-1"></i>Modal
             </button>`:"";return`
-        <tr class="${r?"table-primary uptpc-my-team-row":""}">
+        <tr class="${n?"table-primary uptpc-my-team-row":""}">
           <td>
-            <div class="fw-bold text-break" style="font-size: 0.86rem;">${n(i.teamName)}${o}${d}</div>
+            <div class="fw-bold text-break" style="font-size: 0.86rem;">${r(i.teamName)}${o}${d}</div>
             <div class="text-muted text-break" style="font-size: 0.76rem;">
-              ${n(i.projectName)} \u2022
-              <a href="${n(i.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">
-                UPTPC/${n(i.githubRepo)}
+              ${r(i.projectName)} \u2022
+              <a href="${r(i.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">
+                UPTPC/${r(i.githubRepo)}
               </a>
             </div>
           </td>
@@ -850,23 +870,23 @@ npx vercel --prod`;i&&(i.className="badge border",e?u?(i.classList.add("bg-info-
           <td class="text-center"><span class="badge bg-success-subtle text-success" style="font-size: 0.78rem;">${i.totalMerges}</span></td>
           <td class="text-center"><span class="badge bg-info-subtle text-info-emphasis" style="font-size: 0.78rem;">${i.activeBranches}</span></td>
           <td class="text-center"><span class="badge bg-danger-subtle text-danger" style="font-size: 0.78rem;">${i.deletedBranches}</span></td>
-          <td class="text-break">${i.mostActiveBranch?`<code style="font-size: 0.76rem;">\u2B50 ${n(i.mostActiveBranch)}</code>`:'<span class="text-muted small">\u2014</span>'}</td>
-        </tr>`}).join(""),a.querySelectorAll(".js-summary-open-modal").forEach(i=>{i.addEventListener("click",()=>{let r=Number(i.dataset.teamId),o=e.find(d=>d.teamId===r);!o||!s.selectedOlympiadId||!t.has(r)||le({olympiadId:s.selectedOlympiadId,teamId:o.teamId,projectName:o.projectName,teamName:o.teamName,githubRepo:o.githubRepo,githubUrl:o.githubUrl,canSync:!0,onAfterSync:()=>I()})})})}function D(e,a){if(s.lastProgress=e,Ze(e.teamSummaries),!a)return;c("progress-kpis").innerHTML=se(e.totals);let t=c("progress-members-cards");c("btn-clear-user-filter").classList.toggle("d-none",!s.timelineUserFilter),t.innerHTML=re(e.userSummaries,s.timelineUserFilter),t.querySelectorAll(".member-contrib-card").forEach(d=>{d.addEventListener("click",()=>{let l=d.dataset.username||"";s.timelineUserFilter=s.timelineUserFilter.toLowerCase()===l.toLowerCase()?"":l,D(e,!0)})});let r=c("progress-branches-cards");c("btn-clear-branch-filter").classList.toggle("d-none",!s.timelineBranchFilter),r.innerHTML=ne(e.branchInsights,s.timelineBranchFilter),r.querySelectorAll(".branch-card-clickable").forEach(d=>{d.addEventListener("click",()=>{let l=d.dataset.branch||"";s.timelineBranchFilter=s.timelineBranchFilter===l?"":l,D(e,!0)})}),ke()}async function J(){if(!s.selectedOlympiadId)return;Se();let e=s.activeMyTeamId,a=new URLSearchParams({olympiadId:String(s.selectedOlympiadId)});e&&a.set("teamId",String(e));let t=await w(`/progress?${a.toString()}`);D(t,!!e)}async function et(e){if(e.preventDefault(),!s.selectedOlympiadId){$("portal-alert","Debes seleccionar una olimpiada activa.","warning");return}let a=c("reg-project-name").value.trim(),t=c("reg-team-name").value.trim(),i=c("reg-description").value.trim(),r=[];document.querySelectorAll(".member-row").forEach((l,m)=>{let u=l.querySelector(".member-name").value.trim(),p=l.querySelector(".member-github").value.trim().replace(/^@+/,""),g=l.querySelector(".member-role")?.value.trim()||"";u&&p&&r.push({name:u,github:p,...g?{role:g}:{},...m===0?{isCaptain:!0}:{}})});let o=c("btn-register-submit"),d=c("register-loading");o.disabled=!0,d.classList.remove("d-none");try{let l=await w("/teams/register",{method:"POST",body:{olympiadId:s.selectedOlympiadId,projectName:a,teamName:t,description:i,members:r}}),m=l.collaborators.map(p=>{let g=p.status==="invited"||p.status==="already_collaborator"?"bg-success":"bg-warning text-dark",y=p.status==="invited"?"Invitaci\xF3n enviada":p.status==="already_collaborator"?"Colaborador activo":p.detail||p.status;return`<li><code>@${n(p.username)}</code> \u2014 <span class="badge ${g}">${n(y)}</span></li>`}).join(""),u=c("register-result");u.classList.remove("d-none"),u.innerHTML=`
+          <td class="text-break">${i.mostActiveBranch?`<code style="font-size: 0.76rem;">\u2B50 ${r(i.mostActiveBranch)}</code>`:'<span class="text-muted small">\u2014</span>'}</td>
+        </tr>`}).join(""),t.querySelectorAll(".js-summary-open-modal").forEach(i=>{i.addEventListener("click",()=>{let n=Number(i.dataset.teamId),o=e.find(d=>d.teamId===n);!o||!s.selectedOlympiadId||!a.has(n)||fe({olympiadId:s.selectedOlympiadId,teamId:o.teamId,projectName:o.projectName,teamName:o.teamName,githubRepo:o.githubRepo,githubUrl:o.githubUrl,canSync:!0,onAfterSync:()=>I()})})})}function X(e,t){if(s.lastProgress=e,Mt(e.teamSummaries),!t)return;c("progress-kpis").innerHTML=ue(e.totals);let a=c("progress-members-cards");c("btn-clear-user-filter").classList.toggle("d-none",!s.timelineUserFilter),a.innerHTML=be(e.userSummaries,s.timelineUserFilter),a.querySelectorAll(".member-contrib-card").forEach(d=>{d.addEventListener("click",()=>{let m=d.dataset.username||"";s.timelineUserFilter=s.timelineUserFilter.toLowerCase()===m.toLowerCase()?"":m,X(e,!0)})});let n=c("progress-branches-cards");c("btn-clear-branch-filter").classList.toggle("d-none",!s.timelineBranchFilter),n.innerHTML=ge(e.branchInsights,s.timelineBranchFilter),n.querySelectorAll(".branch-card-clickable").forEach(d=>{d.addEventListener("click",()=>{let m=d.dataset.branch||"";s.timelineBranchFilter=s.timelineBranchFilter===m?"":m,X(e,!0)})}),et()}async function te(){if(!s.selectedOlympiadId)return;Qe();let e=s.activeMyTeamId,t=new URLSearchParams({olympiadId:String(s.selectedOlympiadId)});e&&t.set("teamId",String(e));let a=await M(`/progress?${t.toString()}`);X(a,!!e)}async function $t(e){if(e.preventDefault(),!s.selectedOlympiadId){C("portal-alert","Debes seleccionar una olimpiada activa.","warning");return}let t=c("reg-project-name").value.trim(),a=c("reg-team-name").value.trim(),i=c("reg-description").value.trim(),n=[],o=Array.from(document.querySelectorAll(".member-row"));for(let l=0;l<o.length;l++){let u=o[l],p=u.querySelector(".member-name").value.trim(),g=u.querySelector(".member-github").value.trim(),v=F(g),b=u.querySelector(".member-role")?.value.trim()||"";if(!(!p&&!g)){if(!p||!v){C("portal-alert",`Completa tanto el nombre completo como el usuario de GitHub en la fila de integrante #${l+1}.`,"warning");return}n.push({name:p,github:v,...b?{role:b}:{},...l===0?{isCaptain:!0}:{}})}}let d=c("btn-register-submit"),m=c("register-loading");d.disabled=!0,m.classList.remove("d-none");try{let l=await M("/teams/register",{method:"POST",body:{olympiadId:s.selectedOlympiadId,projectName:t,teamName:a,description:i,members:n}}),u=l.collaborators.map(g=>{let v=g.status==="invited"||g.status==="already_collaborator"?"bg-success":"bg-warning text-dark",b=g.status==="invited"?"Invitaci\xF3n enviada":g.status==="already_collaborator"?"Colaborador activo":g.detail||g.status;return`<li><code>@${r(g.username)}</code> \u2014 <span class="badge ${v}">${r(b)}</span></li>`}).join(""),p=c("register-result");p.classList.remove("d-none"),p.innerHTML=`
       <div class="alert alert-success border-success-subtle">
         <h3 class="h6 fw-bold mb-2"><i class="bi bi-check-circle-fill me-1"></i>\xA1Equipo registrado y repositorio creado en UPTPC!</h3>
         <p class="small mb-2">
           Repositorio oficial:
-          <a href="${n(l.team.githubUrl)}" target="_blank" rel="noopener" class="fw-bold">${n(l.team.githubUrl)}</a>
+          <a href="${r(l.team.githubUrl)}" target="_blank" rel="noopener" class="fw-bold">${r(l.team.githubUrl)}</a>
         </p>
         <p class="small mb-2">
           <strong>Paso obligatorio para cada integrante:</strong> aceptar la invitaci\xF3n en
-          <a href="${n(l.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${n(l.invitationsUrl)}</a>
+          <a href="${r(l.invitationsUrl)}" target="_blank" rel="noopener" class="fw-bold">${r(l.invitationsUrl)}</a>
         </p>
-        <ul class="small mb-3">${m}</ul>
-        <div class="code-snippet mb-0">git clone ${n(l.team.githubUrl)}.git
-cd ${n(l.team.githubRepo)}
+        <ul class="small mb-3">${u}</ul>
+        <div class="code-snippet mb-0">git clone ${r(l.team.githubUrl)}.git
+cd ${r(l.team.githubRepo)}
 git checkout -b avance
 git push -u origin avance</div>
       </div>
-    `,c("team-register-form").reset(),s.activeMyTeamId=l.team.id,await Re(),await I(),Z({title:"\xA1Equipo Registrado en UPTPC!",message:`Repositorio creado y vinculado a tu sesi\xF3n de GitHub. Ya puedes ver la l\xEDnea de tiempo y avances de "${l.team.teamName}".`,variant:"success",details:[{label:"Proyecto",value:l.team.projectName},{label:"Equipo",value:l.team.teamName},{label:"Repositorio",value:`UPTPC/${l.team.githubRepo}`}]},"portal-alert")}catch(l){Z({title:"No se pudo registrar el equipo",message:l instanceof Error?l.message:"Error registrando equipo.",variant:"danger"},"portal-alert")}finally{o.disabled=A()?.status!=="ACTIVE",d.classList.add("d-none")}}async function I(){await Promise.all([W(),z()]);let e=A();e&&K(e),C(),await J()}async function tt(){Le("portal"),V(),V(),c("btn-add-member").addEventListener("click",()=>V()),c("team-register-form").addEventListener("submit",i=>void et(i)),c("olympiad-select").addEventListener("change",i=>{let r=Number(i.target.value);s.selectedOlympiadId=r||null,s.activeMyTeamId=null,s.timelineUserFilter="",s.timelineBranchFilter="",X(),I()}),c("progress-team-filter").addEventListener("change",i=>{s.activeMyTeamId=Number(i.target.value)||null,s.timelineUserFilter="",s.timelineBranchFilter="",J()}),c("btn-clear-user-filter").addEventListener("click",()=>{s.timelineUserFilter="",s.lastProgress&&D(s.lastProgress,!!s.activeMyTeamId)}),c("btn-clear-branch-filter").addEventListener("click",()=>{s.timelineBranchFilter="",s.lastProgress&&D(s.lastProgress,!!s.activeMyTeamId)}),document.querySelectorAll(".timeline-type-btn").forEach(i=>{i.addEventListener("click",()=>{document.querySelectorAll(".timeline-type-btn").forEach(r=>r.classList.remove("active")),i.classList.add("active"),s.timelineTypeFilter=i.dataset.type||"ALL",ke()})}),c("btn-participant-logout").addEventListener("click",async()=>{await w("/auth/github/logout",{method:"POST"}),s.participant=null,s.myTeams=[],s.activeMyTeamId=null,s.rubrics=[],s.rubricsOlympiadId=null,s.pagesByTeamId={},s.pagesErrorByTeamId={},s.pagesLoadingTeamId=null,s.pagesSavingTeamId=null,ue()}),c("btn-sync-my-teams").addEventListener("click",async()=>{let r=B()[0]??s.myTeams[0];if(!r)return;let o=c("btn-sync-my-teams");o.disabled=!0;try{await de(r.olympiadId,r.id,!0),$("portal-alert","Commits, merges y ramas sincronizados desde GitHub hacia Turso.","success")}catch(d){$("portal-alert",d instanceof Error?d.message:"Error sincronizando avances.","danger")}finally{o.disabled=!1}}),c("btn-refresh-leaderboard").addEventListener("click",()=>void Promise.all([W(),z()]));let e=i=>{c("tab-btn-rules").click(),window.setTimeout(()=>{document.getElementById(i)?.scrollIntoView({behavior:"smooth",block:"start"})},150)};document.querySelectorAll(".js-goto-rules-rubrics").forEach(i=>{i.addEventListener("click",()=>e("portal-rules-rubrics-card"))}),c("git-mode-https").addEventListener("click",()=>{s.gitProtocolMode="https",C()}),c("git-mode-ssh").addEventListener("click",()=>{s.gitProtocolMode="ssh",C()}),document.addEventListener("click",i=>{let r=i.target;if(!r)return;let o=r.closest(".js-copy-text");if(o){let l=o.dataset.copyText??"";l&&Ke(o,l);return}if(r.closest("#btn-activate-pages")){let l=me();l&&Ye(l.id);return}if(r.closest("#btn-refresh-pages")){let l=me();l&&He(l.id,!0);return}if(r.closest(".js-goto-deploy-guide")){e("portal-deploy-card");return}if(r.closest(".js-goto-git-guide")){e("portal-git-guide-card");return}if(r.closest(".js-goto-register-tab")){c("tab-btn-register").click(),window.setTimeout(()=>{document.getElementById("tab-register")?.scrollIntoView({behavior:"smooth",block:"start"})},150);return}let d=r.closest(".js-switch-olympiad");if(d){let l=Number(d.dataset.switchOlympiad);l&&s.olympiads.some(m=>m.id===l)&&(s.selectedOlympiadId=l,s.activeMyTeamId=null,s.timelineUserFilter="",s.timelineBranchFilter="",X(),I())}}),document.addEventListener("change",i=>{let r=i.target;if(!r)return;if(r.id==="deploy-pages-branch"){let m=r.value;s.deployBranch=m==="main"?"main":"produccion";return}if(r.id==="deploy-pages-path"){let m=r.value;s.deployPath=m==="/docs"?"/docs":"/";return}let o=r.closest(".js-active-team-select");if(!o)return;let d=Number(o.value);if(!d)return;s.activeMyTeamId=d,s.timelineUserFilter="",s.timelineBranchFilter="";let l=A();l&&K(l),C(),J()}),document.querySelectorAll(".js-open-git-pdf-modal").forEach(i=>{i.addEventListener("click",()=>{ve({title:"Hoja de Referencia para GitHub Git (v1.1.1)",subtitle:"Gu\xEDa r\xE1pida oficial de comandos Git \u2022 2 p\xE1ginas",viewUrl:"/olimpiadas/api/resources/git-cheatsheet#view=FitH",downloadUrl:"/olimpiadas/api/resources/git-cheatsheet?download=1",downloadFileName:"Hoja-de-Referencia-GitHub-Git.pdf"})})}),c("btn-sync-progress").addEventListener("click",async()=>{if(!s.selectedOlympiadId)return;let i=c("btn-sync-progress");i.disabled=!0;try{let r=await w("/sync",{method:"POST",body:{olympiadId:s.selectedOlympiadId}});await I(),s.participant&&await G(),$("portal-alert",`Sincronizaci\xF3n completada: ${r.syncedTeams} equipo(s), ${r.newLogs} nuevo(s) evento(s) guardados en Turso.`,r.errors.length>0?"warning":"success")}catch(r){$("portal-alert",r instanceof Error?r.message:"Error sincronizando GitHub.","danger")}finally{i.disabled=!1}});let t=new URLSearchParams(window.location.search).get("oauth");t==="unconfigured"?$("portal-alert","Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesi\xF3n OAuth con GitHub.","warning"):t==="error"&&$("portal-alert","No se pudo completar el inicio de sesi\xF3n con GitHub. Intenta nuevamente.","danger");try{if(await Re(),!s.participant)return;let i=await w("/olympiads");if(s.olympiads=i.olympiads,X(),t==="ok"&&s.myTeams.length>0){let r=B()[0]??s.myTeams[0];await de(r.olympiadId,r.id,!0),$("portal-alert",`\xA1Bienvenido @${s.participant.githubUsername}! Mostrando la l\xEDnea de tiempo y avances de "${r.teamName}".`,"success")}else await I()}catch(i){$("portal-alert",i instanceof Error?i.message:"No se pudieron cargar las olimpiadas.","danger")}}tt();
+    `,c("team-register-form").reset(),Ke(),s.activeMyTeamId=l.team.id,s.inlineEditorLastAlertHtml="",await Ze(),await I(),re({title:"\xA1Equipo Registrado en UPTPC!",message:`Repositorio creado y vinculado a tu sesi\xF3n de GitHub. Ya puedes ver la l\xEDnea de tiempo y avances de "${l.team.teamName}".`,variant:"success",details:[{label:"Proyecto",value:l.team.projectName},{label:"Equipo",value:l.team.teamName},{label:"Repositorio",value:`UPTPC/${l.team.githubRepo}`}]},"portal-alert")}catch(l){re({title:"No se pudo registrar el equipo",message:l instanceof Error?l.message:"Error registrando equipo.",variant:"danger"},"portal-alert")}finally{d.disabled=A()?.status!=="ACTIVE",m.classList.add("d-none")}}async function I(){await Promise.all([ee(),V()]);let e=A();e&&W(e),P(),await te()}async function Lt(){De("portal"),Q(),Q(),c("btn-add-member").addEventListener("click",()=>Q()),c("team-register-form").addEventListener("submit",i=>void $t(i)),c("olympiad-select").addEventListener("change",i=>{let n=Number(i.target.value);s.selectedOlympiadId=n||null,s.activeMyTeamId=null,s.inlineEditorLastAlertHtml="",s.timelineUserFilter="",s.timelineBranchFilter="",Y(),I()}),c("progress-team-filter").addEventListener("change",i=>{s.activeMyTeamId=Number(i.target.value)||null,s.inlineEditorLastAlertHtml="",s.timelineUserFilter="",s.timelineBranchFilter="";let n=A();n&&W(n),P(),te()}),c("btn-clear-user-filter").addEventListener("click",()=>{s.timelineUserFilter="",s.lastProgress&&X(s.lastProgress,!!s.activeMyTeamId)}),c("btn-clear-branch-filter").addEventListener("click",()=>{s.timelineBranchFilter="",s.lastProgress&&X(s.lastProgress,!!s.activeMyTeamId)}),document.querySelectorAll(".timeline-type-btn").forEach(i=>{i.addEventListener("click",()=>{document.querySelectorAll(".timeline-type-btn").forEach(n=>n.classList.remove("active")),i.classList.add("active"),s.timelineTypeFilter=i.dataset.type||"ALL",et()})}),c("btn-participant-logout").addEventListener("click",async()=>{await M("/auth/github/logout",{method:"POST"}),s.participant=null,s.myTeams=[],s.activeMyTeamId=null,s.rubrics=[],s.rubricsOlympiadId=null,s.pagesByTeamId={},s.pagesErrorByTeamId={},s.pagesLoadingTeamId=null,s.pagesSavingTeamId=null,s.inlineEditorLastAlertHtml="",Ee()}),c("btn-sync-my-teams").addEventListener("click",async()=>{let n=j()[0]??s.myTeams[0];if(!n)return;let o=c("btn-sync-my-teams");o.disabled=!0;try{await he(n.olympiadId,n.id,!0),C("portal-alert","Commits, merges y ramas sincronizados desde GitHub hacia Turso.","success")}catch(d){C("portal-alert",d instanceof Error?d.message:"Error sincronizando avances.","danger")}finally{o.disabled=!1}}),c("btn-refresh-leaderboard").addEventListener("click",()=>void Promise.all([ee(),V()]));let e=i=>{c("tab-btn-rules").click(),window.setTimeout(()=>{document.getElementById(i)?.scrollIntoView({behavior:"smooth",block:"start"})},150)};document.querySelectorAll(".js-goto-rules-rubrics").forEach(i=>{i.addEventListener("click",()=>e("portal-rules-rubrics-card"))}),c("git-mode-https").addEventListener("click",()=>{s.gitProtocolMode="https",P()}),c("git-mode-ssh").addEventListener("click",()=>{s.gitProtocolMode="ssh",P()}),document.addEventListener("click",i=>{let n=i.target;if(!n)return;let o=n.closest(".js-copy-text");if(o){let l=o.dataset.copyText??"";l&&Tt(o,l);return}if(n.closest("#btn-activate-pages")){let l=Z();l&&wt(l.id);return}if(n.closest("#btn-refresh-pages")){let l=Z();l&&Ye(l.id,!0);return}if(n.closest(".js-goto-deploy-guide")){e("portal-deploy-card");return}if(n.closest(".js-goto-git-guide")){e("portal-git-guide-card");return}let d=n.closest(".js-edit-active-team");if(d){let l=Number(d.dataset.teamId),u=s.myTeams.find(p=>p.id===l)??j().find(p=>p.id===l)??Z();u&&pe({team:u,maxMembers:Je(u),onSaved:async(p,g)=>{xe(g),await G(),await I()}});return}if(n.closest(".js-goto-register-tab")){c("tab-btn-register").click(),window.setTimeout(()=>{document.getElementById("tab-register")?.scrollIntoView({behavior:"smooth",block:"start"})},150);return}let m=n.closest(".js-switch-olympiad");if(m){let l=Number(m.dataset.switchOlympiad);l&&s.olympiads.some(u=>u.id===l)&&(s.selectedOlympiadId=l,s.activeMyTeamId=null,s.inlineEditorLastAlertHtml="",s.timelineUserFilter="",s.timelineBranchFilter="",Y(),I())}}),document.addEventListener("change",i=>{let n=i.target;if(!n)return;if(n.id==="deploy-pages-branch"){let l=n.value;s.deployBranch=l==="main"?"main":"produccion";return}if(n.id==="deploy-pages-path"){let l=n.value;s.deployPath=l==="/docs"?"/docs":"/";return}let o=n.closest(".js-active-team-select");if(!o)return;let d=Number(o.value);if(!d)return;s.activeMyTeamId=d,s.inlineEditorLastAlertHtml="",s.timelineUserFilter="",s.timelineBranchFilter="";let m=A();m&&W(m),P(),te()}),document.querySelectorAll(".js-open-git-pdf-modal").forEach(i=>{i.addEventListener("click",()=>{Ue({title:"Hoja de Referencia para GitHub Git (v1.1.1)",subtitle:"Gu\xEDa r\xE1pida oficial de comandos Git \u2022 2 p\xE1ginas",viewUrl:"/olimpiadas/api/resources/git-cheatsheet#view=FitH",downloadUrl:"/olimpiadas/api/resources/git-cheatsheet?download=1",downloadFileName:"Hoja-de-Referencia-GitHub-Git.pdf"})})}),c("btn-sync-progress").addEventListener("click",async()=>{if(!s.selectedOlympiadId)return;let i=c("btn-sync-progress");i.disabled=!0;try{let n=await M("/sync",{method:"POST",body:{olympiadId:s.selectedOlympiadId}});await I(),s.participant&&await G(),C("portal-alert",`Sincronizaci\xF3n completada: ${n.syncedTeams} equipo(s), ${n.newLogs} nuevo(s) evento(s) guardados en Turso.`,n.errors.length>0?"warning":"success")}catch(n){C("portal-alert",n instanceof Error?n.message:"Error sincronizando GitHub.","danger")}finally{i.disabled=!1}});let a=new URLSearchParams(window.location.search).get("oauth");a==="unconfigured"?C("portal-alert","Falta configurar GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET en Vercel para el inicio de sesi\xF3n OAuth con GitHub.","warning"):a==="error"&&C("portal-alert","No se pudo completar el inicio de sesi\xF3n con GitHub. Intenta nuevamente.","danger");try{if(await Ze(),!s.participant)return;let i=await M("/olympiads");if(s.olympiads=i.olympiads,Y(),a==="ok"&&s.myTeams.length>0){let n=j()[0]??s.myTeams[0];await he(n.olympiadId,n.id,!0),C("portal-alert",`\xA1Bienvenido @${s.participant.githubUsername}! Mostrando la l\xEDnea de tiempo y avances de "${n.teamName}".`,"success")}else await I()}catch(i){C("portal-alert",i instanceof Error?i.message:"No se pudieron cargar las olimpiadas.","danger")}}Lt();
 //# sourceMappingURL=portal.js.map
