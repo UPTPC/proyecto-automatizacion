@@ -35,7 +35,7 @@ export function parseCookieHeader(cookieHeader: string | undefined): Record<stri
   return cookies;
 }
 
-function buildCookieString(name: string, value: string, maxAge: number, isHttps: boolean): string {
+export function buildCookieString(name: string, value: string, maxAge: number, isHttps: boolean): string {
   const cfg = getServerConfig();
   const parts = [
     `${name}=${encodeURIComponent(value)}`,

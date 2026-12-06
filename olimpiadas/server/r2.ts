@@ -120,11 +120,12 @@ export function buildOlympiadImageKey(prefixSlug: string | undefined, extension:
   return `events/${safePrefix}-${Date.now()}-${suffix}.${extension}`;
 }
 
-export function signS3PutRequest(params: {
+export function signS3Request(params: {
+  method: 'GET' | 'PUT';
   config: R2Config;
   objectKey: string;
-  body: Buffer;
-  contentType: string;
+  body?: Buffer;
+  contentType?: string;
   cacheControl?: string;
   now?: Date;
 }): SignedS3Request {
@@ -138,22 +139,30 @@ export function signS3PutRequest(params: {
     .map((segment) => encodeURIComponent(segment))
     .join('/');
   const canonicalUri = `/${encodeURIComponent(params.config.bucketName)}/${encodedKey}`;
-  const payloadHash = sha256Hex(params.body);
+  const payloadHash = sha256Hex(params.body ?? Buffer.alloc(0));
   const cacheControl = params.cacheControl ?? 'public, max-age=31536000, immutable';
+  const contentType = params.contentType ?? 'application/octet-stream';
 
-  const signedHeaderMap: Record<string, string> = {
-    'cache-control': cacheControl,
-    'content-type': params.contentType,
-    host,
-    'x-amz-content-sha256': payloadHash,
-    'x-amz-date': amzDate,
-  };
+  const signedHeaderMap: Record<string, string> =
+    params.method === 'PUT'
+      ? {
+          'cache-control': cacheControl,
+          'content-type': contentType,
+          host,
+          'x-amz-content-sha256': payloadHash,
+          'x-amz-date': amzDate,
+        }
+      : {
+          host,
+          'x-amz-content-sha256': payloadHash,
+          'x-amz-date': amzDate,
+        };
   const headerKeys = Object.keys(signedHeaderMap).sort();
   const canonicalHeaders = headerKeys.map((k) => `${k}:${signedHeaderMap[k]}\n`).join('');
   const signedHeaders = headerKeys.join(';');
 
   const canonicalRequest = [
-    'PUT',
+    params.method,
     canonicalUri,
     '',
     canonicalHeaders,
@@ -180,7 +189,7 @@ export function signS3PutRequest(params: {
   return {
     url: `${params.config.endpoint}${canonicalUri}`,
     headers: {
-      'Content-Type': params.contentType,
+      'Content-Type': contentType,
       'Cache-Control': cacheControl,
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
@@ -189,38 +198,97 @@ export function signS3PutRequest(params: {
   };
 }
 
-export async function uploadImageToR2(
+export function signS3PutRequest(params: {
+  config: R2Config;
+  objectKey: string;
+  body: Buffer;
+  contentType: string;
+  cacheControl?: string;
+  now?: Date;
+}): SignedS3Request {
+  return signS3Request({ ...params, method: 'PUT' });
+}
+
+export async function uploadObjectToR2(
   config: R2Config,
-  payload: { base64Data: string; contentType?: string; slugHint?: string },
+  params: {
+    objectKey: string;
+    body: Buffer;
+    contentType: string;
+    cacheControl?: string;
+  }
 ): Promise<R2UploadResult> {
-  const validated = validateImageUploadPayload(payload);
-  const key = buildOlympiadImageKey(payload.slugHint, validated.extension);
+  const cleanKey = params.objectKey.replace(/^\/+/, '');
   const signed = signS3PutRequest({
     config,
-    objectKey: key,
-    body: validated.buffer,
-    contentType: validated.contentType,
+    objectKey: cleanKey,
+    body: params.body,
+    contentType: params.contentType,
+    cacheControl: params.cacheControl,
   });
 
   const response = await fetch(signed.url, {
     method: 'PUT',
     headers: signed.headers,
-    body: new Uint8Array(validated.buffer),
+    body: new Uint8Array(params.body),
   });
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => '');
     throw new HttpError(
       502,
-      `No se pudo subir la imagen a Cloudflare R2 (HTTP ${response.status}).`,
-      errorText || undefined,
+      `No se pudo subir el objeto "${cleanKey}" a Cloudflare R2 (HTTP ${response.status}).`,
+      errorText || undefined
     );
   }
 
   return {
-    key,
-    url: `${config.publicUrl}/${key}`,
-    contentType: validated.contentType,
-    sizeBytes: validated.buffer.length,
+    key: cleanKey,
+    url: `${config.publicUrl}/${cleanKey}`,
+    contentType: params.contentType,
+    sizeBytes: params.body.length,
   };
+}
+
+export async function downloadObjectFromR2(config: R2Config, objectKey: string): Promise<Buffer | null> {
+  const cleanKey = objectKey.replace(/^\/+/, '');
+  const signed = signS3Request({
+    method: 'GET',
+    config,
+    objectKey: cleanKey,
+  });
+
+  const response = await fetch(signed.url, {
+    method: 'GET',
+    headers: {
+      'x-amz-content-sha256': signed.headers['x-amz-content-sha256'],
+      'x-amz-date': signed.headers['x-amz-date'],
+      Authorization: signed.headers.Authorization,
+    },
+  });
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    throw new HttpError(
+      502,
+      `No se pudo leer el objeto "${cleanKey}" desde Cloudflare R2 (HTTP ${response.status}).`,
+      errorText || undefined
+    );
+  }
+
+  return Buffer.from(await response.arrayBuffer());
+}
+
+export async function uploadImageToR2(
+  config: R2Config,
+  payload: { base64Data: string; contentType?: string; slugHint?: string },
+): Promise<R2UploadResult> {
+  const validated = validateImageUploadPayload(payload);
+  const key = buildOlympiadImageKey(payload.slugHint, validated.extension);
+  return uploadObjectToR2(config, {
+    objectKey: key,
+    body: validated.buffer,
+    contentType: validated.contentType,
+  });
 }

@@ -1,0 +1,34 @@
+# Módulo Competencias CTF (Hackatón UPTPC)
+
+Subsistema CTF nativo integrado en el portal `/olimpiadas/` y consola administrativa `/olimpiadas/admin/`, migrado desde los proyectos PHP/MySQL `competencias/2025/` y `competencias/2026/`.
+
+## Rutas principales
+
+- **Portal público:** `/olimpiadas/competencias/` (y `?evento=<slug>`)
+- **Consola admin / evaluador:** `/olimpiadas/admin/competencias/`
+- **API serverless:** `/olimpiadas/api/competencias/*`
+
+## Arquitectura
+
+- **Base de datos (Turso / libSQL):** Tablas `ctf_eventos`, `ctf_desafios`, `ctf_equipos`, `ctf_participantes` (`UNIQUE(evento_id, cedula)`), `ctf_desafios_completados`, `ctf_intentos_flag` (límite 10 intentos/minuto), `ctf_estado_retos` (estado persistente de laboratorios) y `ctf_desafios_log`.
+- **Laboratorios interactivos (`olimpiadas/server/competencias/challenges.ts`):** Simulan en serverless TypeScript los retos #1 a #10 de `2026` (Login Inseguro, Crypto XOR/Hex/B64, Buffer Overflow simulado, Terminal Kali/SSH, API REST SQLi/CRUD, Esteganografía forense, Cabecera HTTP `X-Secret-Flag`, Patrón Biométrico Morse 3×3 con bloqueo 15s, Banco HACK CSRF hasta `$800k`, Código Dinámico con rotación Base64 cada 5 min) y `ctf_2025` (SQLi archivado de solo lectura).
+- **Multimedia y Respaldo Cifrado (Cloudflare R2):**
+  - Audios MP3 de la IA Narradora (`competencias/{2025,2026}/audios/*.mp3`) y entregables binarios/imágenes (`competencias/{2025,2026}/assets/*`) servidos desde `R2_PUBLIC_URL`.
+  - Bóveda privada de soluciones y documentación histórica (`competencias/private/ctf-solutions-backup.enc.json`) cifrada con **AES-256-GCM**, accesible y sincronizable exclusivamente por `SUPER_ADMIN`.
+
+## Comandos útiles
+
+```bash
+# Compilar tipos, bundles esbuild y dist/
+npm run build
+
+# Ejecutar pruebas automatizadas (core + competencias sobre libSQL in-memory)
+npm test
+
+# Subir audios, entregables y bóveda cifrada a Cloudflare R2 y actualizar rutas en Turso
+npm run competencias:upload-assets
+
+# Inicializar/migrar tablas en Turso remoto y verificar conexión en vivo
+npm run db:init
+npm run verify:live
+```

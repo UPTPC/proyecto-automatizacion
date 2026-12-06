@@ -62,6 +62,11 @@ ehthumbs.db
 Desktop.ini
 
 # ==========================================
+# Archivo histórico legacy PHP (no publicar en Git; respaldado cifrado en R2)
+# ==========================================
+/competencias/
+
+# ==========================================
 # Archivos temporales, respaldos y paquetes
 # ==========================================
 *.tmp

@@ -47,6 +47,7 @@ import {
 } from './auth.js';
 import { getServerConfig } from './config.js';
 import { scoreRubricDeterministically } from './autoEvaluate.js';
+import { handleCompetenciasRoute } from './competencias/router.js';
 import {
   hashPassword,
   signSignedPayload,
@@ -497,6 +498,10 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
   try {
     if (route === '/__forbidden') {
       throw new HttpError(404, 'Recurso no disponible.');
+    }
+
+    if (route === '/competencias' || route.startsWith('/competencias/')) {
+      return await handleCompetenciasRoute({ ...req, route });
     }
 
     if (method === 'GET' && route === '/resources/git-cheatsheet') {

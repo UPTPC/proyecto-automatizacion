@@ -167,6 +167,15 @@ export function openBootstrapModal(modalEl: HTMLElement): void {
   bs?.Modal?.getOrCreateInstance(modalEl).show();
 }
 
+export function hideBootstrapModal(modalEl: HTMLElement): void {
+  const bs = (
+    window as unknown as {
+      bootstrap?: { Modal?: { getOrCreateInstance: (el: HTMLElement) => { hide: () => void } } };
+    }
+  ).bootstrap;
+  bs?.Modal?.getOrCreateInstance(modalEl).hide();
+}
+
 export interface ImageModalOptions {
   title: string;
   imageUrl: string;

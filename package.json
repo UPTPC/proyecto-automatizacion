@@ -3,16 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Sistema de Automatización de Repositorios UPTPC y Subsistema de Olimpiadas de Programación",
+  "description": "Sistema de Automatización de Repositorios UPTPC y Subsistema de Olimpiadas / Competencias CTF",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build:client": "esbuild olimpiadas/client/portal.ts olimpiadas/client/admin.ts olimpiadas/client/institutional.ts --bundle --outdir=olimpiadas/assets --format=esm --target=es2020 --sourcemap --minify",
+    "build:client": "esbuild olimpiadas/client/portal.ts olimpiadas/client/admin.ts olimpiadas/client/institutional.ts olimpiadas/client/competencias.ts olimpiadas/client/competenciasAdmin.ts --bundle --outdir=olimpiadas/assets --format=esm --target=es2020 --sourcemap --minify",
     "build:static": "node --experimental-strip-types olimpiadas/scripts/build-static.ts",
     "build": "npm run typecheck && npm run build:client && npm run build:static",
-    "test": "esbuild olimpiadas/tests/core.test.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-olimpiadas.test.mjs && node --test .cache/uptpc-olimpiadas.test.mjs",
+    "test": "esbuild olimpiadas/tests/core.test.ts olimpiadas/tests/competencias.test.ts --bundle --platform=node --format=esm --packages=external --outdir=.cache/tests --out-extension:.js=.mjs && node --test .cache/tests/*.mjs",
     "dev:local": "esbuild olimpiadas/server/dev-server.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-olimpiadas-dev.mjs && node --env-file-if-exists=.env .cache/uptpc-olimpiadas-dev.mjs",
     "db:init": "esbuild olimpiadas/server/init-turso.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-db-init.mjs && node --env-file-if-exists=.env .cache/uptpc-db-init.mjs",
-    "verify:live": "esbuild olimpiadas/tests/verify-live.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-verify-live.mjs && node --env-file-if-exists=.env .cache/uptpc-verify-live.mjs"
+    "verify:live": "esbuild olimpiadas/tests/verify-live.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/uptpc-verify-live.mjs && node --env-file-if-exists=.env .cache/uptpc-verify-live.mjs",
+    "competencias:upload-assets": "esbuild olimpiadas/scripts/upload-competencias-assets.ts --bundle --platform=node --format=esm --packages=external --outfile=.cache/upload-competencias-assets.mjs && node --env-file-if-exists=.env .cache/upload-competencias-assets.mjs"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0"

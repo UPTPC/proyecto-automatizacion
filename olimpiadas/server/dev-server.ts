@@ -24,8 +24,19 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (urlPath.startsWith('/olimpiadas/competencias')) {
+    res.setHeader('X-Secret-Flag', 'FLAG{HTTP_HEADER_SECRET}');
+    res.setHeader('X-Final-Challenge-Gateway', '?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL');
+  }
+
   let relPath = normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
-  if (relPath.endsWith('/')) relPath = `${relPath}index.html`;
+  if (relPath === '/olimpiadas/competencias' || relPath.startsWith('/olimpiadas/competencias/')) {
+    relPath = '/olimpiadas/competencias/index.html';
+  } else if (relPath === '/olimpiadas/admin/competencias' || relPath.startsWith('/olimpiadas/admin/competencias/')) {
+    relPath = '/olimpiadas/admin/competencias/index.html';
+  } else if (relPath.endsWith('/')) {
+    relPath = `${relPath}index.html`;
+  }
   let filePath = join(ROOT_DIR, relPath);
 
   if (existsSync(filePath) && statSync(filePath).isDirectory()) {

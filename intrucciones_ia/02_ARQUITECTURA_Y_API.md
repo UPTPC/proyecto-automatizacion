@@ -13,6 +13,11 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 5. `olympiad_team_scores`: `id, team_id, rubric_id, score, updated_by, updated_at`
 6. `olympiad_activity_logs`: `id, team_id, github_username, activity_type ('COMMIT'|'BRANCH'|'MERGE'), event_subtype ('COMMIT'|'MERGE'|'CREATED'|'UPDATED'|'DELETED'|'MEMBER_CHANGE'), ref_name, summary, external_id, recorded_at`
 7. `institutional_repositories`: `id, repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json, tutor_metodologico, tutor_empresarial, project_name, project_description, license_key ('gpl-3.0'), files_count, readme_committed, invitation_accepted, edition_branch ('edicion'), main_protected, created_at`
+8. `ctf_eventos`: `id, slug, nombre, anio, descripcion, duracion_minutos, habilitado, iniciado, estado ('archivado'|'borrador'|'activo'|'finalizado'), tiempo_inicio_global, audios_manifest_json, created_at, updated_at`
+9. `ctf_desafios`: `id, evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash, solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo, created_at, updated_at`
+10. `ctf_equipos`: `id, evento_id, nombre_equipo, codigo_equipo, repo_url, deployment_url, puntuacion_total, tiempo_inicio, inicio_tardio, estado, tiempo_acumulado, tiempo_finalizacion, desafios_completados, completado, created_at, updated_at`
+11. `ctf_participantes`: `id, evento_id, equipo_id, nombre, cedula, created_at` (`UNIQUE(evento_id, cedula)`)
+12. `ctf_desafios_completados`, `ctf_intentos_flag`, `ctf_estado_retos`, `ctf_desafios_log`: Progreso de banderas, auditoría/rate-limit, estado por equipo/reto (reemplazo serverless de `$_SESSION`) y bitácora.
 
 ## Endpoints `/olimpiadas/api/*` (y `/api/repo-stats`)
 - `GET /api/repo-stats?repo=<nombre>&branch=<rama>`: Devuelve estadísticas de archivos, commits, ramas y visitas de los últimos 14 días (GitHub Traffic API) para `/lista`.
@@ -43,3 +48,11 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /progress?olympiadId=&teamId=&githubUsername=`: Conteo individual de integrantes del equipo (`userSummaries`), ciclo de vida de ramas (`branchInsights` y `totals` filtrados por `teamId`), tabla resumen comparativa de todos los equipos de la olimpiada (`teamSummaries`) y `logs` para la línea de tiempo visual. Los participantes solo pueden consultar detalle (`teamId`) de su propio equipo (`403` si consultan otro), mientras el staff (`SUPER_ADMIN`, `ADMIN`, `EVALUADOR`) puede inspeccionar cualquier repositorio desde el modal en `/olimpiadas/admin/`.
 - `POST /sync`: Sincroniza ramas, commits y merges desde GitHub API hacia Turso (`olympiadId`, opcional `teamId`).
 - `POST /github-webhook`: Procesa eventos GitHub `push`, `create` y `delete` de repos participantes.
+
+### Subsistema Competencias CTF (`/competencias/*`)
+- `GET /competencias` (`?scope=all` staff), `POST /competencias`, `GET /competencias/:slug`, `PATCH /competencias/:slug`: Gestión de hackatones CTF.
+- `POST /competencias/:slug/habilitar`, `iniciar`, `detener`, `reiniciar`, `GET /tiempo` (emite cabecera `X-Secret-Flag`), `GET /ranking` y `GET /ranking/csv`.
+- `GET/POST /competencias/:slug/equipos`, `POST /equipos/unirse`, `POST /equipos/acceso` (cédula), `PATCH/DELETE /equipos/:id`, `GET /mi-equipo`, `POST /logout` (`uptpc_ctf_session` HMAC cookie).
+- `GET /competencias/:slug/retos` (nunca expone flags), `GET /admin/retos` (`solucionAdmin` exclusivo `SUPER_ADMIN`), `POST/PATCH/DELETE /retos`, `POST /retos/:id/flag` (límite 429: 10/min), `GET /intentos`.
+- `GET/POST /competencias/:slug/lab/*`: Laboratorios serverless (`login-inseguro`, `crypto`, `buffer-overflow`, `desafio4`, `api-vulnerable`, `estego`, `biometrico`, `robo-banco`, `dynamic`, `ctf-2025`).
+- `GET/POST /competencias/admin/solutions-backup`: Bóveda cifrada AES-256-GCM en Cloudflare R2 (`competencias/private/ctf-solutions-backup.enc.json`), exclusiva de `SUPER_ADMIN`.

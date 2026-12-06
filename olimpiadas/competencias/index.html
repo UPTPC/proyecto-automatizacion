@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Competencias CTF (Hackatón) - UPTPC</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/olimpiadas/styles.css">
+  <link rel="stylesheet" href="/olimpiadas/cyberpunk.css">
+  <style>
+    .ia-floating-widget { position: fixed; bottom: 24px; right: 24px; z-index: 1055; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+    .ia-speech-bubble { pointer-events: auto; background: rgba(15, 23, 42, 0.96); border: 2px solid #38bdf8; color: #e2e8f0; padding: 10px 15px; border-radius: 16px 16px 2px 16px; max-width: 280px; margin-bottom: 10px; font-size: 0.82rem; box-shadow: 0 10px 25px rgba(0,0,0,0.45); opacity: 0; transform: translateY(10px) scale(0.95); transition: all 0.25s ease; display: none; }
+    .ia-speech-bubble.active { display: block; opacity: 1; transform: translateY(0) scale(1); }
+    .ia-speech-bubble.boss-mode { border-color: #ff0055; color: #ff80aa; }
+    .ia-avatar-btn { pointer-events: auto; width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, #0f172a, #1e293b); border: 2px solid #38bdf8; display: flex; align-items: center; justify-content: center; font-size: 1.85rem; cursor: pointer; position: relative; box-shadow: 0 0 20px rgba(56,189,248,0.45); }
+    .ia-avatar-btn.boss-mode { border-color: #ff0055; box-shadow: 0 0 25px rgba(255,0,85,0.7); }
+    .ia-sound-badge { position: absolute; bottom: -4px; right: -4px; background: #0284c7; color: #fff; font-size: 0.65rem; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: 2px solid #0f172a; }
+    .ia-sound-badge.muted { background: #ef4444; }
+  </style>
+</head>
+<body>
+  <div class="scanlines"></div>
+  <canvas id="bg-canvas"></canvas>
+  <div id="cursor-glow"></div>
+
+  <header id="uptpc-header"></header>
+
+  <section class="uptpc-hero">
+    <div class="container">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <span class="badge rounded-pill uptpc-badge mb-2">
+            <i class="bi bi-shield-exclamation me-1"></i>Subsistema de Competencias CTF • UPTPC
+          </span>
+          <h1 class="h3 fw-bold mb-1 hero-neon-title">Hackatón de Ciberseguridad (Capture The Flag)</h1>
+          <p class="text-muted mb-0">
+            Forma tu equipo, resuelve retos de seguridad web, criptografía, ingeniería inversa y analiza tus despliegues.
+          </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="/olimpiadas/" class="btn btn-sm btn-outline-uptpc">
+            <i class="bi bi-arrow-left me-1"></i>Volver a Olimpiadas
+          </a>
+          <a href="/olimpiadas/admin/competencias/" class="btn btn-sm btn-outline-uptpc btn-shimmer">
+            <i class="bi bi-shield-lock me-1"></i>Admin Competencias
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container my-4">
+    <div id="ctf-hub-alert"></div>
+
+    <!-- HUB DE EVENTOS HABILITADOS -->
+    <section id="ctf-hub-section">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0 text-neon-cyan">Competencias Disponibles</h2>
+      </div>
+      <div class="row g-3" id="ctf-events-grid">
+        <div class="col-12 text-center py-4 text-muted">Cargando eventos CTF...</div>
+      </div>
+    </section>
+
+    <!-- SALA DEL HACKATÓN -->
+    <section id="ctf-room-section" class="d-none">
+      <div class="uptpc-card p-3 p-md-4 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <button type="button" id="ctf-back-hub-btn" class="btn btn-xs btn-outline-secondary mb-2">
+              <i class="bi bi-arrow-left me-1"></i>Todos los eventos
+            </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <h2 class="h4 fw-bold mb-0 text-neon-cyan" id="ctf-room-title">Cargando...</h2>
+              <span id="ctf-room-status"></span>
+            </div>
+            <p class="small text-muted mb-0 mt-1" id="ctf-room-desc"></p>
+          </div>
+          <div class="text-center px-4 py-2 rounded border border-info-subtle bg-dark text-info">
+            <div class="small text-secondary text-uppercase" style="font-size:0.7rem;">Cronómetro Global</div>
+            <div class="h3 fw-bold mb-0 font-monospace" id="ctf-global-clock">--:--</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ctf-room-alert"></div>
+      <div id="ctf-team-banner" class="d-none"></div>
+      <div id="ctf-team-auth-gate" class="d-none"></div>
+
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" id="ctf-tab-btn-retos" class="btn btn-sm btn-uptpc">
+          <i class="bi bi-flag-fill me-1"></i>Retos CTF
+        </button>
+        <button type="button" id="ctf-tab-btn-ranking" class="btn btn-sm btn-outline-uptpc">
+          <i class="bi bi-trophy-fill me-1"></i>Ranking y Despliegues
+        </button>
+      </div>
+
+      <div id="ctf-tab-retos-pane">
+        <div class="row g-3" id="ctf-challenges-grid"></div>
+      </div>
+
+      <div id="ctf-tab-ranking-pane" class="d-none">
+        <div class="uptpc-card p-3 p-md-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="h6 fw-bold mb-0 text-neon-cyan">Clasificación en Vivo</h3>
+            <span class="small text-muted">Actualización automática cada 12 s</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Pos</th>
+                  <th>Equipo e Integrantes</th>
+                  <th>Puntos</th>
+                  <th>Banderas</th>
+                  <th>Tiempo</th>
+                  <th>Despliegue</th>
+                </tr>
+              </thead>
+              <tbody id="ctf-ranking-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DE LABORATORIO INTERACTIVO CTF -->
+  <div class="modal fade" id="ctf-lab-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content border-info">
+        <div class="modal-header bg-dark text-info border-bottom border-info">
+          <h2 class="modal-title h6 fw-bold mb-0" id="ctf-lab-modal-title">Laboratorio CTF</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body bg-dark text-light" id="ctf-lab-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="uptpc-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="/olimpiadas/cyberpunk-fx.js"></script>
+  <script type="module" src="/olimpiadas/assets/competencias.js"></script>
+</body>
+</html>

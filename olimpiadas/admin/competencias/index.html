@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Competencias CTF - UPTPC</title>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/olimpiadas/styles.css">
+  <link rel="stylesheet" href="/olimpiadas/cyberpunk.css">
+</head>
+<body>
+  <div class="scanlines"></div>
+  <canvas id="bg-canvas"></canvas>
+  <div id="cursor-glow"></div>
+
+  <header id="uptpc-header"></header>
+
+  <section class="uptpc-hero">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <span class="badge rounded-pill uptpc-badge mb-1">
+          <i class="bi bi-shield-lock me-1"></i>Administración de Competencias CTF • Hackatón UPTPC
+        </span>
+        <h1 class="h3 fw-bold mb-0 hero-neon-title">Gestión de Eventos, Retos, Cronómetro y Bóveda R2</h1>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="/olimpiadas/admin/" class="btn btn-sm btn-outline-uptpc">
+          <i class="bi bi-arrow-left me-1"></i>Volver a Panel Olimpiadas
+        </a>
+        <div id="admin-ctf-session-bar" class="d-none align-items-center gap-2 uptpc-card px-3 py-1">
+          <span id="admin-ctf-user-label" class="small fw-semibold"></span>
+          <span id="admin-ctf-role-badge"></span>
+          <button type="button" id="admin-ctf-logout-btn" class="btn btn-xs btn-outline-danger">Salir</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="container my-4">
+    <div id="admin-ctf-alert"></div>
+
+    <!-- LOGIN STAFF -->
+    <section id="admin-ctf-login-view" class="row justify-content-center my-4">
+      <div class="col-md-6 col-lg-5">
+        <div class="uptpc-card p-4">
+          <h2 class="h5 fw-bold mb-2 text-neon-cyan">Iniciar Sesión Administrativa</h2>
+          <p class="small text-muted mb-3">
+            Usa tu cuenta institucional (<code>SUPER_ADMIN</code>, <code>ADMIN</code> o <code>EVALUADOR</code>) para gestionar hackatones CTF.
+          </p>
+          <form id="admin-ctf-login-form">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="admin-login-user">Usuario</label>
+              <input type="text" id="admin-login-user" class="form-control" required placeholder="CIENCIA_TECNOLOGIA">
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="admin-login-pass">Contraseña</label>
+              <div class="input-group">
+                <input type="password" id="admin-login-pass" class="form-control" required>
+                <button type="button" class="btn btn-outline-secondary" data-toggle-password="admin-login-pass" aria-label="Mostrar contraseña">
+                  <i class="bi bi-eye"></i>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-uptpc w-100">Acceder</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONSOLA ADMIN COMPETENCIAS -->
+    <section id="admin-ctf-workspace" class="d-none">
+      <!-- Listado de Hackatones -->
+      <div class="uptpc-card p-3 p-md-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <h2 class="h5 fw-bold mb-0 text-neon-cyan">Hackatones Registrados</h2>
+          <button type="button" id="btn-new-ctf-event" class="btn btn-sm btn-uptpc">
+            <i class="bi bi-plus-circle me-1"></i>Nuevo Hackatón
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Nombre y Slug</th>
+                <th>Año</th>
+                <th>Duración</th>
+                <th>Estado</th>
+                <th>Visibilidad Pública</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="admin-ctf-events-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Barra de control del evento seleccionado -->
+      <div class="uptpc-card p-3 p-md-4 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <div class="small text-muted">Hackatón Seleccionado</div>
+            <h3 class="h5 fw-bold mb-0 text-neon-cyan" id="admin-selected-event-title">--</h3>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-dark border border-info text-info fs-6 font-monospace px-3 py-2" id="admin-ctf-clock">--:--</span>
+            <button type="button" id="btn-ctf-iniciar" class="btn btn-sm btn-success">
+              <i class="bi bi-play-fill me-1"></i>Iniciar Reloj
+            </button>
+            <button type="button" id="btn-ctf-detener" class="btn btn-sm btn-warning">
+              <i class="bi bi-stop-fill me-1"></i>Detener
+            </button>
+            <button type="button" id="btn-ctf-reiniciar" class="btn btn-sm btn-outline-danger">
+              <i class="bi bi-arrow-counterclockwise me-1"></i>Reiniciar
+            </button>
+            <a id="admin-ctf-public-link" href="/olimpiadas/competencias/" target="_blank" class="btn btn-sm btn-outline-info">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Vista Pública
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pestañas del evento -->
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <button type="button" id="btn-tab-ranking" class="btn btn-sm btn-uptpc">🏆 Ranking y Despliegues</button>
+        <button type="button" id="btn-tab-retos" class="btn btn-sm btn-outline-uptpc">🚩 Retos y Flags</button>
+        <button type="button" id="btn-tab-equipos" class="btn btn-sm btn-outline-uptpc">👥 Equipos</button>
+        <button type="button" id="btn-tab-intentos" class="btn btn-sm btn-outline-uptpc">📜 Auditoría de Intentos</button>
+        <button type="button" id="btn-tab-boveda" class="btn btn-sm btn-outline-uptpc d-none">🔐 Bóveda R2 (SUPER_ADMIN)</button>
+      </div>
+
+      <!-- PANE RANKING -->
+      <div id="admin-pane-ranking" class="uptpc-card p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h4 class="h6 fw-bold mb-0 text-neon-cyan">Ranking en Tiempo Real (Actualización cada 12 s)</h4>
+          <div class="d-flex gap-2">
+            <button type="button" id="btn-ctf-auditorio-audio" class="btn btn-sm btn-outline-secondary">
+              <i class="bi bi-volume-mute me-1"></i>Audio Auditorio OFF
+            </button>
+            <a id="admin-ctf-csv-btn" href="#" class="btn btn-sm btn-outline-success">
+              <i class="bi bi-filetype-csv me-1"></i>Exportar CSV
+            </a>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Pos</th>
+                <th>Equipo y Código</th>
+                <th>Puntos</th>
+                <th>Banderas</th>
+                <th>Tiempo</th>
+                <th>Despliegue</th>
+              </tr>
+            </thead>
+            <tbody id="admin-ctf-ranking-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE RETOS -->
+      <div id="admin-pane-retos" class="uptpc-card p-3 p-md-4 d-none">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h4 class="h6 fw-bold mb-0 text-neon-cyan">Desafíos CTF Configurados</h4>
+          <button type="button" id="btn-new-ctf-challenge" class="btn btn-sm btn-uptpc">
+            <i class="bi bi-plus-lg me-1"></i>Nuevo Reto
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Nombre y Tipo</th>
+                <th>Pts</th>
+                <th>Flag / Hash</th>
+                <th>Estado</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="admin-ctf-retos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE EQUIPOS -->
+      <div id="admin-pane-equipos" class="uptpc-card p-3 p-md-4 d-none">
+        <h4 class="h6 fw-bold mb-3 text-neon-cyan">Equipos y URLs de Despliegue</h4>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Equipo e Integrantes</th>
+                <th>Código</th>
+                <th>URL Despliegue (GitHub Pages / Vercel)</th>
+                <th>Botón</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="admin-ctf-equipos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE AUDITORÍA -->
+      <div id="admin-pane-intentos" class="uptpc-card p-3 p-md-4 d-none">
+        <h4 class="h6 fw-bold mb-3 text-neon-cyan">Auditoría de Intentos de Bandera</h4>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Equipo</th>
+                <th>Reto</th>
+                <th>Flag Enviada</th>
+                <th>Resultado / IP</th>
+              </tr>
+            </thead>
+            <tbody id="admin-ctf-intentos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PANE BÓVEDA R2 SUPER_ADMIN -->
+      <div id="admin-pane-boveda" class="uptpc-card p-3 p-md-4 d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h4 class="h6 fw-bold mb-0 text-neon-cyan">Bóveda Cifrada de Soluciones y Respaldo en Cloudflare R2</h4>
+            <div class="small text-muted">Acceso exclusivo <code>SUPER_ADMIN</code> • Cifrado AES-256-GCM en R2</div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="btn-boveda-cargar" class="btn btn-sm btn-outline-info">
+              <i class="bi bi-unlock me-1"></i>Descifrar desde R2
+            </button>
+            <button type="button" id="btn-boveda-sync-r2" class="btn btn-sm btn-uptpc">
+              <i class="bi bi-cloud-upload me-1"></i>Respaldar Soluciones en R2
+            </button>
+            <button type="button" id="btn-boveda-download-json" class="btn btn-sm btn-outline-success">
+              <i class="bi bi-download me-1"></i>Descargar JSON Descifrado
+            </button>
+          </div>
+        </div>
+        <div id="admin-ctf-boveda-content"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL EVENTO -->
+  <div class="modal fade" id="admin-ctf-event-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h6 fw-bold" id="admin-ctf-event-modal-title">Hackatón</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="admin-ctf-event-form">
+          <div class="modal-body">
+            <input type="hidden" id="ev-modal-editing-slug">
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Nombre *</label>
+              <input type="text" id="ev-modal-nombre" class="form-control form-control-sm" required>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label small fw-semibold">Slug</label>
+                <input type="text" id="ev-modal-slug" class="form-control form-control-sm" placeholder="hackathon-2026">
+              </div>
+              <div class="col-3">
+                <label class="form-label small fw-semibold">Año</label>
+                <input type="number" id="ev-modal-anio" class="form-control form-control-sm" min="2020" max="2100" required>
+              </div>
+              <div class="col-3">
+                <label class="form-label small fw-semibold">Duración (min)</label>
+                <input type="number" id="ev-modal-duracion" class="form-control form-control-sm" min="1" max="480" required>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Estado</label>
+              <select id="ev-modal-estado" class="form-select form-select-sm">
+                <option value="borrador">Borrador</option>
+                <option value="activo">Activo</option>
+                <option value="finalizado">Finalizado</option>
+                <option value="archivado">Archivado (Solo lectura)</option>
+              </select>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Descripción</label>
+              <textarea id="ev-modal-desc" class="form-control form-control-sm" rows="3"></textarea>
+            </div>
+            <div class="form-check">
+              <input type="checkbox" id="ev-modal-habilitado" class="form-check-input">
+              <label class="form-check-label small" for="ev-modal-habilitado">Visible públicamente en /olimpiadas/competencias</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RETO -->
+  <div class="modal fade" id="admin-ctf-challenge-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h6 fw-bold" id="admin-ctf-challenge-modal-title">Desafío CTF</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="admin-ctf-challenge-form">
+          <div class="modal-body">
+            <input type="hidden" id="ch-modal-id">
+            <div class="row g-2 mb-2">
+              <div class="col-md-8">
+                <label class="form-label small fw-semibold">Nombre del Reto *</label>
+                <input type="text" id="ch-modal-nombre" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Slug</label>
+                <input type="text" id="ch-modal-slug" class="form-control form-control-sm">
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Categoría / Tipo</label>
+                <select id="ch-modal-tipo" class="form-select form-select-sm">
+                  <option value="web">web</option>
+                  <option value="crypto">crypto</option>
+                  <option value="buffer">buffer</option>
+                  <option value="terminal">terminal</option>
+                  <option value="api">api</option>
+                  <option value="estego">estego</option>
+                  <option value="astucia">astucia</option>
+                  <option value="biometrico">biometrico</option>
+                  <option value="csrf">csrf</option>
+                  <option value="dinamico">dinamico</option>
+                  <option value="reversing">reversing</option>
+                  <option value="forense">forense</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Puntaje</label>
+                <input type="number" id="ch-modal-puntaje" class="form-control form-control-sm" min="1" value="1" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-semibold">Orden</label>
+                <input type="number" id="ch-modal-orden" class="form-control form-control-sm" min="0" value="1" required>
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Flag Oficial (o Hash SHA-256) *</label>
+                <input type="text" id="ch-modal-flag" class="form-control form-control-sm font-monospace" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Flag Alternativa (Opcional)</label>
+                <input type="text" id="ch-modal-flag-alt" class="form-control form-control-sm font-monospace">
+              </div>
+            </div>
+            <div class="form-check mb-2">
+              <input type="checkbox" id="ch-modal-flag-hash" class="form-check-input">
+              <label class="form-check-label small" for="ch-modal-flag-hash">Almacenar Flag cifrada con SHA-256 irreversible (recomendado para producción)</label>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">URL de Archivo Estático (R2 / Releases - Opcional)</label>
+              <input type="text" id="ch-modal-archivo" class="form-control form-control-sm">
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Descripción</label>
+              <textarea id="ch-modal-desc" class="form-control form-control-sm" rows="2"></textarea>
+            </div>
+            <div class="mb-2 d-none" id="ch-modal-solucion-wrap">
+              <label class="form-label small fw-semibold text-warning">🔐 Solución Oficial Privada (Exclusivo SUPER_ADMIN / Respaldo R2)</label>
+              <textarea id="ch-modal-solucion" class="form-control form-control-sm" rows="3"></textarea>
+            </div>
+            <div class="form-check">
+              <input type="checkbox" id="ch-modal-activo" class="form-check-input" checked>
+              <label class="form-check-label small" for="ch-modal-activo">Reto activo y visible al público</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc">Guardar Desafío</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <footer id="uptpc-footer"></footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="/olimpiadas/cyberpunk-fx.js"></script>
+  <script type="module" src="/olimpiadas/assets/competenciasAdmin.js"></script>
+</body>
+</html>

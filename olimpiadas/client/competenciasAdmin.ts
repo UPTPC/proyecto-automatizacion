@@ -1,0 +1,754 @@
+// MIGRADO DESDE: competencias/2026/equipos.php y gestión administrativa + Bóveda R2 SUPER_ADMIN
+import type {
+  CtfDesafioAdmin,
+  CtfEquipo,
+  CtfEvento,
+  CtfIntentoFlag,
+  CtfSolutionsBackupPayload,
+} from '../shared/competenciasTypes.js';
+import {
+  computeGlobalRemainingSeconds,
+  formatClockSeconds,
+} from '../shared/competenciasUtils.js';
+import type { AuthUser as CoreAuthUser } from '../shared/types.js';
+import { apiRequest } from './shared/api.js';
+import {
+  byId,
+  clearAlert,
+  esc,
+  hideBootstrapModal,
+  initPasswordToggles,
+  openBootstrapModal,
+  roleBadge,
+  showAlert,
+} from './shared/dom.js';
+import { mountInstitutionalChrome } from './shared/layout.js';
+import { renderCtfDeployButton } from './competencias/deployBadge.js';
+import { CompetenciasIAAvatar } from './competencias/iaAvatar.js';
+
+const iaAvatar = new CompetenciasIAAvatar();
+
+interface AdminCompState {
+  user: CoreAuthUser | null;
+  eventos: CtfEvento[];
+  selectedSlug: string | null;
+  activeTab: 'ranking' | 'retos' | 'equipos' | 'intentos' | 'boveda';
+  ranking: CtfEquipo[];
+  retos: CtfDesafioAdmin[];
+  intentos: CtfIntentoFlag[];
+  backupData: { source: string; backup: CtfSolutionsBackupPayload } | null;
+  auditorioAudioOn: boolean;
+  clockTimerId: number | null;
+  pollTimerId: number | null;
+}
+
+const state: AdminCompState = {
+  user: null,
+  eventos: [],
+  selectedSlug: null,
+  activeTab: 'ranking',
+  ranking: [],
+  retos: [],
+  intentos: [],
+  backupData: null,
+  auditorioAudioOn: false,
+  clockTimerId: null,
+  pollTimerId: null,
+};
+
+function getSelectedEvento(): CtfEvento | null {
+  return state.eventos.find((e) => e.slug === state.selectedSlug) ?? state.eventos[0] ?? null;
+}
+
+function canEditConfig(): boolean {
+  return state.user?.role === 'SUPER_ADMIN' || state.user?.role === 'ADMIN';
+}
+
+function isSuperAdmin(): boolean {
+  return state.user?.role === 'SUPER_ADMIN';
+}
+
+function parseInitialSlugFromUrl(): string | null {
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const parts = path.split('/').filter(Boolean);
+  const idx = parts.indexOf('competencias');
+  if (idx >= 0 && parts[idx + 1] && parts[idx + 1] !== 'index.html' && parts[idx + 1] !== 'nuevo') {
+    return decodeURIComponent(parts[idx + 1]!);
+  }
+  return new URLSearchParams(window.location.search).get('evento');
+}
+
+function stopAdminTimers(): void {
+  if (state.clockTimerId !== null) {
+    window.clearInterval(state.clockTimerId);
+    state.clockTimerId = null;
+  }
+  if (state.pollTimerId !== null) {
+    window.clearInterval(state.pollTimerId);
+    state.pollTimerId = null;
+  }
+}
+
+function updateAdminClock(): void {
+  const ev = getSelectedEvento();
+  const el = document.getElementById('admin-ctf-clock');
+  if (!el || !ev) return;
+  if (ev.estado === 'archivado') {
+    el.textContent = 'ARCHIVADO';
+    return;
+  }
+  const rem = computeGlobalRemainingSeconds(ev);
+  el.textContent = ev.iniciado ? formatClockSeconds(rem) : `Listo (${ev.duracionMinutos}:00)`;
+}
+
+function applyAuthViews(): void {
+  const loggedIn = Boolean(state.user);
+  byId('admin-ctf-login-view').classList.toggle('d-none', loggedIn);
+  byId('admin-ctf-workspace').classList.toggle('d-none', !loggedIn);
+  byId('admin-ctf-session-bar').classList.toggle('d-none', !loggedIn);
+  byId('admin-ctf-session-bar').classList.toggle('d-flex', loggedIn);
+
+  if (state.user) {
+    byId('admin-ctf-user-label').textContent = `${state.user.displayName} (@${state.user.username})`;
+    byId('admin-ctf-role-badge').innerHTML = roleBadge(state.user.role);
+    byId('btn-tab-boveda').classList.toggle('d-none', !isSuperAdmin());
+  }
+}
+
+function renderEventsBarAndTable(): void {
+  const tbody = byId('admin-ctf-events-tbody');
+  const readOnly = !canEditConfig();
+
+  if (state.eventos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">No hay hackatones registrados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = state.eventos
+    .map((ev) => {
+      const selected = getSelectedEvento()?.id === ev.id;
+      const statusBadge =
+        ev.estado === 'activo'
+          ? '<span class="badge text-bg-success">Activo</span>'
+          : ev.estado === 'archivado'
+            ? '<span class="badge text-bg-secondary">Archivado</span>'
+            : ev.estado === 'finalizado'
+              ? '<span class="badge text-bg-dark">Finalizado</span>'
+              : '<span class="badge text-bg-info">Borrador</span>';
+
+      return `
+        <tr class="${selected ? 'table-active' : ''}">
+          <td>
+            <div class="fw-bold">${esc(ev.nombre)}</div>
+            <div class="small text-muted font-monospace">${esc(ev.slug)}</div>
+          </td>
+          <td>${ev.anio}</td>
+          <td>${ev.duracionMinutos} min</td>
+          <td>${statusBadge}</td>
+          <td>
+            <button type="button" class="btn btn-xs ${ev.habilitado ? 'btn-success' : 'btn-outline-secondary'} js-toggle-habilitar"
+              data-slug="${esc(ev.slug)}" ${readOnly ? 'disabled' : ''}>
+              ${ev.habilitado ? '<i class="bi bi-eye me-1"></i>Público ON' : '<i class="bi bi-eye-slash me-1"></i>Oculto'}
+            </button>
+          </td>
+          <td class="text-end">
+            <div class="d-inline-flex gap-1">
+              <button type="button" class="btn btn-xs ${selected ? 'btn-uptpc' : 'btn-outline-uptpc'} js-select-evento" data-slug="${esc(ev.slug)}">
+                ${selected ? 'Seleccionado' : 'Gestionar'}
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-primary js-edit-evento" data-slug="${esc(ev.slug)}" ${readOnly ? 'disabled' : ''}>
+                <i class="bi bi-pencil"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-select-evento').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.selectedSlug = b.dataset.slug || null;
+      renderEventsBarAndTable();
+      void loadSelectedEventDetails();
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-toggle-habilitar').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const slug = b.dataset.slug!;
+      try {
+        await apiRequest(`/competencias/${encodeURIComponent(slug)}/habilitar`, { method: 'POST', body: {} });
+        await loadAllEvents();
+      } catch (err) {
+        showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error', 'danger');
+      }
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-edit-evento').forEach((b) => {
+    b.addEventListener('click', () => {
+      const ev = state.eventos.find((x) => x.slug === b.dataset.slug);
+      if (ev) openEventModal(ev);
+    });
+  });
+
+  const sel = getSelectedEvento();
+  if (sel) {
+    byId('admin-selected-event-title').textContent = sel.nombre;
+    byId('admin-ctf-public-link').setAttribute('href', `/olimpiadas/competencias/?evento=${encodeURIComponent(sel.slug)}`);
+    byId('admin-ctf-csv-btn').setAttribute('href', `/olimpiadas/api/competencias/${encodeURIComponent(sel.slug)}/ranking/csv`);
+    (byId('btn-ctf-iniciar') as HTMLButtonElement).disabled = readOnly || sel.estado === 'archivado';
+    (byId('btn-ctf-detener') as HTMLButtonElement).disabled = readOnly || !sel.iniciado;
+    (byId('btn-ctf-reiniciar') as HTMLButtonElement).disabled = readOnly;
+    updateAdminClock();
+  }
+}
+
+function openEventModal(existing?: CtfEvento): void {
+  (byId('ev-modal-editing-slug') as HTMLInputElement).value = existing?.slug || '';
+  (byId('ev-modal-nombre') as HTMLInputElement).value = existing?.nombre || '';
+  (byId('ev-modal-slug') as HTMLInputElement).value = existing?.slug || '';
+  (byId('ev-modal-slug') as HTMLInputElement).disabled = Boolean(existing);
+  (byId('ev-modal-anio') as HTMLInputElement).value = String(existing?.anio ?? new Date().getFullYear());
+  (byId('ev-modal-duracion') as HTMLInputElement).value = String(existing?.duracionMinutos ?? 80);
+  (byId('ev-modal-estado') as HTMLSelectElement).value = existing?.estado || 'borrador';
+  (byId('ev-modal-desc') as HTMLTextAreaElement).value = existing?.descripcion || '';
+  (byId('ev-modal-habilitado') as HTMLInputElement).checked = existing?.habilitado ?? false;
+  byId('admin-ctf-event-modal-title').textContent = existing ? 'Editar Hackatón' : 'Nuevo Hackatón CTF';
+  openBootstrapModal(byId('admin-ctf-event-modal'));
+}
+
+function openChallengeModal(existing?: CtfDesafioAdmin): void {
+  const superAdmin = isSuperAdmin();
+  (byId('ch-modal-id') as HTMLInputElement).value = existing ? String(existing.id) : '';
+  (byId('ch-modal-nombre') as HTMLInputElement).value = existing?.nombre || '';
+  (byId('ch-modal-slug') as HTMLInputElement).value = existing?.slug || '';
+  (byId('ch-modal-slug') as HTMLInputElement).disabled = Boolean(existing);
+  (byId('ch-modal-tipo') as HTMLSelectElement).value = existing?.tipo || 'web';
+  (byId('ch-modal-puntaje') as HTMLInputElement).value = String(existing?.puntaje ?? 1);
+  (byId('ch-modal-orden') as HTMLInputElement).value = String(existing?.orden ?? state.retos.length + 1);
+  (byId('ch-modal-flag') as HTMLInputElement).value = existing?.flag || '';
+  (byId('ch-modal-flag-alt') as HTMLInputElement).value = existing?.flagAlternativa || '';
+  (byId('ch-modal-flag-hash') as HTMLInputElement).checked = existing?.flagEsHash ?? false;
+  (byId('ch-modal-archivo') as HTMLInputElement).value = existing?.requiereArchivo || '';
+  (byId('ch-modal-desc') as HTMLTextAreaElement).value = existing?.descripcion || '';
+  (byId('ch-modal-activo') as HTMLInputElement).checked = existing ? existing.activo : true;
+
+  const solWrap = byId('ch-modal-solucion-wrap');
+  solWrap.classList.toggle('d-none', !superAdmin);
+  if (superAdmin) {
+    (byId('ch-modal-solucion') as HTMLTextAreaElement).value = existing?.solucionAdmin || '';
+  }
+
+  byId('admin-ctf-challenge-modal-title').textContent = existing ? 'Editar Desafío CTF' : 'Nuevo Desafío CTF';
+  openBootstrapModal(byId('admin-ctf-challenge-modal'));
+}
+
+function renderRankingAdmin(): void {
+  const tbody = byId('admin-ctf-ranking-tbody');
+  if (state.ranking.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Sin equipos registrados aún.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.ranking
+    .map((eq, idx) => {
+      const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}°`;
+      const mins = Math.floor(eq.tiempoAcumulado / 60);
+      const secs = eq.tiempoAcumulado % 60;
+      const tStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      return `
+        <tr>
+          <td class="fw-bold">${medal}</td>
+          <td>
+            <div class="fw-bold">${esc(eq.nombreEquipo)} <span class="badge bg-secondary font-monospace ms-1">${esc(eq.codigoEquipo)}</span></div>
+            <div class="small text-muted">${(eq.miembros || []).map((m) => esc(m.nombre)).join(', ')}</div>
+          </td>
+          <td class="fw-bold text-success">${eq.puntuacionTotal}</td>
+          <td>${eq.desafiosCompletados}</td>
+          <td class="font-monospace small">${tStr}</td>
+          <td>${renderCtfDeployButton(eq)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderChallengesAdmin(): void {
+  const tbody = byId('admin-ctf-retos-tbody');
+  const readOnly = !canEditConfig();
+  if (state.retos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Sin desafíos en este evento.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.retos
+    .map(
+      (r) => `
+      <tr>
+        <td>${r.orden}</td>
+        <td>
+          <div class="fw-bold">${esc(r.nombre)}</div>
+          <div class="small text-muted font-monospace">${esc(r.slug)} • ${esc(r.tipo)}</div>
+        </td>
+        <td>${r.puntaje} pt</td>
+        <td class="font-monospace small text-break">${r.flagEsHash ? '<span class="badge bg-info">SHA-256</span> ' : ''}${esc(r.flag)}</td>
+        <td>
+          <button type="button" class="btn btn-xs ${r.activo ? 'btn-success' : 'btn-outline-secondary'} js-toggle-reto-activo"
+            data-id="${r.id}" ${readOnly ? 'disabled' : ''}>
+            ${r.activo ? 'Activo' : 'Inactivo'}
+          </button>
+        </td>
+        <td class="text-end">
+          <button type="button" class="btn btn-xs btn-outline-primary js-edit-reto" data-id="${r.id}" ${readOnly ? 'disabled' : ''}>
+            <i class="bi bi-pencil"></i>
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-danger js-del-reto" data-id="${r.id}" ${readOnly ? 'disabled' : ''}>
+            <i class="bi bi-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const ev = getSelectedEvento();
+  tbody.querySelectorAll<HTMLButtonElement>('.js-toggle-reto-activo').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!ev) return;
+      const id = Number(b.dataset.id);
+      const reto = state.retos.find((x) => x.id === id);
+      if (!reto) return;
+      await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/retos/${id}`, {
+        method: 'PATCH',
+        body: { activo: !reto.activo },
+      });
+      await loadSelectedEventDetails();
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-edit-reto').forEach((b) => {
+    b.addEventListener('click', () => {
+      const reto = state.retos.find((x) => x.id === Number(b.dataset.id));
+      if (reto) openChallengeModal(reto);
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-del-reto').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!ev) return;
+      if (!window.confirm('¿Eliminar este desafío permanentemente?')) return;
+      await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/retos/${b.dataset.id}`, {
+        method: 'DELETE',
+      });
+      await loadSelectedEventDetails();
+    });
+  });
+}
+
+function renderTeamsAdmin(): void {
+  const tbody = byId('admin-ctf-equipos-tbody');
+  const readOnly = !canEditConfig();
+  if (state.ranking.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-3">Sin equipos registrados.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.ranking
+    .map(
+      (eq) => `
+      <tr>
+        <td>
+          <div class="fw-bold">${esc(eq.nombreEquipo)}</div>
+          <div class="small text-muted">${(eq.miembros || []).map((m) => esc(m.nombre)).join(', ')}</div>
+        </td>
+        <td class="font-monospace">${esc(eq.codigoEquipo)}</td>
+        <td>
+          <input type="url" class="form-control form-control-sm js-admin-deploy-input" data-id="${eq.id}"
+            value="${esc(eq.deploymentUrl || '')}" placeholder="https://..." ${readOnly ? 'disabled' : ''}>
+        </td>
+        <td>${renderCtfDeployButton(eq)}</td>
+        <td class="text-end">
+          <button type="button" class="btn btn-xs btn-outline-success js-save-team-deploy" data-id="${eq.id}" ${readOnly ? 'disabled' : ''}>
+            Guardar URL
+          </button>
+          <button type="button" class="btn btn-xs btn-outline-danger js-del-team" data-id="${eq.id}" ${readOnly ? 'disabled' : ''}>
+            <i class="bi bi-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const ev = getSelectedEvento();
+  tbody.querySelectorAll<HTMLButtonElement>('.js-save-team-deploy').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!ev) return;
+      const id = Number(b.dataset.id);
+      const input = tbody.querySelector<HTMLInputElement>(`.js-admin-deploy-input[data-id="${id}"]`)!;
+      try {
+        await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/equipos/${id}`, {
+          method: 'PATCH',
+          body: { deploymentUrl: input.value.trim() },
+        });
+        showAlert('admin-ctf-alert', 'URL de despliegue guardada.', 'success');
+        await loadSelectedEventDetails();
+      } catch (err) {
+        showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error guardando URL', 'danger');
+      }
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.js-del-team').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!ev) return;
+      if (!window.confirm('¿Eliminar este equipo del evento?')) return;
+      await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/equipos/${b.dataset.id}`, {
+        method: 'DELETE',
+      });
+      await loadSelectedEventDetails();
+    });
+  });
+}
+
+function renderAttemptsAdmin(): void {
+  const tbody = byId('admin-ctf-intentos-tbody');
+  if (state.intentos.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-3">Sin intentos registrados aún.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.intentos
+    .map(
+      (i) => `
+      <tr>
+        <td class="small">${esc(i.createdAt)}</td>
+        <td>${esc(i.nombreEquipo || '')}</td>
+        <td class="small">${esc(i.desafioNombre || i.desafioSlug || '')}</td>
+        <td class="font-monospace small text-break">${esc(i.flagIntentada)}</td>
+        <td>
+          ${i.exitoso ? '<span class="badge text-bg-success">Válida</span>' : '<span class="badge text-bg-danger">Incorrecta</span>'}
+          <div class="small text-muted font-monospace">${esc(i.ip)}</div>
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+}
+
+function renderSuperAdminVault(): void {
+  if (!isSuperAdmin()) return;
+  const container = byId('admin-ctf-boveda-content');
+  if (!state.backupData) {
+    container.innerHTML = `<div class="text-muted small">Pulsa «Cargar / Descifrar Bóveda» para inspeccionar el respaldo cifrado AES-256-GCM en R2.</div>`;
+    return;
+  }
+
+  const { source, backup } = state.backupData;
+  container.innerHTML = `
+    <div class="alert alert-info small mb-3">
+      <strong>Origen actual:</strong> ${source === 'r2_encrypted' ? '☁️ Cloudflare R2 (descifrado con AES-256-GCM)' : '🗄️ Turso en vivo (aún sin archivo en R2)'} •
+      <strong>Última actualización:</strong> ${esc(backup.updatedAt)} por <code>${esc(backup.updatedBy)}</code>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Evento</th>
+            <th>Desafío</th>
+            <th>Flag Oficial / Hash</th>
+            <th>Guía / Solución Privada</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${backup.entries
+            .map(
+              (entry) => `
+              <tr>
+                <td class="small font-monospace">${esc(entry.eventoSlug)}</td>
+                <td class="fw-semibold small">${esc(entry.desafioNombre)}</td>
+                <td class="font-monospace small text-break">${esc(entry.flag)}${entry.flagAlternativa ? `<br><span class="text-muted">Alt: ${esc(entry.flagAlternativa)}</span>` : ''}</td>
+                <td class="small">${esc(entry.solucionAdmin)}</td>
+              </tr>
+            `
+            )
+            .join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function loadSelectedEventDetails(): Promise<void> {
+  const ev = getSelectedEvento();
+  if (!ev || !state.user) return;
+  try {
+    const [rankRes, retosRes, intentosRes] = await Promise.all([
+      apiRequest<{ ranking: CtfEquipo[]; hackathonActivo: boolean; globalProgress: { maxDesafiosEquipo: number } }>(
+        `/competencias/${encodeURIComponent(ev.slug)}/ranking`
+      ),
+      apiRequest<{ retos: CtfDesafioAdmin[] }>(`/competencias/${encodeURIComponent(ev.slug)}/admin/retos`),
+      apiRequest<{ intentos: CtfIntentoFlag[] }>(`/competencias/${encodeURIComponent(ev.slug)}/intentos`),
+    ]);
+    state.ranking = rankRes.ranking;
+    state.retos = retosRes.retos;
+    state.intentos = intentosRes.intentos;
+
+    renderRankingAdmin();
+    renderChallengesAdmin();
+    renderTeamsAdmin();
+    renderAttemptsAdmin();
+
+    if (state.auditorioAudioOn && rankRes.hackathonActivo) {
+      iaAvatar.setContext({
+        eventoActivo: true,
+        equipoNombre: rankRes.ranking[0]?.nombreEquipo || null,
+        banderasEquipo: rankRes.globalProgress.maxDesafiosEquipo,
+        manifest: ev.audiosManifest,
+      });
+      iaAvatar.checkGlobalAuditorioMilestones(
+        rankRes.globalProgress.maxDesafiosEquipo,
+        rankRes.ranking[0]?.nombreEquipo
+      );
+    }
+  } catch (err) {
+    showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error cargando evento', 'danger');
+  }
+}
+
+async function loadAllEvents(): Promise<void> {
+  const res = await apiRequest<{ eventos: CtfEvento[] }>('/competencias?scope=all');
+  state.eventos = res.eventos;
+  if (!state.selectedSlug || !state.eventos.some((e) => e.slug === state.selectedSlug)) {
+    state.selectedSlug = parseInitialSlugFromUrl() || state.eventos.find((e) => e.anio === 2026)?.slug || state.eventos[0]?.slug || null;
+  }
+  renderEventsBarAndTable();
+  await loadSelectedEventDetails();
+}
+
+function switchAdminTab(tab: AdminCompState['activeTab']): void {
+  state.activeTab = tab;
+  const panes = ['ranking', 'retos', 'equipos', 'intentos', 'boveda'] as const;
+  for (const p of panes) {
+    byId(`admin-pane-${p}`).classList.toggle('d-none', p !== tab);
+    byId(`btn-tab-${p}`).className =
+      p === tab
+        ? `btn btn-sm btn-uptpc ${p === 'boveda' && !isSuperAdmin() ? 'd-none' : ''}`
+        : `btn btn-sm btn-outline-uptpc ${p === 'boveda' && !isSuperAdmin() ? 'd-none' : ''}`;
+  }
+}
+
+async function initAdminCompetencias(): Promise<void> {
+  mountInstitutionalChrome('admin');
+  initPasswordToggles();
+
+  byId('admin-ctf-login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearAlert('admin-ctf-alert');
+    const username = (byId('admin-login-user') as HTMLInputElement).value.trim();
+    const password = (byId('admin-login-pass') as HTMLInputElement).value;
+    try {
+      const res = await apiRequest<{ user: CoreAuthUser }>('/auth/login', {
+        method: 'POST',
+        body: { username, password },
+      });
+      state.user = res.user;
+      applyAuthViews();
+      await loadAllEvents();
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Credenciales inválidas', 'danger');
+    }
+  });
+
+  byId('admin-ctf-logout-btn').addEventListener('click', async () => {
+    await apiRequest('/auth/logout', { method: 'POST' });
+    state.user = null;
+    stopAdminTimers();
+    applyAuthViews();
+  });
+
+  byId('btn-new-ctf-event').addEventListener('click', () => openEventModal());
+  byId('btn-new-ctf-challenge').addEventListener('click', () => openChallengeModal());
+
+  byId('admin-ctf-event-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editingSlug = (byId('ev-modal-editing-slug') as HTMLInputElement).value.trim();
+    const payload = {
+      nombre: (byId('ev-modal-nombre') as HTMLInputElement).value.trim(),
+      slug: (byId('ev-modal-slug') as HTMLInputElement).value.trim(),
+      anio: Number((byId('ev-modal-anio') as HTMLInputElement).value),
+      duracionMinutos: Number((byId('ev-modal-duracion') as HTMLInputElement).value),
+      estado: (byId('ev-modal-estado') as HTMLSelectElement).value,
+      descripcion: (byId('ev-modal-desc') as HTMLTextAreaElement).value.trim(),
+      habilitado: (byId('ev-modal-habilitado') as HTMLInputElement).checked,
+    };
+    try {
+      if (editingSlug) {
+        await apiRequest(`/competencias/${encodeURIComponent(editingSlug)}`, { method: 'PATCH', body: payload });
+      } else {
+        const res = await apiRequest<{ evento: CtfEvento }>('/competencias', { method: 'POST', body: payload });
+        state.selectedSlug = res.evento.slug;
+      }
+      hideBootstrapModal(byId('admin-ctf-event-modal'));
+      await loadAllEvents();
+      showAlert('admin-ctf-alert', 'Evento CTF guardado.', 'success');
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error guardando evento', 'danger');
+    }
+  });
+
+  byId('admin-ctf-challenge-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ev = getSelectedEvento();
+    if (!ev) return;
+    const chId = (byId('ch-modal-id') as HTMLInputElement).value.trim();
+    const payload: Record<string, unknown> = {
+      nombre: (byId('ch-modal-nombre') as HTMLInputElement).value.trim(),
+      slug: (byId('ch-modal-slug') as HTMLInputElement).value.trim(),
+      tipo: (byId('ch-modal-tipo') as HTMLSelectElement).value,
+      puntaje: Number((byId('ch-modal-puntaje') as HTMLInputElement).value),
+      orden: Number((byId('ch-modal-orden') as HTMLInputElement).value),
+      flag: (byId('ch-modal-flag') as HTMLInputElement).value.trim(),
+      flagAlternativa: (byId('ch-modal-flag-alt') as HTMLInputElement).value.trim(),
+      flagEsHash: (byId('ch-modal-flag-hash') as HTMLInputElement).checked,
+      requiereArchivo: (byId('ch-modal-archivo') as HTMLInputElement).value.trim(),
+      descripcion: (byId('ch-modal-desc') as HTMLTextAreaElement).value.trim(),
+      activo: (byId('ch-modal-activo') as HTMLInputElement).checked,
+    };
+    if (isSuperAdmin()) {
+      payload.solucionAdmin = (byId('ch-modal-solucion') as HTMLTextAreaElement).value.trim();
+    }
+    try {
+      if (chId) {
+        await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/retos/${chId}`, {
+          method: 'PATCH',
+          body: payload,
+        });
+      } else {
+        await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/retos`, {
+          method: 'POST',
+          body: payload,
+        });
+      }
+      hideBootstrapModal(byId('admin-ctf-challenge-modal'));
+      await loadSelectedEventDetails();
+      showAlert('admin-ctf-alert', 'Desafío guardado correctamente.', 'success');
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error guardando desafío', 'danger');
+    }
+  });
+
+  byId('btn-ctf-iniciar').addEventListener('click', async () => {
+    const ev = getSelectedEvento();
+    if (!ev) return;
+    await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/iniciar`, { method: 'POST', body: {} });
+    await loadAllEvents();
+    showAlert('admin-ctf-alert', `Cronómetro global iniciado para ${ev.nombre}.`, 'success');
+  });
+
+  byId('btn-ctf-detener').addEventListener('click', async () => {
+    const ev = getSelectedEvento();
+    if (!ev) return;
+    await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/detener`, { method: 'POST', body: {} });
+    await loadAllEvents();
+  });
+
+  byId('btn-ctf-reiniciar').addEventListener('click', async () => {
+    const ev = getSelectedEvento();
+    if (!ev) return;
+    if (!window.confirm('¿Reiniciar puntajes, banderas completadas y reloj del evento seleccionado?')) return;
+    await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/reiniciar`, { method: 'POST', body: {} });
+    await loadAllEvents();
+    showAlert('admin-ctf-alert', 'Evento reiniciado.', 'info');
+  });
+
+  byId('btn-ctf-auditorio-audio').addEventListener('click', () => {
+    state.auditorioAudioOn = !state.auditorioAudioOn;
+    const btn = byId('btn-ctf-auditorio-audio');
+    btn.className = state.auditorioAudioOn ? 'btn btn-sm btn-success' : 'btn btn-sm btn-outline-secondary';
+    btn.innerHTML = state.auditorioAudioOn
+      ? '<i class="bi bi-volume-up-fill me-1"></i>Audio Auditorio ON'
+      : '<i class="bi bi-volume-mute me-1"></i>Audio Auditorio OFF';
+    if (state.auditorioAudioOn) {
+      iaAvatar.mount();
+      iaAvatar.hablar('Monitor de auditorio activado. Reproduciré audios de R2 al capturar banderas.');
+    }
+  });
+
+  byId('btn-tab-ranking').addEventListener('click', () => switchAdminTab('ranking'));
+  byId('btn-tab-retos').addEventListener('click', () => switchAdminTab('retos'));
+  byId('btn-tab-equipos').addEventListener('click', () => switchAdminTab('equipos'));
+  byId('btn-tab-intentos').addEventListener('click', () => switchAdminTab('intentos'));
+  byId('btn-tab-boveda').addEventListener('click', async () => {
+    switchAdminTab('boveda');
+    if (isSuperAdmin() && !state.backupData) {
+      try {
+        state.backupData = await apiRequest('/competencias/admin/solutions-backup');
+        renderSuperAdminVault();
+      } catch (err) {
+        showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error leyendo bóveda', 'danger');
+      }
+    }
+  });
+
+  byId('btn-boveda-cargar').addEventListener('click', async () => {
+    try {
+      state.backupData = await apiRequest('/competencias/admin/solutions-backup');
+      renderSuperAdminVault();
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error', 'danger');
+    }
+  });
+
+  byId('btn-boveda-sync-r2').addEventListener('click', async () => {
+    try {
+      const res = await apiRequest<{ synced: { key: string; entriesCount: number } }>(
+        '/competencias/admin/solutions-backup',
+        { method: 'POST', body: {} }
+      );
+      state.backupData = await apiRequest('/competencias/admin/solutions-backup');
+      renderSuperAdminVault();
+      showAlert(
+        'admin-ctf-alert',
+        `Respaldo cifrado AES-256-GCM guardado en R2 (${res.synced.entriesCount} soluciones en ${res.synced.key}).`,
+        'success'
+      );
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error subiendo a R2', 'danger');
+    }
+  });
+
+  byId('btn-boveda-download-json').addEventListener('click', async () => {
+    const res =
+      state.backupData ??
+      (await apiRequest<{ source: string; backup: CtfSolutionsBackupPayload }>(
+        '/competencias/admin/solutions-backup'
+      ));
+    if (!res) return;
+    const blob = new Blob([JSON.stringify(res.backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ctf-soluciones-uptpc-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  try {
+    const me = await apiRequest<{ user: CoreAuthUser | null }>('/auth/me');
+    state.user = me.user;
+    applyAuthViews();
+    if (me.user) {
+      await loadAllEvents();
+    }
+  } catch {
+    applyAuthViews();
+  }
+
+  state.clockTimerId = window.setInterval(updateAdminClock, 1000);
+  state.pollTimerId = window.setInterval(() => {
+    if (state.user && getSelectedEvento()?.iniciado) {
+      void loadSelectedEventDetails();
+    }
+  }, 12000);
+}
+
+void initAdminCompetencias();

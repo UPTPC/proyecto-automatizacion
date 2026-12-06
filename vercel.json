@@ -4,10 +4,27 @@
   "trailingSlash": false,
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/olimpiadas/competencias(.*)",
+      "headers": [
+        { "key": "X-Secret-Flag", "value": "FLAG{HTTP_HEADER_SECRET}" },
+        { "key": "X-Final-Challenge-Gateway", "value": "?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL" }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/olimpiadas/api/(.*)",
       "destination": "/api/olimpiadas?route=$1"
+    },
+    {
+      "source": "/olimpiadas/competencias/:slug+",
+      "destination": "/olimpiadas/competencias/index.html"
+    },
+    {
+      "source": "/olimpiadas/admin/competencias/:slug+",
+      "destination": "/olimpiadas/admin/competencias/index.html"
     }
   ]
 }
