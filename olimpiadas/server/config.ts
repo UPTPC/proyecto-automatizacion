@@ -17,6 +17,8 @@ export interface ServerConfig {
   tursoAuthToken: string | undefined;
   /** Token general para operaciones GitHub (p. ej. repositorios institucionales en `/`). */
   githubToken: string | undefined;
+  /** Lista priorizada para operaciones institucionales (respalda con `GITHUB_TOKEN_OLIMPIADAS` si `GITHUB_TOKEN` falla). */
+  githubTokens: string[];
   /** Token dedicado para Olimpiadas (`GITHUB_TOKEN_OLIMPIADAS` con respaldo en `GITHUB_TOKEN`). */
   olympiadsGithubToken: string | undefined;
   /** Lista priorizada de tokens para Olimpiadas: primero `GITHUB_TOKEN_OLIMPIADAS`, luego `GITHUB_TOKEN` si es distinto. */
@@ -40,6 +42,9 @@ export function getServerConfig(): ServerConfig {
   const olympiadsGithubToken =
     process.env.GITHUB_TOKEN_OLIMPIADAS?.trim() || baseGithubToken;
   const githubToken = baseGithubToken || olympiadsGithubToken;
+  const githubTokens = Array.from(
+    new Set([baseGithubToken, olympiadsGithubToken].filter((t): t is string => Boolean(t)))
+  );
   const olympiadsGithubTokens = Array.from(
     new Set([olympiadsGithubToken, baseGithubToken].filter((t): t is string => Boolean(t)))
   );
@@ -84,6 +89,7 @@ export function getServerConfig(): ServerConfig {
     tursoUrl,
     tursoAuthToken,
     githubToken,
+    githubTokens,
     olympiadsGithubToken,
     olympiadsGithubTokens,
     githubClientId,

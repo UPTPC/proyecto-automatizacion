@@ -16,7 +16,9 @@ import type {
 } from '../shared/types.js';
 import {
   buildGitHubRepoName,
+  buildInstitutionalAboutDescription,
   buildInstitutionalRepoName,
+  buildInstitutionalSearchTopics,
   DEFAULT_OLYMPIAD_CATEGORY,
   getTeamCaptain,
   isTeamCaptain,
@@ -72,6 +74,7 @@ import {
   mapActivityLogRow,
   mapInstitutionalRepoRow,
   mapOlympiadRow,
+  mapPublicInstitutionalSearchItem,
   mapRubricRow,
   mapTeamRow,
   mapUserRow,
@@ -2507,6 +2510,16 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     // INSTITUTIONAL REPOSITORIES (Index `/` direct flow + Turso audit)
     // ------------------------------------------------------------------
     if (method === 'GET' && route === '/institutional/repos') {
+      if (req.query.scope === 'public') {
+        const publicRes = await client.execute(
+          `SELECT repo_name, repo_url, rol, programa, tipo_titulo, areas_json, authors_json,
+                  tutor_metodologico, tutor_empresarial, project_name, project_description, created_at
+           FROM institutional_repositories
+           ORDER BY id DESC
+           LIMIT 500`
+        );
+        return ok({ repositories: publicRes.rows.map(mapPublicInstitutionalSearchItem) });
+      }
       const staff = await resolveSessionUser(client, cookieHeader);
       if (req.query.scope === 'all' && staff) {
         const allRes = await client.execute(
@@ -2539,7 +2552,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       }
 
       const cfg = getServerConfig();
-      if (!cfg.githubToken) {
+      if (cfg.githubTokens.length === 0) {
         throw new HttpError(503, 'El servidor no tiene configurado GITHUB_TOKEN para crear repositorios en UPTPC.');
       }
 
@@ -2618,13 +2631,31 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         tutorEmpresarial: rol === 'Estudiante' ? tutorEmpresarial : undefined,
       });
 
+      const aboutDescription = buildInstitutionalAboutDescription({
+        projectName,
+        authors,
+        tutorMetodologico: rol === 'Estudiante' ? tutorMetodologico : 'NO APLICA',
+        tutorEmpresarial: rol === 'Estudiante' ? tutorEmpresarial : 'NO APLICA',
+        projectDescription,
+      });
+      const topics = buildInstitutionalSearchTopics({
+        programa,
+        rol,
+        tipoTitulo: rol === 'Estudiante' ? tipoTitulo : undefined,
+        areas,
+        projectName,
+        authors,
+        tutorMetodologico: rol === 'Estudiante' ? tutorMetodologico : 'NO APLICA',
+        tutorEmpresarial: rol === 'Estudiante' ? tutorEmpresarial : 'NO APLICA',
+      });
+
       const createdRepo = await createOlympiadRepository({
         repoName,
-        description: projectDescription,
-        topics: ['institucional', 'sociotecnologico', programa, rol, ...areas],
+        description: aboutDescription,
+        topics,
         readmeContent,
         members: [{ name: participant.displayName, github: participant.githubUsername }],
-        token: cfg.githubToken,
+        token: cfg.githubTokens,
         commitMessage: 'docs: inicializar README oficial del repositorio institucional UPTPC',
       });
 
@@ -2637,7 +2668,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       // no browser file batch follows; otherwise defer until initial files land on `main`.
       const protection = hasInitialFiles
         ? { editionBranchCreated: false, rulesetApplied: false, warning: undefined }
-        : await setupInstitutionalEditionAndMainRuleset(createdRepo.repoName, cfg.githubToken);
+        : await setupInstitutionalEditionAndMainRuleset(createdRepo.repoName, cfg.githubTokens);
 
       const ins = await client.execute({
         sql: `INSERT INTO institutional_repositories
@@ -2672,6 +2703,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       return ok(
         {
           repository: mapInstitutionalRepoRow(savedRes.rows[0]!),
+          aboutDescription,
           invitationsUrl: createdRepo.invitationsUrl,
           owner: 'UPTPC',
           repo: createdRepo.repoName,
@@ -2721,7 +2753,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
       const protection =
         finalizeProtection && !alreadyProtected
-          ? await setupInstitutionalEditionAndMainRuleset(String(existingRow.repo_name), cfg.githubToken)
+          ? await setupInstitutionalEditionAndMainRuleset(String(existingRow.repo_name), cfg.githubTokens)
           : { editionBranchCreated: alreadyProtected, rulesetApplied: alreadyProtected, warning: undefined };
 
       await client.execute({

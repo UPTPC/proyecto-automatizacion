@@ -871,6 +871,20 @@
                         <div class="form-text" style="font-size: 0.72rem; color: var(--slate-500);">
                             Describa brevemente el objetivo y alcance del trabajo para identificar con precisión qué se va a subir al repositorio.
                         </div>
+                        <div class="repo-preview-box mt-2 flex-column align-items-stretch gap-1" id="about-preview-box">
+                            <div class="d-flex justify-content-between align-items-center w-100 gap-2">
+                                <span class="fw-semibold" style="color: var(--uptpc-blue);">
+                                    <i class="bi bi-tag-fill me-1"></i>Vista previa "About" en GitHub (para buscadores):
+                                </span>
+                                <span id="about-char-counter" class="badge bg-light text-secondary border">0 / 350</span>
+                            </div>
+                            <div id="about-preview-text" class="text-dark font-monospace" style="word-break: break-word; white-space: normal; font-size: 0.72rem; line-height: 1.35;">
+                                Producción: &lt;Nombre de la producción&gt; | Integrante: &lt;Integrantes&gt; | Tutor: &lt;Tutor Metodológico&gt;
+                            </div>
+                            <div class="text-muted" style="font-size: 0.68rem;">
+                                GitHub limita el campo <strong>About</strong> a 350 caracteres. Priorizamos automáticamente <strong>Producción</strong>, <strong>Integrantes</strong> y <strong>Tutor</strong> (sin cédulas) para facilitar las búsquedas.
+                            </div>
+                        </div>
                     </div>
 
                     <!-- 10. ADJUNTAR ARCHIVOS DEL PROYECTO (SUBIDA DIRECTA A GITHUB) -->
@@ -1254,6 +1268,7 @@
             if (usersList.children.length === 0) {
                 addUser();
             }
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         // ========================================================
@@ -1298,6 +1313,7 @@
                 fields.classList.remove('collapsed');
                 badge.style.display = 'none';
             }
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         // ========================================================
@@ -1407,6 +1423,7 @@
         function updateDescCounter() {
             const desc = document.getElementById('project-description').value;
             document.getElementById('desc-counter').textContent = `${desc.length} caracteres`;
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         // ========================================================
@@ -1611,6 +1628,7 @@
             renderSelectedChips();
             updateRepoSlugPreview();
             updateDescCounter();
+            window.__uptpcUpdateAboutPreview?.();
         };
 
         // ========================================================

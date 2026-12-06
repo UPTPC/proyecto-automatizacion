@@ -10,9 +10,15 @@ import type {
   OlympiadRubric,
   OlympiadStatus,
   OlympiadTeam,
+  PublicInstitutionalSearchItem,
   UserRole,
 } from '../shared/types.js';
-import { computeTotalScore, parseMembersJson } from '../shared/utils.js';
+import {
+  computeTotalScore,
+  extractInstitutionalTutorNames,
+  parseMembersJson,
+  stripCedulaFromPersonName,
+} from '../shared/utils.js';
 
 export function mapUserRow(row: Row): AuthUser {
   return {
@@ -129,5 +135,38 @@ export function mapInstitutionalRepoRow(row: Row): InstitutionalRepoRecord {
     editionBranch: String(row.edition_branch ?? 'edicion'),
     mainProtected: Number(row.main_protected ?? 0) === 1,
     createdAt: String(row.created_at),
+  };
+}
+
+/**
+ * Projects an `institutional_repositories` row into a public catalog search entry
+ * with cédulas and account credentials stripped out.
+ */
+export function mapPublicInstitutionalSearchItem(row: Row): PublicInstitutionalSearchItem {
+  const rawAuthors = safeParseJsonArray<InstitutionalAuthor>(String(row.authors_json ?? '[]'));
+  const authorNames = Array.from(
+    new Set(
+      rawAuthors
+        .map((a) => stripCedulaFromPersonName(a?.name || ''))
+        .filter(Boolean)
+    )
+  );
+  const tutors = extractInstitutionalTutorNames(
+    String(row.tutor_metodologico ?? ''),
+    String(row.tutor_empresarial ?? '')
+  );
+
+  return {
+    repoName: String(row.repo_name),
+    repoUrl: String(row.repo_url),
+    projectName: String(row.project_name),
+    rol: String(row.rol),
+    programa: String(row.programa),
+    tipoTitulo: String(row.tipo_titulo ?? ''),
+    areas: safeParseJsonArray<string>(String(row.areas_json ?? '[]')),
+    authorNames,
+    tutors,
+    projectDescription: String(row.project_description ?? ''),
+    createdAt: String(row.created_at ?? ''),
   };
 }

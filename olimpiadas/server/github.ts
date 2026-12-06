@@ -147,7 +147,9 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
     token,
     body: {
       name: repoName,
-      description: description.slice(0, 300) || `Proyecto Olimpiadas UPTPC: ${repoName}`,
+      description:
+        description.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 350) ||
+        `Proyecto Institucional UPTPC: ${repoName}`,
       private: false,
       auto_init: true,
       license_template: 'gpl-3.0',
@@ -171,7 +173,7 @@ export async function createOlympiadRepository(params: CreateOrgRepoParams): Pro
         .map((t) => slugify(t, 35))
         .filter((t) => t.length > 0)
     )
-  ).slice(0, 10);
+  ).slice(0, 20);
 
   if (cleanTopics.length > 0) {
     await githubFetch(`/repos/${GITHUB_ORG}/${encodedFinalRepo}/topics`, {
@@ -888,9 +890,9 @@ async function ensureRepoBranch(
  */
 export async function setupInstitutionalEditionAndMainRuleset(
   repoName: string,
-  token?: string
+  token?: GitHubTokenInput
 ): Promise<InstitutionalProtectionResult> {
-  if (!token) {
+  if (resolveGitHubTokens(token).length === 0) {
     return {
       editionBranchCreated: false,
       rulesetApplied: false,

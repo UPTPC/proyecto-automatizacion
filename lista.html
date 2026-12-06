@@ -1195,7 +1195,7 @@
                 <div class="col-12 col-md-5">
                     <div class="search-box-wrap">
                         <i class="bi bi-search search-box-icon"></i>
-                        <input type="text" id="repo-search-input" class="search-box-input" placeholder="Buscar por título, autor, lenguaje, tema o PNF..." oninput="handleSearch()">
+                        <input type="text" id="repo-search-input" class="search-box-input" placeholder="Buscar por producción, integrante, tutor, lenguaje, tema o PNF..." oninput="handleSearch()">
                         <button type="button" id="repo-search-clear" class="search-box-clear" onclick="clearRepoSearch()">&times;</button>
                     </div>
                 </div>
@@ -1523,6 +1523,20 @@
                             <span id="desc-counter" style="font-size: 0.725rem; color: var(--slate-500);">0 caracteres</span>
                         </div>
                         <textarea id="project-description" class="form-control form-control-sm" rows="3" placeholder="Ej: SISTEMA AUTOMATIZADO DE INFORMACIÓN DE REGISTRO Y CONTROL DE INVENTARIO DE MATERIA PRIMA EN LA EMPRESA..." oninput="updateDescCounter()"></textarea>
+                        <div class="repo-preview-box mt-2 flex-column align-items-stretch gap-1" id="about-preview-box">
+                            <div class="d-flex justify-content-between align-items-center w-100 gap-2">
+                                <span class="fw-semibold" style="color: var(--uptpc-blue);">
+                                    <i class="bi bi-tag-fill me-1"></i>Vista previa "About" en GitHub (para buscadores):
+                                </span>
+                                <span id="about-char-counter" class="badge bg-light text-secondary border">0 / 350</span>
+                            </div>
+                            <div id="about-preview-text" class="text-dark font-monospace" style="word-break: break-word; white-space: normal; font-size: 0.72rem; line-height: 1.35;">
+                                Producción: &lt;Nombre de la producción&gt; | Integrante: &lt;Integrantes&gt; | Tutor: &lt;Tutor Metodológico&gt;
+                            </div>
+                            <div class="text-muted" style="font-size: 0.68rem;">
+                                GitHub limita <strong>About</strong> a 350 caracteres. Priorizamos <strong>Producción</strong>, <strong>Integrantes</strong> y <strong>Tutor</strong> (sin cédulas) para facilitar las búsquedas.
+                            </div>
+                        </div>
                     </div>
 
                     <!-- 10. ADJUNTAR ARCHIVOS DEL PROYECTO (SUBIDA DIRECTA A GITHUB) -->
@@ -1629,9 +1643,18 @@
         let currentPage = 1;
         let allRepositories = [];
         let filteredRepositories = [];
+        let institutionalIndexByRepo = new Map();
         let autoSyncTimer = null;
         let countdownSeconds = 60;
         let countdownInterval = null;
+
+        function normalizeSearchText(raw) {
+            return String(raw || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
 
         // Paleta de colores para lenguajes comunes
         const LANGUAGE_COLORS = {
@@ -1695,6 +1718,28 @@
             }
         ];
 
+        async function fetchInstitutionalSearchIndex() {
+            try {
+                const res = await fetch('/olimpiadas/api/institutional/repos?scope=public', {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) return;
+                const payload = await res.json();
+                const rows = payload && payload.ok && payload.data && Array.isArray(payload.data.repositories)
+                    ? payload.data.repositories
+                    : [];
+                const nextMap = new Map();
+                for (const item of rows) {
+                    if (item && item.repoName) {
+                        nextMap.set(String(item.repoName).toLowerCase(), item);
+                    }
+                }
+                institutionalIndexByRepo = nextMap;
+            } catch (err) {
+                console.debug('Índice institucional Turso no disponible:', err);
+            }
+        }
+
         // Obtener repositorios desde GitHub
         async function fetchRepositories(isManual = false) {
             const refreshIcon = document.getElementById('refresh-icon');
@@ -1702,6 +1747,8 @@
 
             if (refreshIcon) refreshIcon.classList.add('spin-animation');
             if (syncStatusText) syncStatusText.textContent = 'Consultando GitHub API...';
+
+            const tursoIndexPromise = fetchInstitutionalSearchIndex();
 
             try {
                 // Consultar todos los repositorios públicos de la organización UPTPC (paginando de 100 en 100)
@@ -1745,6 +1792,7 @@
                 console.warn('Error al conectar con la API de GitHub:', err);
                 useCachedOrFallback('Sin conexión a GitHub. Mostrando datos locales.');
             } finally {
+                await tursoIndexPromise;
                 if (refreshIcon) refreshIcon.classList.remove('spin-animation');
                 applyFilters();
                 updateKpis();
@@ -1813,6 +1861,16 @@
                     ? repo.topics.slice(0, 3).map(t => `<span class="repo-tag repo-tag-area">${escapeHtml(t)}</span>`).join('')
                     : '';
 
+                const instMeta = institutionalIndexByRepo.get((repo.name || '').toLowerCase());
+                const needsExtraPeopleMeta = instMeta && !/^Producción:/i.test(desc.trim()) &&
+                    ((instMeta.authorNames && instMeta.authorNames.length > 0) || (instMeta.tutors && instMeta.tutors.length > 0));
+                const peopleMetaHtml = needsExtraPeopleMeta
+                    ? `<div class="small text-muted mb-2" style="font-size: 0.72rem; line-height: 1.35;">
+                           ${instMeta.authorNames && instMeta.authorNames.length > 0 ? `<div><strong>Integrantes:</strong> ${escapeHtml(instMeta.authorNames.join(', '))}</div>` : ''}
+                           ${instMeta.tutors && instMeta.tutors.length > 0 ? `<div><strong>Tutor(es):</strong> ${escapeHtml(instMeta.tutors.join(', '))}</div>` : ''}
+                       </div>`
+                    : '';
+
                 card.innerHTML = `
                     <div>
                         <div class="repo-header">
@@ -1823,6 +1881,7 @@
                             <span class="repo-visibility-badge">Público</span>
                         </div>
                         <p class="repo-desc">${escapeHtml(desc)}</p>
+                        ${peopleMetaHtml}
                         ${topicsHtml ? `<div class="repo-tags">${topicsHtml}</div>` : ''}
                     </div>
 
@@ -2505,29 +2564,44 @@
         }
 
         // Filtrado y búsqueda
+        function getRepoSearchHaystack(repo) {
+            const inst = institutionalIndexByRepo.get((repo.name || '').toLowerCase());
+            return normalizeSearchText([
+                repo.name,
+                repo.description,
+                repo.language,
+                ...(repo.topics || []),
+                inst ? inst.projectName : '',
+                inst ? inst.programa : '',
+                inst ? inst.rol : '',
+                inst ? inst.tipoTitulo : '',
+                ...(inst && Array.isArray(inst.areas) ? inst.areas : []),
+                ...(inst && Array.isArray(inst.authorNames) ? inst.authorNames : []),
+                ...(inst && Array.isArray(inst.tutors) ? inst.tutors : []),
+                inst ? inst.projectDescription : ''
+            ].join(' '));
+        }
+
         function applyFilters() {
-            const query = (document.getElementById('repo-search-input').value || '').trim().toLowerCase();
-            const pnfFilter = document.getElementById('filter-pnf-select').value;
+            const query = (document.getElementById('repo-search-input').value || '').trim();
+            const pnfFilter = normalizeSearchText(document.getElementById('filter-pnf-select').value);
             const sortMode = document.getElementById('sort-select').value;
 
             let result = [...allRepositories];
 
-            // Filtro por texto
+            // Filtro por texto (insensible a acentos y soporta múltiples palabras clave)
             if (query) {
+                const tokens = normalizeSearchText(query).split(/\s+/).filter(Boolean);
                 result = result.filter(repo => {
-                    const name = (repo.name || '').toLowerCase();
-                    const desc = (repo.description || '').toLowerCase();
-                    const lang = (repo.language || '').toLowerCase();
-                    const topics = (repo.topics || []).join(' ').toLowerCase();
-                    return name.includes(query) || desc.includes(query) || lang.includes(query) || topics.includes(query);
+                    const haystack = getRepoSearchHaystack(repo);
+                    return tokens.every(tok => haystack.includes(tok));
                 });
             }
 
             // Filtro por PNF / Programa
-            if (pnfFilter !== 'ALL') {
+            if (pnfFilter && pnfFilter !== 'all') {
                 result = result.filter(repo => {
-                    const fullText = `${repo.name} ${repo.description || ''} ${(repo.topics || []).join(' ')}`.toLowerCase();
-                    return fullText.includes(pnfFilter);
+                    return getRepoSearchHaystack(repo).includes(pnfFilter);
                 });
             }
 
@@ -2762,6 +2836,7 @@
 
             const usersList = document.getElementById('users-list');
             if (usersList.children.length === 0) addUser();
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         function onProgramaChange() {
@@ -2791,6 +2866,7 @@
                 fields.classList.remove('collapsed');
                 badge.style.display = 'none';
             }
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         function addUser() {
@@ -2868,6 +2944,7 @@
         function updateDescCounter() {
             const desc = document.getElementById('project-description').value;
             document.getElementById('desc-counter').textContent = `${desc.length} caracteres`;
+            window.__uptpcUpdateAboutPreview?.();
         }
 
         function getUsersData() {
@@ -3061,12 +3138,21 @@
             renderSelectedChips();
             updateRepoSlugPreview();
             updateDescCounter();
+            window.__uptpcUpdateAboutPreview?.();
         };
 
         // ========================================================
         // INICIALIZACIÓN
         // ========================================================
         document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const initialQuery = (urlParams.get('q') || '').trim();
+            if (initialQuery) {
+                const searchInput = document.getElementById('repo-search-input');
+                const clearBtn = document.getElementById('repo-search-clear');
+                if (searchInput) searchInput.value = initialQuery;
+                if (clearBtn) clearBtn.style.display = 'block';
+            }
             fetchRepositories();
             renderAreasGrid('');
             renderSelectedChips();

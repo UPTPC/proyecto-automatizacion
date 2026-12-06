@@ -3,7 +3,12 @@ import type {
   InstitutionalRepoRecord,
   ParticipantSession,
 } from '../shared/types.js';
-import { buildInstitutionalRepoName, formatDateTime } from '../shared/utils.js';
+import {
+  buildInstitutionalAboutDescription,
+  buildInstitutionalRepoName,
+  formatDateTime,
+  GITHUB_ABOUT_MAX_LENGTH,
+} from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
 import { byId, esc, openBootstrapModal, showAlert, showFeedbackModal } from './shared/dom.js';
 
@@ -26,6 +31,7 @@ interface FormWindowBridge extends Window {
   } | null;
   __uptpcResetInstitutionalForm?: () => void;
   __uptpcUpdateSlugPreview?: () => void;
+  __uptpcUpdateAboutPreview?: () => void;
   __uptpcGetGithubLogin?: () => string;
   __uptpcOnInstitutionalCreated?: () => void;
 }
@@ -376,6 +382,53 @@ function renderMyInstitutionalRepos(): void {
     .join('');
 }
 
+function updateLiveAboutPreview(): void {
+  const previewEl = document.getElementById('about-preview-text');
+  const counterEl = document.getElementById('about-char-counter');
+  if (!previewEl || !counterEl) return;
+
+  const rol = (document.getElementById('rol-solicitante') as HTMLSelectElement | null)?.value || 'Estudiante';
+  const authorNames = Array.from(
+    document.querySelectorAll<HTMLInputElement>('#users-list .nombre-input')
+  )
+    .map((el) => el.value.trim())
+    .filter(Boolean);
+
+  const noAplicaMet =
+    (document.getElementById('no-aplica-tutor-metodologico') as HTMLInputElement | null)?.checked ?? false;
+  const noAplicaEmp =
+    (document.getElementById('no-aplica-tutor-empresarial') as HTMLInputElement | null)?.checked ?? false;
+
+  const tutorMet =
+    rol === 'Estudiante' && !noAplicaMet
+      ? (document.getElementById('tutor-metodologico-nombre') as HTMLInputElement | null)?.value.trim() || ''
+      : 'NO APLICA';
+  const tutorEmp =
+    rol === 'Estudiante' && !noAplicaEmp
+      ? (document.getElementById('tutor-empresarial-nombre') as HTMLInputElement | null)?.value.trim() || ''
+      : 'NO APLICA';
+
+  const projectName =
+    (document.getElementById('project-name') as HTMLInputElement | null)?.value.trim() || '';
+  const projectDescription =
+    (document.getElementById('project-description') as HTMLTextAreaElement | null)?.value.trim() || '';
+
+  const about = buildInstitutionalAboutDescription({
+    projectName: projectName || '<Nombre de la producción>',
+    authors: authorNames.length > 0 ? authorNames : ['<Integrantes>'],
+    tutorMetodologico: tutorMet || (rol === 'Estudiante' ? '<Tutor Metodológico>' : 'NO APLICA'),
+    tutorEmpresarial: tutorEmp,
+    projectDescription,
+  });
+
+  previewEl.textContent = about;
+  counterEl.textContent = `${about.length} / ${GITHUB_ABOUT_MAX_LENGTH}`;
+  counterEl.className =
+    projectName && authorNames.length > 0
+      ? 'badge bg-success-subtle text-success border border-success-subtle'
+      : 'badge bg-light text-secondary border';
+}
+
 function applyAuthGate(): void {
   const gate = byId('inst-login-gate');
   const workspace = byId('inst-workspace');
@@ -417,6 +470,7 @@ function applyAuthGate(): void {
     }
     byId('inst-user-identity').textContent = `${state.participant.displayName} (@${state.participant.githubUsername})`;
     (window as FormWindowBridge).__uptpcUpdateSlugPreview?.();
+    updateLiveAboutPreview();
   }
 }
 
@@ -445,6 +499,7 @@ function showResultPanel(params: {
   repoName: string;
   repoUrl: string;
   invitationsUrl: string;
+  aboutDescription?: string;
   uploadedCount: number;
   uploadError?: string;
   editionBranchCreated: boolean;
@@ -509,10 +564,20 @@ git push origin main`;
        </div>`
     : '';
 
+  const aboutBoxHtml = params.aboutDescription
+    ? `<div class="mt-2 p-2 rounded bg-white border text-dark small">
+         <div class="fw-semibold" style="color: var(--uptpc-blue);">
+           <i class="bi bi-tag-fill me-1"></i>About publicado en GitHub (para buscadores):
+         </div>
+         <div class="font-monospace mt-1 text-break" style="font-size: 0.74rem;">${esc(params.aboutDescription)}</div>
+       </div>`
+    : '';
+
   box.innerHTML = `
     <div class="uptpc-card p-3 p-md-4 mt-3">
       ${uploadBanner}
-      <div class="d-flex flex-wrap gap-2 mb-3">
+      ${aboutBoxHtml}
+      <div class="d-flex flex-wrap gap-2 mb-3 ${aboutBoxHtml ? 'mt-3' : ''}">
         <a href="${esc(params.repoUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-uptpc">
           <i class="bi bi-github me-1"></i>Abrir Repositorio UPTPC/${esc(params.repoName)}
         </a>
@@ -653,6 +718,7 @@ async function handleCreateSubmit(): Promise<void> {
       repoName: created.repo,
       repoUrl: created.repository.repoUrl,
       invitationsUrl: created.invitationsUrl,
+      aboutDescription: created.aboutDescription,
       uploadedCount,
       uploadError,
       editionBranchCreated,
@@ -730,8 +796,22 @@ async function handleCreateSubmit(): Promise<void> {
 }
 
 async function initInstitutional(): Promise<void> {
-  (window as FormWindowBridge).__uptpcGetGithubLogin = () =>
+  const bridge = window as FormWindowBridge;
+  bridge.__uptpcGetGithubLogin = () =>
     state.participant?.githubUsername || '';
+  bridge.__uptpcUpdateAboutPreview = updateLiveAboutPreview;
+
+  const workspaceEl = document.getElementById('inst-workspace');
+  if (workspaceEl) {
+    workspaceEl.addEventListener('input', updateLiveAboutPreview);
+    workspaceEl.addEventListener('change', updateLiveAboutPreview);
+  }
+  const usersListEl = document.getElementById('users-list');
+  if (usersListEl && typeof MutationObserver !== 'undefined') {
+    const observer = new MutationObserver(() => updateLiveAboutPreview());
+    observer.observe(usersListEl, { childList: true });
+  }
+  updateLiveAboutPreview();
 
   const filesInput = byId<HTMLInputElement>('inst-files-input');
   const folderInput = byId<HTMLInputElement>('inst-folder-input');

@@ -76,8 +76,23 @@ export interface InstitutionalRepoRecord {
   createdAt: string;
 }
 
+export interface PublicInstitutionalSearchItem {
+  repoName: string;
+  repoUrl: string;
+  projectName: string;
+  rol: string;
+  programa: string;
+  tipoTitulo: string;
+  areas: string[];
+  authorNames: string[];
+  tutors: string[];
+  projectDescription: string;
+  createdAt: string;
+}
+
 export interface CreateInstitutionalRepoResponse {
   repository: InstitutionalRepoRecord;
+  aboutDescription?: string;
   invitationsUrl: string;
   owner: string;
   repo: string;

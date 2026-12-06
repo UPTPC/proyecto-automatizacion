@@ -384,6 +384,263 @@ export function buildInstitutionalRepoName(githubUsername: string, projectName: 
   return `${cleanUser}-${projectSlug.slice(0, maxProjectLen).replace(/-+$/g, '')}`;
 }
 
+export const GITHUB_ABOUT_MAX_LENGTH = 350;
+
+const ABOUT_STOPWORDS = new Set([
+  'para',
+  'como',
+  'sobre',
+  'desde',
+  'entre',
+  'hacia',
+  'mediante',
+  'contra',
+  'segun',
+  'bajo',
+  'cabe',
+  'tras',
+  'ante',
+  'esta',
+  'este',
+  'estos',
+  'estas',
+  'proyecto',
+]);
+
+function normalizeSingleLine(raw: string): string {
+  return String(raw || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Removes Venezuelan C.I. tokens (`C.I.: V-12345678`, `(V-12345678)`, etc.) from a person name
+ * so public GitHub About / catalog search indexes show full names without exposing IDs.
+ */
+export function stripCedulaFromPersonName(raw: string): string {
+  return normalizeSingleLine(raw)
+    .replace(/\(\s*(?:c\.?\s*i\.?\s*[:.]?\s*)?[ve]\s*[-–—]?\s*\d{4,12}\s*\)/gi, '')
+    .replace(/\b(?:c\.?\s*i\.?|ced(?:ula)?)\s*[:.]?\s*(?:[ve]\s*[-–—]?\s*)?\d{4,12}\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,;-]+$/g, '')
+    .trim();
+}
+
+function compactPersonName(fullName: string): string {
+  const words = fullName.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return fullName;
+  if (words.length >= 4) {
+    return `${words[0]} ${words[2]}`;
+  }
+  return `${words[0]} ${words[words.length - 1]}`;
+}
+
+function truncateTextWithEllipsis(text: string, maxLen: number): string {
+  if (maxLen <= 0) return '';
+  const clean = normalizeSingleLine(text);
+  if (clean.length <= maxLen) return clean;
+  if (maxLen === 1) return '…';
+  const slice = clean.slice(0, maxLen - 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor((maxLen - 1) * 0.45) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[\s,;:|/-]+$/g, '')}…`;
+}
+
+function normalizeAuthorNames(authors: Array<string | { name: string }>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of authors) {
+    const raw = typeof item === 'string' ? item : item?.name || '';
+    const clean = stripCedulaFromPersonName(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+export function extractInstitutionalTutorNames(
+  tutorMetodologico?: string,
+  tutorEmpresarial?: string
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [tutorMetodologico, tutorEmpresarial]) {
+    if (!raw) continue;
+    const clean = stripCedulaFromPersonName(raw);
+    if (!clean || /^no\s*aplica$/i.test(clean) || /^n\/?a$/i.test(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+export interface BuildInstitutionalAboutInput {
+  projectName: string;
+  authors: Array<string | { name: string }>;
+  tutorMetodologico?: string;
+  tutorEmpresarial?: string;
+  projectDescription?: string;
+}
+
+/**
+ * Builds the GitHub repository "About" (`description`, strict 350-char limit) so it ALWAYS includes:
+ * 1) Production name (`Producción: ...`),
+ * 2) Authors / members (`Integrante(s): ...`, without cédulas),
+ * 3) Tutor(s) (`Tutor(es): ...`, without cédulas),
+ * plus a short snippet of `projectDescription` only when remaining budget allows.
+ */
+export function buildInstitutionalAboutDescription(input: BuildInstitutionalAboutInput): string {
+  const prodName = normalizeSingleLine(input.projectName) || 'Producción Institucional UPTPC';
+  const authorNames = normalizeAuthorNames(input.authors);
+  const effectiveAuthors = authorNames.length > 0 ? authorNames : ['Sin especificar'];
+  const tutorNames = extractInstitutionalTutorNames(
+    input.tutorMetodologico,
+    input.tutorEmpresarial
+  );
+
+  const prodPrefix = 'Producción: ';
+  const authorsPrefix = effectiveAuthors.length > 1 ? ' | Integrantes: ' : ' | Integrante: ';
+  const tutorPrefix = tutorNames.length > 1 ? ' | Tutores: ' : ' | Tutor: ';
+
+  const fullTutorStr = tutorNames.length > 0 ? tutorNames.join(', ') : 'No aplica';
+  const fullAuthorsStr = effectiveAuthors.join(', ');
+
+  const base = `${prodPrefix}${prodName}${authorsPrefix}${fullAuthorsStr}${tutorPrefix}${fullTutorStr}`;
+  if (base.length <= GITHUB_ABOUT_MAX_LENGTH) {
+    const cleanDesc = normalizeSingleLine(input.projectDescription || '');
+    const remaining = GITHUB_ABOUT_MAX_LENGTH - base.length - 3;
+    if (
+      cleanDesc &&
+      remaining >= 24 &&
+      cleanDesc.toLowerCase() !== prodName.toLowerCase()
+    ) {
+      const snippet = truncateTextWithEllipsis(cleanDesc, remaining);
+      return `${base} | ${snippet}`;
+    }
+    return base;
+  }
+
+  // Tight budget fallback: preserve Producción + Integrantes + Tutor within 350 chars
+  const fixedLen = prodPrefix.length + authorsPrefix.length + tutorPrefix.length;
+  let tutorStr = fullTutorStr;
+  if (tutorStr.length > 90) {
+    const compactedTutor = tutorNames.map(compactPersonName).join(', ');
+    tutorStr =
+      compactedTutor.length <= 90 ? compactedTutor : truncateTextWithEllipsis(compactedTutor, 90);
+  }
+
+  const maxProdLen = Math.max(36, Math.min(prodName.length, 90));
+  let prodStr = truncateTextWithEllipsis(prodName, maxProdLen);
+
+  let authorsBudget = GITHUB_ABOUT_MAX_LENGTH - fixedLen - prodStr.length - tutorStr.length;
+  if (authorsBudget < 40 && prodStr.length > 48) {
+    const prodTrim = Math.max(40, prodStr.length - (40 - authorsBudget));
+    prodStr = truncateTextWithEllipsis(prodName, prodTrim);
+    authorsBudget = GITHUB_ABOUT_MAX_LENGTH - fixedLen - prodStr.length - tutorStr.length;
+  }
+  if (authorsBudget < 40 && tutorStr.length > 40) {
+    tutorStr = truncateTextWithEllipsis(tutorStr, Math.max(30, tutorStr.length - (40 - authorsBudget)));
+    authorsBudget = GITHUB_ABOUT_MAX_LENGTH - fixedLen - prodStr.length - tutorStr.length;
+  }
+
+  let authorsStr = '';
+  const compactedAuthors = effectiveAuthors.map(compactPersonName);
+  const candidateLists = [effectiveAuthors, compactedAuthors];
+  for (const list of candidateLists) {
+    const joined = list.join(', ');
+    if (joined.length <= authorsBudget) {
+      authorsStr = joined;
+      break;
+    }
+  }
+
+  if (!authorsStr) {
+    const packed: string[] = [];
+    for (let i = 0; i < compactedAuthors.length; i++) {
+      const remainingPeople = compactedAuthors.length - (i + 1);
+      const suffix = remainingPeople > 0 ? `, +${remainingPeople}` : '';
+      const candidate = [...packed, compactedAuthors[i]].join(', ') + suffix;
+      if (candidate.length <= authorsBudget) {
+        packed.push(compactedAuthors[i]!);
+      } else {
+        break;
+      }
+    }
+    if (packed.length > 0 && packed.length < compactedAuthors.length) {
+      const omitted = compactedAuthors.length - packed.length;
+      authorsStr = `${packed.join(', ')}, +${omitted}`;
+    } else if (packed.length > 0) {
+      authorsStr = packed.join(', ');
+    } else {
+      authorsStr = truncateTextWithEllipsis(compactedAuthors[0] || '', Math.max(12, authorsBudget));
+    }
+  }
+
+  const finalAbout = `${prodPrefix}${prodStr}${authorsPrefix}${authorsStr}${tutorPrefix}${tutorStr}`;
+  return finalAbout.length <= GITHUB_ABOUT_MAX_LENGTH
+    ? finalAbout
+    : truncateTextWithEllipsis(finalAbout, GITHUB_ABOUT_MAX_LENGTH);
+}
+
+export interface BuildInstitutionalTopicsInput {
+  programa: string;
+  rol: string;
+  tipoTitulo?: string;
+  areas: string[];
+  projectName: string;
+  authors: Array<string | { name: string }>;
+  tutorMetodologico?: string;
+  tutorEmpresarial?: string;
+}
+
+/**
+ * Generates up to 20 lowercase GitHub search topics combining institutional taxonomy,
+ * production keywords, author names, and tutor names.
+ */
+export function buildInstitutionalSearchTopics(input: BuildInstitutionalTopicsInput): string[] {
+  const authorNames = normalizeAuthorNames(input.authors);
+  const tutorNames = extractInstitutionalTutorNames(
+    input.tutorMetodologico,
+    input.tutorEmpresarial
+  );
+  const prodSlug = slugify(input.projectName, 35);
+  const prodTokens = normalizeSingleLine(input.projectName)
+    .split(/\s+/)
+    .map((word) => slugify(word, 25))
+    .filter((tok) => tok.length >= 4 && !ABOUT_STOPWORDS.has(tok));
+
+  const rawCandidates = [
+    'institucional',
+    'uptpc',
+    'sociotecnologico',
+    input.programa,
+    input.rol,
+    input.tipoTitulo || '',
+    prodSlug,
+    ...authorNames,
+    ...tutorNames,
+    ...input.areas,
+    ...prodTokens,
+  ];
+
+  const topics: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawCandidates) {
+    const clean = slugify(raw, 35);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    topics.push(clean);
+    if (topics.length >= 20) break;
+  }
+  return topics;
+}
+
 export function renderInstitutionalReadme(input: {
   projectName: string;
   projectDescription: string;

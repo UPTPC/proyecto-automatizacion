@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createClient } from '@libsql/client';
 import {
+  buildInstitutionalAboutDescription,
   buildInstitutionalRepoName,
+  buildInstitutionalSearchTopics,
   buildPersonalizedGitGuide,
   computeTotalScore,
   isValidGitHubUsername,
@@ -15,6 +17,7 @@ import {
   sanitizeMembers,
   slugify,
   splitEvaluatorNotes,
+  stripCedulaFromPersonName,
   suggestNextEdition,
   syncReadmeTemplateMembers,
 } from '../shared/utils.js';
@@ -243,6 +246,69 @@ describe('Shared utilities & README generator', () => {
     assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /estructura/i.test(c.title)));
     assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /documentaci|readme/i.test(c.title)));
     assert.ok(RUBRIC_PRESET_CRITERIA.some((c) => /buenas prácticas/i.test(c.title)));
+  });
+
+  it('builds GitHub About (<= 350 chars) always containing production, members, and tutor without cédulas', () => {
+    assert.equal(stripCedulaFromPersonName('MARIA GOMEZ C.I.: V-8765432'), 'MARIA GOMEZ');
+    assert.equal(stripCedulaFromPersonName('JUAN PEREZ (V-12345678)'), 'JUAN PEREZ');
+
+    const standardAbout = buildInstitutionalAboutDescription({
+      projectName: 'Sistema de Control Inventario',
+      authors: [{ name: 'JUAN PEREZ' }, { name: 'ANA LOPEZ C.I.: V-22334455' }],
+      tutorMetodologico: 'MARIA GOMEZ C.I.: V-8765432',
+      tutorEmpresarial: 'NO APLICA',
+      projectDescription: 'Automatización de almacén para empresa portuaria con alertas en tiempo real.',
+    });
+    assert.ok(standardAbout.length <= 350);
+    assert.ok(standardAbout.includes('Producción: Sistema de Control Inventario'));
+    assert.ok(standardAbout.includes('Integrantes: JUAN PEREZ, ANA LOPEZ'));
+    assert.ok(standardAbout.includes('Tutor: MARIA GOMEZ'));
+    assert.ok(!standardAbout.includes('8765432'));
+    assert.ok(!standardAbout.includes('22334455'));
+    assert.ok(!standardAbout.includes('NO APLICA'));
+
+    const longDescAbout = buildInstitutionalAboutDescription({
+      projectName: 'Plataforma Sociotecnológica de Trazabilidad Agrícola',
+      authors: [{ name: 'CARLOS MENDOZA' }],
+      tutorMetodologico: 'PEDRO RUIZ C.I.: V-5555555',
+      tutorEmpresarial: 'LAURA VERA C.I.: E-8888888',
+      projectDescription: 'A'.repeat(1200),
+    });
+    assert.ok(longDescAbout.length <= 350);
+    assert.ok(longDescAbout.includes('Plataforma Sociotecnológica'));
+    assert.ok(longDescAbout.includes('Integrante: CARLOS MENDOZA'));
+    assert.ok(longDescAbout.includes('Tutores: PEDRO RUIZ, LAURA VERA'));
+
+    const extremeTeamAbout = buildInstitutionalAboutDescription({
+      projectName: 'Sistema Automatizado Multiempresa de Gestión Portuaria y Aduanal UPTPC',
+      authors: Array.from({ length: 8 }, (_, idx) => ({
+        name: `NOMBRE LARGO ESTUDIANTE${idx + 1} SEGUNDO APELLIDO${idx + 1}`,
+      })),
+      tutorMetodologico: 'PROFESOR UNIVERSITARIO METODOLOGICO EXTENSO C.I.: V-9999999',
+      tutorEmpresarial: 'INGENIERO SUPERVISOR EMPRESARIAL PRINCIPAL C.I.: V-7777777',
+      projectDescription: 'Detalle extenso que no debe desplazar producción, integrantes ni tutores.',
+    });
+    assert.ok(extremeTeamAbout.length <= 350, `Expected <=350 got ${extremeTeamAbout.length}`);
+    assert.ok(extremeTeamAbout.startsWith('Producción: '));
+    assert.ok(extremeTeamAbout.includes(' | Integrantes: '));
+    assert.ok(extremeTeamAbout.includes(' | Tutores: '));
+
+    const searchTopics = buildInstitutionalSearchTopics({
+      programa: 'PNF en Informática',
+      rol: 'Estudiante',
+      tipoTitulo: 'Ingeniería',
+      areas: ['Sistemas y Software', 'Automatización y Control'],
+      projectName: 'Control Inventario Portuario',
+      authors: [{ name: 'JUAN PEREZ' }, { name: 'ANA LOPEZ' }],
+      tutorMetodologico: 'MARIA GOMEZ C.I.: V-8765432',
+      tutorEmpresarial: 'NO APLICA',
+    });
+    assert.ok(searchTopics.length <= 20);
+    assert.ok(searchTopics.includes('institucional'));
+    assert.ok(searchTopics.includes('control-inventario-portuario'));
+    assert.ok(searchTopics.includes('juan-perez'));
+    assert.ok(searchTopics.includes('ana-lopez'));
+    assert.ok(searchTopics.includes('maria-gomez'));
   });
 });
 
@@ -1150,6 +1216,8 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
 
       // Mock GitHub REST API calls for institutional repo creation, edicion branch & Ruleset protection
       let seenLicense = '';
+      const seenDescriptions: string[] = [];
+      const seenTopics: string[][] = [];
       const createdBranches: string[] = [];
       const createdRulesets: Array<{ repo: string; name?: string; rules: string[]; includes: string[] }> = [];
 
@@ -1175,9 +1243,11 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
         if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
           const bodyObj = JSON.parse(String(init?.body || '{}')) as {
             name?: string;
+            description?: string;
             license_template?: string;
           };
           seenLicense = bodyObj.license_template || '';
+          seenDescriptions.push(bodyObj.description || '');
           const repo = bodyObj.name || 'repo-demo';
           return new Response(
             JSON.stringify({
@@ -1188,7 +1258,9 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
           );
         }
         if (url.includes('/topics') && method === 'PUT') {
-          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { names?: string[] };
+          seenTopics.push(Array.isArray(bodyObj.names) ? bodyObj.names : []);
+          return new Response(JSON.stringify({ names: bodyObj.names || [] }), { status: 200 });
         }
         if (url.includes('/contents/README.md') && method === 'GET') {
           return new Response(JSON.stringify({ sha: 'sha-init-readme' }), { status: 200 });
@@ -1423,6 +1495,35 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
       ).data;
       assert.equal(listData.repositories.length, 2);
       assert.ok(listData.repositories.every((r) => r.mainProtected));
+
+      // Verify GitHub About + search topics sent to GitHub API always include production, authors & tutor
+      assert.ok(seenDescriptions[0] && seenDescriptions[0].length <= 350);
+      assert.ok(seenDescriptions[0]?.includes('Producción: Control Inventario'));
+      assert.ok(seenDescriptions[0]?.includes('Integrante: JUAN PEREZ'));
+      assert.ok(seenDescriptions[0]?.includes('Tutor: MARIA GOMEZ'));
+      assert.ok(!seenDescriptions[0]?.includes('12345678'));
+      assert.ok(!seenDescriptions[0]?.includes('8765432'));
+
+      assert.ok(seenTopics[0]?.includes('control-inventario'));
+      assert.ok(seenTopics[0]?.includes('juan-perez'));
+      assert.ok(seenTopics[0]?.includes('maria-gomez'));
+
+      // Public catalog search endpoint for `/lista` must return searchable names without leaking cédulas
+      const publicListRes = await routeRequest({
+        method: 'GET',
+        route: '/institutional/repos',
+        query: { scope: 'public' },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(publicListRes.status, 200);
+      const publicPayloadStr = JSON.stringify(publicListRes.body);
+      assert.ok(publicPayloadStr.includes('Control Inventario'));
+      assert.ok(publicPayloadStr.includes('JUAN PEREZ'));
+      assert.ok(publicPayloadStr.includes('MARIA GOMEZ'));
+      assert.ok(!publicPayloadStr.includes('12345678'));
+      assert.ok(!publicPayloadStr.includes('8765432'));
     } finally {
       globalThis.fetch = originalFetch;
       setDbClientForTests(null);
