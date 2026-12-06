@@ -5,7 +5,7 @@ import type {
 } from '../shared/types.js';
 import { buildInstitutionalRepoName, formatDateTime } from '../shared/utils.js';
 import { apiRequest } from './shared/api.js';
-import { byId, esc, showAlert, showFeedbackModal } from './shared/dom.js';
+import { byId, esc, openBootstrapModal, showAlert, showFeedbackModal } from './shared/dom.js';
 
 export interface AttachedProjectFile {
   path: string;
@@ -27,6 +27,16 @@ interface FormWindowBridge extends Window {
   __uptpcResetInstitutionalForm?: () => void;
   __uptpcUpdateSlugPreview?: () => void;
   __uptpcGetGithubLogin?: () => string;
+  __uptpcOnInstitutionalCreated?: () => void;
+}
+
+function getOAuthNextTarget(): '/' | '/lista' {
+  return /^\/lista(\/|\.html)?$/i.test(window.location.pathname) ? '/lista' : '/';
+}
+
+function isHostedInsideModal(): boolean {
+  const modal = document.getElementById('modalCrearProyecto');
+  return Boolean(modal && modal.classList.contains('show'));
 }
 
 const IGNORED_PATH_SEGMENTS = new Set([
@@ -375,6 +385,8 @@ function applyAuthGate(): void {
   const gateLogoutBtn = byId<HTMLButtonElement>('btn-inst-gate-logout');
 
   const hasValidWriteAuth = Boolean(state.participant && state.participant.hasRepoWriteScope);
+  const nextTarget = getOAuthNextTarget();
+  loginBtn.href = `/olimpiadas/api/auth/github/login?next=${encodeURIComponent(nextTarget)}&scope=public_repo`;
 
   gate.classList.toggle('d-none', hasValidWriteAuth);
   workspace.classList.toggle('d-none', !hasValidWriteAuth);
@@ -532,6 +544,7 @@ git push origin main`;
         body: { filesCount: params.uploadedCount, finalizeProtection: true },
       });
       await refreshSessionAndRepos();
+      (window as FormWindowBridge).__uptpcOnInstitutionalCreated?.();
       showResultPanel({
         ...params,
         uploadError: undefined,
@@ -542,14 +555,19 @@ git push origin main`;
     } catch (err) {
       finalizeBtn.disabled = false;
       finalizeBtn.innerHTML = '<i class="bi bi-shield-lock me-1"></i>Crear rama edicion y proteger main';
-      showFeedbackModal(
-        {
-          title: 'No se pudo activar la protección',
-          message: err instanceof Error ? err.message : 'Error creando rama edicion.',
-          variant: 'warning',
-        },
-        'inst-alert'
-      );
+      const errMsg = err instanceof Error ? err.message : 'Error creando rama edicion.';
+      if (isHostedInsideModal()) {
+        showAlert('inst-alert', `No se pudo activar la protección: ${errMsg}`, 'warning');
+      } else {
+        showFeedbackModal(
+          {
+            title: 'No se pudo activar la protección',
+            message: errMsg,
+            variant: 'warning',
+          },
+          'inst-alert'
+        );
+      }
     }
   });
 
@@ -643,50 +661,68 @@ async function handleCreateSubmit(): Promise<void> {
     });
 
     await refreshSessionAndRepos();
+    bridge.__uptpcOnInstitutionalCreated?.();
 
+    const insideModal = isHostedInsideModal();
     if (!uploadError) {
       bridge.__uptpcResetInstitutionalForm?.();
       state.files = [];
       state.ignoredCount = 0;
       renderFilesPreview();
-      showFeedbackModal(
-        {
-          title: '¡Repositorio Institucional Creado!',
-          message:
-            rulesetApplied && editionBranchCreated
-              ? `Tu repositorio UPTPC/${created.repo} está listo con GNU GPL v3.0, README.md, ${uploadedCount} archivo(s) en main (protegida) y rama edicion para futuras actualizaciones.`
-              : `Tu repositorio UPTPC/${created.repo} está listo con licencia GNU GPL v3.0, README.md y ${uploadedCount} archivo(s) subidos.`,
-          variant: 'success',
-          details: [
-            { label: 'Repositorio', value: `UPTPC/${created.repo}` },
-            { label: 'Licencia', value: 'GNU GPL v3.0' },
-            { label: 'Archivos subidos', value: String(uploadedCount) },
-            { label: 'Rama de edición', value: editionBranchCreated ? 'edicion (main protegida)' : 'Pendiente' },
-            { label: 'Base de datos', value: 'Registrado en Turso' },
-          ],
-        },
-        'inst-alert'
-      );
+      const successMsg =
+        rulesetApplied && editionBranchCreated
+          ? `¡Repositorio UPTPC/${created.repo} creado! Listo con GNU GPL v3.0, README.md, ${uploadedCount} archivo(s) en main (protegida) y rama edicion.`
+          : `¡Repositorio UPTPC/${created.repo} creado! Listo con licencia GNU GPL v3.0, README.md y ${uploadedCount} archivo(s) subidos.`;
+      if (insideModal) {
+        showAlert('inst-alert', successMsg, 'success');
+      } else {
+        showFeedbackModal(
+          {
+            title: '¡Repositorio Institucional Creado!',
+            message: successMsg,
+            variant: 'success',
+            details: [
+              { label: 'Repositorio', value: `UPTPC/${created.repo}` },
+              { label: 'Licencia', value: 'GNU GPL v3.0' },
+              { label: 'Archivos subidos', value: String(uploadedCount) },
+              { label: 'Rama de edición', value: editionBranchCreated ? 'edicion (main protegida)' : 'Pendiente' },
+              { label: 'Base de datos', value: 'Registrado en Turso' },
+            ],
+          },
+          'inst-alert'
+        );
+      }
+    } else {
+      const warnMsg = `El repositorio UPTPC/${created.repo} ya fue creado y registrado en Turso, pero la subida automática reportó: ${uploadError}`;
+      if (insideModal) {
+        showAlert('inst-alert', warnMsg, 'warning');
+      } else {
+        showFeedbackModal(
+          {
+            title: 'Repositorio Creado (Subida Manual / OAuth)',
+            message: warnMsg,
+            variant: 'warning',
+          },
+          'inst-alert'
+        );
+      }
+    }
+  } catch (err) {
+    progressBox.classList.add('d-none');
+    const errMsg = err instanceof Error ? err.message : 'Error creando repositorio institucional.';
+    if (isHostedInsideModal()) {
+      showAlert('inst-alert', errMsg, 'danger');
+      document.getElementById('inst-alert')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else {
       showFeedbackModal(
         {
-          title: 'Repositorio Creado (Subida Manual / OAuth)',
-          message: `El repositorio UPTPC/${created.repo} ya fue creado y registrado en Turso, pero la subida automática reportó: ${uploadError}`,
-          variant: 'warning',
+          title: 'No se pudo crear el repositorio',
+          message: errMsg,
+          variant: 'danger',
         },
         'inst-alert'
       );
     }
-  } catch (err) {
-    progressBox.classList.add('d-none');
-    showFeedbackModal(
-      {
-        title: 'No se pudo crear el repositorio',
-        message: err instanceof Error ? err.message : 'Error creando repositorio institucional.',
-        variant: 'danger',
-      },
-      'inst-alert'
-    );
   } finally {
     submitBtn.disabled = false;
     submitBtn.innerHTML = origBtnHtml;
@@ -781,6 +817,18 @@ async function initInstitutional(): Promise<void> {
       err instanceof Error ? err.message : 'No se pudo comprobar tu sesión de GitHub.',
       'danger'
     );
+  }
+
+  const hostModal = document.getElementById('modalCrearProyecto');
+  if (
+    hostModal &&
+    (oauthStatus === 'ok' ||
+      oauthStatus === 'error' ||
+      oauthStatus === 'unconfigured' ||
+      window.location.hash === '#crear' ||
+      params.has('nuevo'))
+  ) {
+    openBootstrapModal(hostModal);
   }
 }
 

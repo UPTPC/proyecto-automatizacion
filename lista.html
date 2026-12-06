@@ -1285,13 +1285,62 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
 
-                <!-- Cuerpo del Modal (Formulario completo funcional) -->
+                <!-- Cuerpo del Modal (Flujo directo OAuth GitHub + Turso igual que en /) -->
                 <div class="modal-body p-3 p-sm-4 text-start">
 
-                    <div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-center gap-2" style="font-size: 0.775rem;">
-                        <i class="bi bi-info-circle-fill fs-6 text-primary shrink-0"></i>
-                        <span>Complete los datos de su proyecto. Al confirmar, será redirigido a GitHub para la creación automatizada de su espacio de trabajo.</span>
-                    </div>
+                    <div id="inst-alert"></div>
+
+                    <!-- PANTALLA DE LOGIN CON GITHUB (PASO 1 OBLIGATORIO) -->
+                    <section id="inst-login-gate" class="login-gate-card p-4 text-center my-2">
+                        <div class="mb-3">
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-white shadow-sm" style="width: 58px; height: 58px; background: linear-gradient(135deg, var(--uptpc-blue) 0%, #1D4ED8 100%); font-size: 1.75rem;">
+                                <i class="bi bi-github"></i>
+                            </span>
+                        </div>
+                        <h3 class="h6 fw-bold mb-2" style="color: var(--uptpc-blue);">
+                            Inicia sesión con GitHub para crear tu Repositorio Institucional
+                        </h3>
+                        <p class="text-muted small mx-auto mb-3" style="max-width: 520px;">
+                            Al autorizar tu cuenta de GitHub, el sistema nombrará el repositorio con la convención <code>&lt;tu-usuario&gt;-&lt;proyecto&gt;</code>, generará tu <code>README.md</code>, aplicará licencia <strong>GNU GPL v3.0</strong>, guardará el registro en <strong>Turso</strong> y subirá tus archivos directo a GitHub.
+                        </p>
+                        <div id="inst-scope-upgrade-notice" class="alert alert-warning small text-start mx-auto mb-3 d-none" style="max-width: 520px;"></div>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a id="btn-inst-oauth-login" href="/olimpiadas/api/auth/github/login?next=/lista&scope=public_repo" class="btn btn-dark btn-shimmer px-4">
+                                <i class="bi bi-github me-2"></i><span>Iniciar sesión y Autorizar en GitHub</span>
+                            </a>
+                            <button type="button" id="btn-inst-gate-logout" class="btn btn-outline-secondary px-3 d-none">
+                                Cambiar de cuenta
+                            </button>
+                        </div>
+                        <div id="inst-oauth-unconfigured" class="small text-warning-emphasis mt-3 d-none">
+                            <i class="bi bi-exclamation-triangle me-1"></i>Falta configurar <code>GITHUB_CLIENT_ID</code> y <code>GITHUB_CLIENT_SECRET</code> en Vercel.
+                        </div>
+                    </section>
+
+                    <!-- ESPACIO DESBLOQUEADO TRAS AUTORIZAR GITHUB -->
+                    <div id="inst-workspace" class="d-none">
+                        <div class="p-3 mb-3 rounded border" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <img id="inst-user-avatar" src="/img/cyt.png" alt="Avatar GitHub" class="rounded-circle border d-none" width="36" height="36">
+                                    <div>
+                                        <div id="inst-user-identity" class="fw-bold small" style="color: var(--uptpc-blue);"></div>
+                                        <div class="text-success" style="font-size: 0.74rem;">
+                                            <i class="bi bi-shield-check me-1"></i>Sesión GitHub verificada • Subida directa habilitada (<code>public_repo</code>)
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button" id="btn-inst-logout" class="btn btn-xs btn-outline-secondary">
+                                    Cerrar sesión GitHub
+                                </button>
+                            </div>
+                            <div id="inst-my-repos-wrap" class="mt-3 pt-2 border-top d-none">
+                                <div class="fw-semibold small mb-2" style="color: var(--uptpc-blue);">
+                                    <i class="bi bi-archive me-1"></i>Tus Repositorios Institucionales Recientes (Turso):
+                                </div>
+                                <div id="inst-my-repos-list" class="row g-2"></div>
+                            </div>
+                        </div>
 
                     <!-- 1. ROL DEL SOLICITANTE -->
                     <div class="mb-3">
@@ -1476,16 +1525,62 @@
                         <textarea id="project-description" class="form-control form-control-sm" rows="3" placeholder="Ej: SISTEMA AUTOMATIZADO DE INFORMACIÓN DE REGISTRO Y CONTROL DE INVENTARIO DE MATERIA PRIMA EN LA EMPRESA..." oninput="updateDescCounter()"></textarea>
                     </div>
 
-                    <!-- BOTÓN DE CONFIRMACIÓN -->
-                    <div class="mt-4 pt-2">
-                        <button type="button" onclick="createRepo()" id="btn-submit" class="btn btn-submit-custom w-100 d-flex align-items-center justify-content-center gap-2">
-                            <i class="bi bi-github" style="font-size: 1.15rem;"></i>
-                            <span>Ir a GITHUB a Crear el Repositorio</span>
+                    <!-- 10. ADJUNTAR ARCHIVOS DEL PROYECTO (SUBIDA DIRECTA A GITHUB) -->
+                    <div class="section-card text-start" id="inst-files-section">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="section-card-title mb-0">
+                                <i class="bi bi-cloud-arrow-up-fill"></i>
+                                <span>Adjuntar Archivos del Proyecto (Opcional)</span>
+                            </div>
+                            <button type="button" id="btn-inst-clear-files" class="btn btn-xs btn-outline-danger d-none">
+                                Quitar todos
+                            </button>
+                        </div>
+                        <p class="small text-muted mb-2">
+                            Selecciona 1 o varios archivos (o una carpeta completa). Se subirán <strong>directamente de tu navegador a GitHub</strong> en un commit junto con tu <code>README.md</code> y licencia <strong>GNU GPL v3.0</strong>, evitando el límite de 3 MB de Vercel.
+                        </p>
+                        <div id="inst-dropzone" class="p-3 rounded border border-dashed text-center bg-white mb-2" style="border-style: dashed !important; border-color: var(--uptpc-blue-border) !important;">
+                            <input type="file" id="inst-files-input" multiple class="d-none">
+                            <input type="file" id="inst-folder-input" webkitdirectory multiple class="d-none">
+                            <div class="small text-muted mb-2">
+                                <i class="bi bi-file-earmark-arrow-up fs-4 d-block mb-1" style="color: var(--uptpc-blue);"></i>
+                                Arrastra y suelta archivos aquí o usa los botones:
+                            </div>
+                            <div class="d-flex flex-wrap justify-content-center gap-2">
+                                <button type="button" id="btn-inst-pick-files" class="btn btn-sm btn-outline-uptpc">
+                                    <i class="bi bi-files me-1"></i>Seleccionar Archivos
+                                </button>
+                                <button type="button" id="btn-inst-pick-folder" class="btn btn-sm btn-outline-secondary">
+                                    <i class="bi bi-folder2-open me-1"></i>Seleccionar Carpeta
+                                </button>
+                            </div>
+                        </div>
+                        <div id="inst-files-summary" class="small text-muted">Ningún archivo adjunto todavía. Puedes subir el proyecto ahora o después desde tu terminal.</div>
+                        <div id="inst-files-warning" class="alert alert-warning small py-2 px-3 mt-2 mb-0 d-none"></div>
+                        <div id="inst-files-list" class="border rounded bg-white mt-2 d-none" style="max-height: 200px; overflow-y: auto;"></div>
+                    </div>
+
+                    <!-- BOTÓN DE CREACIÓN Y SUBIDA DIRECTA -->
+                    <div id="inst-validation-alert" class="alert alert-warning small mt-3 mb-0 d-none"></div>
+                    <div class="mt-3 pt-2">
+                        <button type="button" id="btn-submit" class="btn btn-submit-custom btn-shimmer w-100 d-flex align-items-center justify-content-center gap-2">
+                            <i class="bi bi-rocket-takeoff-fill" style="font-size: 1.05rem;"></i>
+                            <span>Crear Repositorio Institucional y Subir Archivos</span>
                         </button>
                         <p class="text-muted text-center mt-2 mb-0" style="font-size: 0.75rem;">
-                            Serás redirigido a GitHub con el issue pre-llenado. Solo confirma presionando <strong>"Create"</strong> o <strong>"Submit new issue"</strong>.
+                            Crea el repositorio en <strong>UPTPC</strong> bajo <strong>GNU GPL v3.0</strong>, genera el <code>README.md</code>, sube tu entrega inicial a <code>main</code>, protege <code>main</code> contra borrados y crea automáticamente la rama <code>edicion</code> para futuras actualizaciones.
                         </p>
                     </div>
+
+                    <div id="inst-upload-progress" class="mt-3 d-none">
+                        <div id="inst-upload-progress-text" class="small fw-semibold mb-1" style="color: var(--uptpc-blue);"></div>
+                        <div class="progress" style="height: 8px;">
+                            <div id="inst-upload-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%; background-color: var(--uptpc-blue);"></div>
+                        </div>
+                    </div>
+
+                    <div id="inst-result-box" class="d-none"></div>
+                    </div><!-- /inst-workspace -->
 
                 </div>
             </div>
@@ -2758,10 +2853,16 @@
         }
 
         function updateRepoSlugPreview() {
-            const val = document.getElementById('project-name').value;
+            const input = document.getElementById('project-name');
+            const preview = document.getElementById('slug-text');
+            const counter = document.getElementById('repo-name-counter');
+            const val = input.value;
             const slug = sanitizeSlug(val);
-            document.getElementById('repo-name-counter').textContent = `${val.length} / 70`;
-            document.getElementById('slug-text').textContent = slug ? `<usuario>-${slug}` : '<tu-usuario>-...';
+            const ghUserRaw = (window.__uptpcGetGithubLogin && window.__uptpcGetGithubLogin()) || '';
+            const ghUser = ghUserRaw ? ghUserRaw.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30) : '<tu-usuario>';
+
+            counter.textContent = `${val.length} / 70`;
+            preview.textContent = slug ? `UPTPC/${ghUser}-${slug}` : `UPTPC/${ghUser}-...`;
         }
 
         function updateDescCounter() {
@@ -2776,12 +2877,12 @@
             let i = 1;
             for (const row of list.children) {
                 const name = row.querySelector('.nombre-input').value.trim();
-                const type = row.querySelector('.tipo-ci-select').value;
+                const type = row.querySelector('.tipo-ci-select').value === 'E' ? 'E' : 'V';
                 const cedula = row.querySelector('.cedula-input').value.trim();
                 if (!name && !cedula) errors.push(`El autor #${i} está vacío.`);
                 else if (!name) errors.push(`El autor #${i} no tiene nombre.`);
-                else if (!cedula || cedula.length < 5) errors.push(`El autor #${i} requiere una cédula válida (mínimo 5 dígitos).`);
-                else users.push({ index: i, text: `${name} C.I.: ${type}-${cedula}` });
+                else if (!cedula || cedula.length < 5) errors.push(`El autor #${i} (${name}) requiere una cédula válida (mínimo 5 dígitos).`);
+                else users.push({ index: i, name, ciType: type, cedula, text: `${name} C.I.: ${type}-${cedula}` });
                 i++;
             }
             return { users, errors };
@@ -2792,9 +2893,36 @@
             if (noAplica) return { isNoAplica: true, text: 'NO APLICA' };
             const nombre = document.getElementById(`tutor-${tipo}-nombre`).value.trim();
             const tipoCi = document.getElementById(`tutor-${tipo}-tipo-ci`).value;
-            const cedula = document.getElementById(`tutor-${tipo}-cedula`).value.trim();
+            const cedula = document.getElementById(`tutor-${tipo}-cedula`).value.trim().replace(/\D/g, '');
             if (nombre && cedula && cedula.length >= 5) return { isNoAplica: false, text: `${nombre} C.I.: ${tipoCi}-${cedula}` };
             return { isNoAplica: false, text: '' };
+        }
+
+        function getRolFinal() {
+            const rol = document.getElementById('rol-solicitante').value;
+            if (rol === 'Otros') {
+                const val = document.getElementById('rol-otro-input').value.trim();
+                return val ? `Otros: ${val}` : 'Otros';
+            }
+            return rol;
+        }
+
+        function getProgramaFinal() {
+            const programa = document.getElementById('programa-formacion').value;
+            if (programa === 'Otro') {
+                const val = document.getElementById('programa-otro-input').value.trim();
+                return val ? `Otro: ${val}` : 'Otro';
+            }
+            return programa;
+        }
+
+        function getTipoTituloFinal() {
+            const tipo = document.getElementById('tipo-titulo').value;
+            if (tipo === 'Otros') {
+                const val = document.getElementById('tipo-titulo-otro-input').value.trim();
+                return val ? `Otros: ${val}` : 'Otros';
+            }
+            return tipo;
         }
 
         function escapeHtml(text) {
@@ -2806,79 +2934,134 @@
             return (text || '').replace(/'/g, "\\'");
         }
 
-        function createRepo() {
+        // ========================================================
+        // PUENTE DE VALIDACIÓN HACIA EL MÓDULO DIRECTO DE GITHUB
+        // ========================================================
+        function showFormValidationError(msg, focusId) {
+            const box = document.getElementById('inst-validation-alert');
+            if (box) {
+                box.classList.remove('d-none');
+                box.textContent = msg;
+            }
+            if (focusId) {
+                const el = document.getElementById(focusId);
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+            }
+        }
+
+        window.__uptpcUpdateSlugPreview = updateRepoSlugPreview;
+
+        window.__uptpcOnInstitutionalCreated = function () {
+            if (typeof fetchRepositories === 'function') {
+                void fetchRepositories(true);
+            }
+        };
+
+        window.__uptpcGetInstitutionalPayload = function () {
+            document.getElementById('inst-validation-alert')?.classList.add('d-none');
             const rol = document.getElementById('rol-solicitante').value;
             const projectName = document.getElementById('project-name').value.trim();
             const projectDescription = document.getElementById('project-description').value.trim();
             const programaFormacion = document.getElementById('programa-formacion').value;
             const tipoTitulo = document.getElementById('tipo-titulo').value;
 
-            if (!rol) { alert('Seleccione su Rol institucional.'); return; }
-            if (rol === 'Otros' && !document.getElementById('rol-otro-input').value.trim()) { alert('Especifique su rol.'); return; }
-            if (!programaFormacion) { alert('Seleccione su Programa de Formación.'); return; }
-            if (programaFormacion === 'Otro' && !document.getElementById('programa-otro-input').value.trim()) { alert('Especifique el Programa.'); return; }
+            if (!rol) {
+                showFormValidationError('Por favor, seleccione su Rol institucional.', 'rol-solicitante');
+                return null;
+            }
+            if (rol === 'Otros' && !document.getElementById('rol-otro-input').value.trim()) {
+                showFormValidationError('Por favor, especifique su rol en el campo de texto.', 'rol-otro-input');
+                return null;
+            }
+            if (!programaFormacion) {
+                showFormValidationError('Por favor, seleccione su Programa de Formación.', 'programa-formacion');
+                return null;
+            }
+            if (programaFormacion === 'Otro' && !document.getElementById('programa-otro-input').value.trim()) {
+                showFormValidationError('Por favor, especifique su Programa de Formación.', 'programa-otro-input');
+                return null;
+            }
 
             if (rol === 'Estudiante') {
-                if (!tipoTitulo) { alert('Seleccione el tipo de título.'); return; }
-                if (tipoTitulo === 'Otros' && !document.getElementById('tipo-titulo-otro-input').value.trim()) { alert('Especifique el tipo de título.'); return; }
+                if (!tipoTitulo) {
+                    showFormValidationError('Por favor, seleccione el tipo de título o producción intelectual.', 'tipo-titulo');
+                    return null;
+                }
+                if (tipoTitulo === 'Otros' && !document.getElementById('tipo-titulo-otro-input').value.trim()) {
+                    showFormValidationError('Por favor, especifique el tipo de producción intelectual.', 'tipo-titulo-otro-input');
+                    return null;
+                }
             }
 
             if (selectedAreas.size === 0) {
-                alert('Seleccione al menos una Línea de Investigación o Área Temática del catálogo.');
-                document.getElementById('area-investigativa-section').scrollIntoView({ behavior: 'smooth' });
-                return;
+                showFormValidationError('Por favor, seleccione al menos una Línea de Investigación o Área Temática.', 'area-search-input');
+                return null;
             }
 
             const { users, errors } = getUsersData();
-            if (errors.length > 0) { alert('Errores en los autores:\n- ' + errors.join('\n- ')); return; }
-            if (users.length === 0) { alert('Agregue al menos un autor con Nombre y Cédula.'); return; }
+            if (errors.length > 0) {
+                showFormValidationError('Errores en los autores: ' + errors.join(' | '), 'users-list');
+                return null;
+            }
+            if (users.length === 0) {
+                showFormValidationError('Debe agregar al menos un autor/solicitante con Nombre Completo y Cédula válida.', 'btn-add-author');
+                return null;
+            }
 
+            let tutorMetText = 'NO APLICA';
+            let tutorEmpText = 'NO APLICA';
             if (rol === 'Estudiante') {
                 const tutorMet = getTutorData('metodologico');
-                if (!tutorMet.isNoAplica && !tutorMet.text) { alert('Complete los datos del Tutor Metodológico o marque "NO APLICA".'); return; }
+                if (!tutorMet.isNoAplica && !tutorMet.text) {
+                    showFormValidationError('Complete Nombre y Cédula del Tutor Metodológico o marque "NO APLICA".', 'tutor-metodologico-nombre');
+                    return null;
+                }
+                tutorMetText = tutorMet.text || 'NO APLICA';
+
                 const tutorEmp = getTutorData('empresarial');
-                if (!tutorEmp.isNoAplica && !tutorEmp.text) { alert('Complete los datos del Tutor Empresarial o marque "NO APLICA".'); return; }
+                if (!tutorEmp.isNoAplica && !tutorEmp.text) {
+                    showFormValidationError('Complete Nombre y Cédula del Tutor Empresarial o marque "NO APLICA".', 'tutor-empresarial-nombre');
+                    return null;
+                }
+                tutorEmpText = tutorEmp.text || 'NO APLICA';
             }
 
-            if (!projectName || !sanitizeSlug(projectName)) { alert('Escriba un nombre válido para el repositorio.'); return; }
-            if (!projectDescription || projectDescription.length < 10) { alert('Ingrese una descripción clara del proyecto (mínimo 10 caracteres).'); return; }
-
-            const rolFinal = rol === 'Otros' ? `Otros: ${document.getElementById('rol-otro-input').value.trim()}` : rol;
-            const progFinal = programaFormacion === 'Otro' ? `Otro: ${document.getElementById('programa-otro-input').value.trim()}` : programaFormacion;
-            const tituloFinal = tipoTitulo === 'Otros' ? `Otros: ${document.getElementById('tipo-titulo-otro-input').value.trim()}` : tipoTitulo;
-
-            const areasArray = Array.from(selectedAreas);
-            const areasMarkdown = areasArray.map(a => `- ${a}`).join('\n');
-            const usersMarkdown = users.map(u => `- **${rol} ${u.index}:** ${u.text}`).join('\n');
-
-            let issueBody = `### 🏛️ Solicitud de Repositorio Institucional - UPTPC\n\n`;
-            issueBody += `**Rol del Solicitante:** ${rolFinal}\n`;
-            issueBody += `**Programa de Formación:** ${progFinal}\n`;
-            if (rol === 'Estudiante') issueBody += `**Para optar al título de:** ${tituloFinal}\n`;
-
-            issueBody += `\n---\n\n### 🔬 Línea(s) de Investigación / Área(s) Temática(s)\n${areasMarkdown}\n\n`;
-            issueBody += `---\n\n### 👥 ${rol === 'Estudiante' ? 'Autor(es) / Estudiante(s)' : 'Solicitante(s)'}\n${usersMarkdown}\n\n`;
-
-            if (rol === 'Estudiante') {
-                issueBody += `---\n\n### 🎓 Asesoría y Tutoría\n`;
-                issueBody += `- **Tutor Metodológico:** ${getTutorData('metodologico').text}\n`;
-                issueBody += `- **Tutor Empresarial o de Contenido:** ${getTutorData('empresarial').text}\n\n`;
+            if (!projectName) {
+                showFormValidationError('Escriba un nombre corto y descriptivo para su repositorio.', 'project-name');
+                return null;
+            }
+            if (!sanitizeSlug(projectName)) {
+                showFormValidationError('El nombre del repositorio debe contener al menos una letra o número.', 'project-name');
+                return null;
+            }
+            if (projectDescription.length < 10) {
+                showFormValidationError('La descripción del proyecto debe tener al menos 10 caracteres.', 'project-description');
+                return null;
             }
 
-            issueBody += `---\n\n### 📋 Descripción Completa del Proyecto\n${projectDescription}\n`;
+            return {
+                rol: getRolFinal(),
+                programa: getProgramaFinal(),
+                tipoTitulo: rol === 'Estudiante' ? getTipoTituloFinal() : '',
+                areas: Array.from(selectedAreas),
+                authors: users.map((u) => ({ name: u.name, ciType: u.ciType, cedula: u.cedula })),
+                tutorMetodologico: tutorMetText,
+                tutorEmpresarial: tutorEmpText,
+                projectName,
+                projectDescription,
+            };
+        };
 
-            const issueTitle = `Crear mi repositorio ${projectName}`;
-            const repoUrl = `https://github.com/UPTPC/proyecto-automatizacion/issues/new?title=${encodeURIComponent(issueTitle)}&body=${encodeURIComponent(issueBody)}`;
-
-            window.open(repoUrl, '_blank');
-
-            // Cerrar el modal y avisar al usuario
-            const modalEl = document.getElementById('modalCrearProyecto');
-            const modalInstance = bootstrap.Modal.getInstance(modalEl);
-            if (modalInstance) modalInstance.hide();
-
-            alert('Se ha abierto una nueva pestaña en GitHub para confirmar la creación de su repositorio. Una vez confirmado en GitHub, nuestro sistema automatizado lo creará en minutos.');
-        }
+        window.__uptpcResetInstitutionalForm = function () {
+            document.getElementById('project-name').value = '';
+            document.getElementById('project-description').value = '';
+            selectedAreas.clear();
+            renderAreasGrid(document.getElementById('area-search-input').value);
+            renderSelectedChips();
+            updateRepoSlugPreview();
+            updateDescCounter();
+        };
 
         // ========================================================
         // INICIALIZACIÓN
@@ -2896,12 +3079,12 @@
             document.getElementById('rol-solicitante').value = 'Estudiante';
             onRolChange();
 
-            // Si la URL contiene hash #crear o parámetro ?nuevo=1, abrir modal automáticamente
             if (window.location.hash === '#crear' || window.location.search.includes('nuevo=1')) {
                 const modal = new bootstrap.Modal(document.getElementById('modalCrearProyecto'));
                 modal.show();
             }
         });
     </script>
+    <script type="module" src="/olimpiadas/assets/institutional.js"></script>
 </body>
 </html>

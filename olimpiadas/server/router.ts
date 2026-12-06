@@ -615,6 +615,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
 
     const sanitizeOAuthNextPath = (raw: string | undefined): string => {
       if (raw === '/' || raw === '/index.html') return '/';
+      if (raw === '/lista' || raw === '/lista/' || raw === '/lista.html') return '/lista';
       if (raw === '/olimpiadas' || raw === '/olimpiadas/') return '/olimpiadas/';
       return '/olimpiadas/';
     };

@@ -1157,6 +1157,18 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         const method = init?.method || 'GET';
 
+        if (url === 'https://github.com/login/oauth/access_token' && method === 'POST') {
+          return new Response(
+            JSON.stringify({ access_token: 'gho_lista_oauth_token', scope: 'read:user public_repo' }),
+            { status: 200 }
+          );
+        }
+        if (url === 'https://api.github.com/user' && method === 'GET') {
+          return new Response(
+            JSON.stringify({ login: 'listadev', name: 'Lista Dev', avatar_url: '' }),
+            { status: 200, headers: { 'x-oauth-scopes': 'read:user, public_repo' } }
+          );
+        }
         if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
           return new Response('', { status: 404 });
         }
@@ -1227,6 +1239,35 @@ describe('Cloudflare R2 image validation & AWS SigV4 signing', () => {
         }
         return new Response('Unhandled mock URL: ' + url, { status: 500 });
       }) as typeof fetch;
+
+      // Verify OAuth login + callback from /lista modal returns to /lista?oauth=ok with public_repo
+      const listaLogin = await routeRequest({
+        method: 'GET',
+        route: '/auth/github/login',
+        query: { next: '/lista', scope: 'public_repo' },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+        origin: 'https://repositorio.uptpc.edu.ve',
+      });
+      assert.equal(listaLogin.status, 302);
+      const oauthState = new URL(listaLogin.redirectLocation!).searchParams.get('state') || '';
+      assert.ok(oauthState.length > 10);
+
+      const listaCallback = await routeRequest({
+        method: 'GET',
+        route: '/auth/github/callback',
+        query: { code: 'demo-code-lista', state: oauthState },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+        origin: 'https://repositorio.uptpc.edu.ve',
+      });
+      assert.equal(listaCallback.status, 302);
+      assert.equal(listaCallback.redirectLocation, '/lista?oauth=ok');
+      const listaSessionCookie = (listaCallback.headers['Set-Cookie'] || '').split(';')[0]!;
+      assert.equal(resolveParticipantSession(listaSessionCookie)?.hasRepoWriteScope, true);
+      assert.equal(resolveParticipantOAuthToken(listaSessionCookie), 'gho_lista_oauth_token');
 
       // Case 1: hasInitialFiles = true defers edicion + main Ruleset until PATCH /files completes
       const createInstRes = await routeRequest({
