@@ -6,6 +6,7 @@ import {
   buildPersonalizedGitGuide,
   computeTotalScore,
   isValidGitHubUsername,
+  normalizeDeployHttpUrl,
   normalizeGitHubRepoInput,
   normalizeGitHubUsername,
   parseMembersJson,
@@ -1917,6 +1918,9 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
         if (url.includes('/topics') && method === 'PUT') {
           return new Response(JSON.stringify({ names: [] }), { status: 200 });
         }
+        if (url.includes('/contents/.github/workflows')) {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        }
         if (url.includes('/contents/README.md')) {
           return new Response(JSON.stringify({ sha: 'sha-readme', content: {} }), { status: 200 });
         }
@@ -2120,6 +2124,9 @@ describe('Deterministic rubric auto-evaluation & public rubric visibility', () =
         }
         if (url.includes('/topics') && method === 'PUT') {
           return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/.github/workflows')) {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
         }
         if (url.includes('/contents/README.md')) {
           return new Response(JSON.stringify({ sha: 'sha-readme', content: {} }), { status: 200 });
@@ -2830,6 +2837,219 @@ describe('Team repository editing, >4 members persistence, quota rules & GitHub 
       setDbClientForTests(null);
       if (prevGh === undefined) delete process.env.GITHUB_TOKEN;
       else process.env.GITHUB_TOKEN = prevGh;
+      if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
+      else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
+    }
+  });
+
+  it('validates Vercel URLs, auto-detects Pages workflow mode, and exposes deploy URLs on leaderboard', async () => {
+    assert.deepEqual(normalizeDeployHttpUrl(''), { ok: true, url: null });
+    assert.deepEqual(normalizeDeployHttpUrl('arcade-kit.vercel.app'), {
+      ok: true,
+      url: 'https://arcade-kit.vercel.app/',
+    });
+    assert.equal(normalizeDeployHttpUrl('http://insecure.vercel.app').ok, false);
+    assert.equal(normalizeDeployHttpUrl('http://localhost:3000').ok, false);
+    assert.equal(normalizeDeployHttpUrl('javascript:alert(1)').ok, false);
+
+    const prevOlimp = process.env.GITHUB_TOKEN_OLIMPIADAS;
+    process.env.GITHUB_TOKEN_OLIMPIADAS = 'github_pat_workflow_mock';
+
+    const memClient = createClient({ url: 'file::memory:' });
+    setDbClientForTests(memClient);
+    const originalFetch = globalThis.fetch;
+
+    let pagesBuildType: 'legacy' | 'workflow' = 'legacy';
+    let workflowDispatched = false;
+
+    try {
+      const loginRes = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      const superCookie = (loginRes.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+      const olyRes = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: superCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada Workflow & Vercel',
+          slug: 'olimpiada-workflow-vercel',
+          githubTopic: 'workflow-vercel',
+          status: 'ACTIVE',
+        }),
+        isHttps: false,
+      });
+      assert.equal(olyRes.status, 201);
+      const olympiadId = (olyRes.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const method = init?.method || 'GET';
+        if (/\/repos\/UPTPC\/[^/]+$/.test(url) && method === 'GET') {
+          return new Response('', { status: 404 });
+        }
+        if (url.endsWith('/orgs/UPTPC/repos') && method === 'POST') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as { name?: string };
+          const repo = bodyObj.name || 'repo-wf';
+          return new Response(
+            JSON.stringify({ name: repo, html_url: `https://github.com/UPTPC/${repo}` }),
+            { status: 201 }
+          );
+        }
+        if (url.includes('/topics') && method === 'PUT') {
+          return new Response(JSON.stringify({ names: [] }), { status: 200 });
+        }
+        if (url.includes('/contents/README.md')) {
+          return new Response(JSON.stringify({ sha: 'sha-readme', content: {} }), { status: 200 });
+        }
+        if (url.includes('/collaborators/') && method === 'PUT') {
+          return new Response('', { status: 201 });
+        }
+        if (url.includes('/contents/.github/workflows/deploy.yml') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              content: Buffer.from('steps:\n  - uses: actions/deploy-pages@v4\n', 'utf8').toString('base64'),
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/contents/.github/workflows') && method === 'GET') {
+          return new Response(
+            JSON.stringify([
+              { name: 'deploy.yml', path: '.github/workflows/deploy.yml', type: 'file' },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/actions/workflows') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              workflows: [
+                {
+                  id: 555,
+                  name: 'Deploy Pages',
+                  path: '.github/workflows/deploy.yml',
+                  state: 'active',
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('/actions/workflows/555/dispatches') && method === 'POST') {
+          workflowDispatched = true;
+          return new Response(null, { status: 204 });
+        }
+        if (url.endsWith('/pages') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              html_url: 'https://uptpc.github.io/arcade-demo-eqwf/',
+              status: 'built',
+              build_type: pagesBuildType,
+              https_enforced: true,
+              source: pagesBuildType === 'legacy' ? { branch: 'produccion', path: '/' } : null,
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/pages') && method === 'POST') {
+          return new Response(JSON.stringify({ message: 'Already enabled' }), { status: 409 });
+        }
+        if (url.endsWith('/pages') && method === 'PUT') {
+          const bodyObj = JSON.parse(String(init?.body || '{}')) as {
+            build_type?: 'legacy' | 'workflow';
+          };
+          if (bodyObj.build_type) pagesBuildType = bodyObj.build_type;
+          return new Response(null, { status: 204 });
+        }
+        return new Response(`Unhandled mock URL: ${method} ${url}`, { status: 500 });
+      }) as typeof fetch;
+
+      const regRes = await routeRequest({
+        method: 'POST',
+        route: '/teams/register',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({
+          olympiadId,
+          projectName: 'Arcade Demo',
+          teamName: 'EqWF',
+          members: [{ name: 'Wf Dev', github: 'wfdev', isCaptain: true }],
+        }),
+        isHttps: false,
+      });
+      assert.equal(regRes.status, 201);
+      const teamId = (regRes.body as { data: { team: { id: number } } }).data.team.id;
+      const memberCookie = (regRes.headers['Set-Cookie'] || '').split(';')[0]!;
+
+      const pagesRes = await routeRequest({
+        method: 'POST',
+        route: `/teams/${teamId}/pages`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ branch: 'produccion', path: '/', buildType: 'auto' }),
+        isHttps: false,
+      });
+      assert.equal(pagesRes.status, 200);
+      const pagesData = (
+        pagesRes.body as {
+          data: { pages: { buildType: string; workflowDispatched?: boolean; htmlUrl: string } };
+        }
+      ).data.pages;
+      assert.equal(pagesData.buildType, 'workflow');
+      assert.equal(pagesData.workflowDispatched, true);
+      assert.equal(workflowDispatched, true);
+
+      const vercelRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${teamId}/deploy-url`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ vercelUrl: 'arcade-demo.vercel.app' }),
+        isHttps: false,
+      });
+      assert.equal(vercelRes.status, 200);
+      assert.equal(
+        (vercelRes.body as { data: { team: { vercelUrl: string } } }).data.team.vercelUrl,
+        'https://arcade-demo.vercel.app/'
+      );
+
+      const lbRes = await routeRequest({
+        method: 'GET',
+        route: '/teams',
+        query: { olympiadId: String(olympiadId) },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      assert.equal(lbRes.status, 200);
+      const lbTeam = (
+        lbRes.body as {
+          data: { teams: Array<{ githubPagesUrl: string | null; vercelUrl: string | null }> };
+        }
+      ).data.teams[0]!;
+      assert.equal(lbTeam.githubPagesUrl, 'https://uptpc.github.io/arcade-demo-eqwf/');
+      assert.equal(lbTeam.vercelUrl, 'https://arcade-demo.vercel.app/');
+
+      const badVercel = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${teamId}/deploy-url`,
+        query: {},
+        headers: { cookie: memberCookie },
+        rawBody: JSON.stringify({ vercelUrl: 'http://localhost:3000' }),
+        isHttps: false,
+      });
+      assert.equal(badVercel.status, 400);
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
       if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
       else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
     }

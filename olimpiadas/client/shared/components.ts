@@ -75,6 +75,24 @@ export function renderLeaderboardRows(
           ? 'class="table-primary uptpc-my-team-row"'
           : '';
 
+      const deployButtons: string[] = [];
+      if (team.githubPagesUrl) {
+        deployButtons.push(`
+          <a href="${esc(team.githubPagesUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success js-deploy-link js-deploy-pages" title="Abrir proyecto desplegado en GitHub Pages">
+            <i class="bi bi-globe2 me-1"></i>GitHub Pages
+          </a>`);
+      }
+      if (team.vercelUrl) {
+        deployButtons.push(`
+          <a href="${esc(team.vercelUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info js-deploy-link js-deploy-vercel" title="Abrir proyecto desplegado en Vercel">
+            <i class="bi bi-triangle-fill me-1"></i>Vercel
+          </a>`);
+      }
+      const deployActionsHtml =
+        deployButtons.length > 0
+          ? `<div class="d-flex flex-wrap gap-1 mt-1">${deployButtons.join('')}</div>`
+          : '';
+
       return `
         <tr ${rowAttrs}>
           <td class="text-center align-middle">${rankBadge}</td>
@@ -88,6 +106,7 @@ export function renderLeaderboardRows(
               <i class="bi bi-github me-1"></i>UPTPC/${esc(team.githubRepo)}
             </a>
             <div class="text-muted" style="font-size: 0.73rem;">Sync: ${esc(formatDateTime(team.lastSyncedAt))}</div>
+            ${deployActionsHtml}
           </td>
           <td class="align-middle">${freezeBadge(team.mainFrozen)}</td>
           <td class="text-center align-middle">

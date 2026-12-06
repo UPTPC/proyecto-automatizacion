@@ -110,17 +110,38 @@ function getExtension(filePath: string): string {
   return baseName.slice(dotIdx + 1).toLowerCase();
 }
 
-function buildHeaders(): Record<string, string> {
+function buildHeaders(tokenOverride?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github.v3+json',
     'User-Agent': 'UPTPC-Catalogo-Repositorios',
   };
   const token =
-    process.env.GITHUB_TOKEN?.trim() || process.env.GITHUB_TOKEN_OLIMPIADAS?.trim();
+    tokenOverride ??
+    (process.env.GITHUB_TOKEN?.trim() || process.env.GITHUB_TOKEN_OLIMPIADAS?.trim());
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
   return headers;
+}
+
+function getRepoStatsTokenCandidates(): Array<string | undefined> {
+  const ordered = [
+    process.env.GITHUB_TOKEN?.trim(),
+    process.env.GITHUB_TOKEN_OLIMPIADAS?.trim(),
+  ].filter((t): t is string => Boolean(t));
+  const unique = Array.from(new Set(ordered));
+  return unique.length > 0 ? [...unique, undefined] : [undefined];
+}
+
+function fetchRepoProbeBundle(baseUrl: string, branch: string, headers: Record<string, string>) {
+  return Promise.all([
+    fetch(`${baseUrl}/commits?per_page=1&sha=${encodeURIComponent(branch)}`, { headers }),
+    fetch(`${baseUrl}/branches?per_page=1`, { headers }),
+    fetch(`${baseUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers }),
+    headers.Authorization
+      ? fetch(`${baseUrl}/traffic/views?per=day`, { headers }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -138,19 +159,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   const branch = branchParam && BRANCH_NAME_RE.test(branchParam) ? branchParam : 'main';
-  const headers = buildHeaders();
   const baseUrl = `https://api.github.com/repos/${GITHUB_ORG}/${encodeURIComponent(repo)}`;
+  const tokenCandidates = getRepoStatsTokenCandidates();
 
   try {
-    const hasToken = Boolean(headers.Authorization);
-    const [commitsRes, branchesRes, treeResInitial, trafficRes] = await Promise.all([
-      fetch(`${baseUrl}/commits?per_page=1&sha=${encodeURIComponent(branch)}`, { headers }),
-      fetch(`${baseUrl}/branches?per_page=1`, { headers }),
-      fetch(`${baseUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { headers }),
-      hasToken
-        ? fetch(`${baseUrl}/traffic/views?per=day`, { headers }).catch(() => null)
-        : Promise.resolve(null),
-    ]);
+    let headers = buildHeaders(tokenCandidates[0]);
+    let [commitsRes, branchesRes, treeResInitial, trafficRes] = await fetchRepoProbeBundle(
+      baseUrl,
+      branch,
+      headers
+    );
+
+    if (commitsRes.status === 401 && tokenCandidates.length > 1) {
+      for (let i = 1; i < tokenCandidates.length; i++) {
+        headers = buildHeaders(tokenCandidates[i]);
+        [commitsRes, branchesRes, treeResInitial, trafficRes] = await fetchRepoProbeBundle(
+          baseUrl,
+          branch,
+          headers
+        );
+        if (commitsRes.status !== 401) break;
+      }
+    }
 
     // 0. Traffic (visitas últimos 14 días) — requiere token con acceso push/admin
     let traffic: { views: number; uniques: number; daily: number[] } | null = null;

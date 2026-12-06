@@ -391,6 +391,8 @@ function applyRoleVisibility(user: AuthUser): void {
   freezeBox.classList.toggle('d-none', !canFreezeMain(user.role));
   freezeBox.classList.toggle('d-flex', canFreezeMain(user.role));
 
+  byId('admin-deploy-control-box').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
+
   byId('nav-item-users').classList.toggle('d-none', !canManageUsers(user.role));
   byId('btn-auto-evaluate').classList.toggle('d-none', !canEditTemplateAndRubrics(user.role));
 
@@ -632,16 +634,36 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
     byId('rubric-score-inputs').innerHTML = '';
     byId('eval-auto-summary').classList.add('d-none');
     byId('eval-auto-summary').innerHTML = '';
+    byId('admin-deploy-links').innerHTML = '';
+    byId<HTMLInputElement>('admin-vercel-url-input').value = '';
     byId<HTMLInputElement>('eval-bonus-score').value = '0';
     byId<HTMLInputElement>('eval-notes').value = '';
     return;
   }
+
+  const deployBadges: string[] = [];
+  if (team.githubPagesUrl) {
+    deployBadges.push(
+      `<a href="${esc(team.githubPagesUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success js-deploy-link"><i class="bi bi-globe2 me-1"></i>GitHub Pages</a>`
+    );
+  }
+  if (team.vercelUrl) {
+    deployBadges.push(
+      `<a href="${esc(team.vercelUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info js-deploy-link"><i class="bi bi-triangle-fill me-1"></i>Vercel</a>`
+    );
+  }
+  byId('admin-deploy-links').innerHTML =
+    deployBadges.length > 0
+      ? deployBadges.join('')
+      : '<span class="small text-muted">Sin despliegue registrado</span>';
+  byId<HTMLInputElement>('admin-vercel-url-input').value = team.vercelUrl || '';
 
   detailsEl.innerHTML = `
     <strong>${esc(team.projectName)}</strong> (${esc(team.teamName)}) •
     <a href="${esc(team.githubUrl)}" target="_blank" rel="noopener">UPTPC/${esc(team.githubRepo)}</a> •
     Rúbrica: <strong>${team.rubricScore.toFixed(2)}</strong> + Manual: <strong>${team.manualBonusScore.toFixed(2)}</strong> =
     <strong style="color: var(--uptpc-blue);">${team.totalScore.toFixed(2)} pts</strong>
+    ${deployBadges.length > 0 ? `<div class="d-inline-flex flex-wrap gap-1 ms-2">${deployBadges.join('')}</div>` : ''}
   `;
 
   const { humanNotes, autoEvalSummary } = splitEvaluatorNotes(team.evaluatorNotes);
@@ -1542,6 +1564,39 @@ async function initAdmin(): Promise<void> {
     } catch (err) {
       showAdminResult(err instanceof Error ? err.message : 'Error cambiando congelamiento.', 'danger');
     }
+  });
+
+  const saveAdminVercel = async (vercelUrl: string | null): Promise<void> => {
+    const teamId = Number(byId<HTMLSelectElement>('eval-team-select').value);
+    if (!teamId) return;
+    try {
+      const res = await apiRequest<{ team: LeaderboardEntry }>(`/teams/${teamId}/deploy-url`, {
+        method: 'PATCH',
+        body: { vercelUrl },
+      });
+      await loadMonitorAndEvalData(false);
+      showAdminResult(
+        res.team.vercelUrl
+          ? `URL de Vercel guardada (${res.team.vercelUrl}) para la tabla de posiciones.`
+          : 'URL de Vercel removida del equipo.',
+        'success',
+        'Despliegue Actualizado'
+      );
+    } catch (err) {
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error guardando URL de despliegue.',
+        'danger'
+      );
+    }
+  };
+
+  byId('btn-admin-save-vercel').addEventListener('click', () => {
+    const val = byId<HTMLInputElement>('admin-vercel-url-input').value.trim();
+    void saveAdminVercel(val || null);
+  });
+
+  byId('btn-admin-clear-vercel').addEventListener('click', () => {
+    void saveAdminVercel(null);
   });
 
   byId('create-user-form').addEventListener('submit', async (e) => {

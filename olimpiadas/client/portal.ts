@@ -4,6 +4,7 @@ import type {
   LeaderboardEntry,
   Olympiad,
   OlympiadRubric,
+  OlympiadTeam,
   ParticipantSession,
   ParticipantTeamOverview,
   SyncReport,
@@ -69,10 +70,12 @@ interface PortalState {
   gitProtocolMode: GitProtocolMode;
   deployBranch: 'produccion' | 'main';
   deployPath: '/' | '/docs';
+  deployBuildType: 'auto' | 'legacy' | 'workflow';
   pagesByTeamId: Record<number, GitHubPagesInfo>;
   pagesErrorByTeamId: Record<number, string>;
   pagesLoadingTeamId: number | null;
   pagesSavingTeamId: number | null;
+  vercelSavingTeamId: number | null;
   inlineEditorLastAlertHtml: string;
 }
 
@@ -93,10 +96,12 @@ const state: PortalState = {
   gitProtocolMode: 'https',
   deployBranch: 'produccion',
   deployPath: '/',
+  deployBuildType: 'auto',
   pagesByTeamId: {},
   pagesErrorByTeamId: {},
   pagesLoadingTeamId: null,
   pagesSavingTeamId: null,
+  vercelSavingTeamId: null,
   inlineEditorLastAlertHtml: '',
 };
 
@@ -623,6 +628,22 @@ function getPagesBuildStatusBadge(pages: GitHubPagesInfo | undefined): string {
   return `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-hourglass-split me-1"></i>${esc(st ? `En proceso (${st})` : 'Activado (espera 1-3 min)')}</span>`;
 }
 
+function syncLocalTeamDeployUrls(
+  teamId: number,
+  patch: { githubPagesUrl?: string | null; vercelUrl?: string | null }
+): void {
+  const myTeam = state.myTeams.find((t) => t.id === teamId);
+  if (myTeam) {
+    if (patch.githubPagesUrl !== undefined) myTeam.githubPagesUrl = patch.githubPagesUrl;
+    if (patch.vercelUrl !== undefined) myTeam.vercelUrl = patch.vercelUrl;
+  }
+  const lbTeam = state.teams.find((t) => t.id === teamId);
+  if (lbTeam) {
+    if (patch.githubPagesUrl !== undefined) lbTeam.githubPagesUrl = patch.githubPagesUrl;
+    if (patch.vercelUrl !== undefined) lbTeam.vercelUrl = patch.vercelUrl;
+  }
+}
+
 async function loadTeamPagesStatus(teamId: number, force = false): Promise<void> {
   if (!force && (state.pagesByTeamId[teamId] || state.pagesLoadingTeamId === teamId)) {
     return;
@@ -641,6 +662,15 @@ async function loadTeamPagesStatus(teamId: number, force = false): Promise<void>
     }
     if (data.pages.enabled && (data.pages.path === '/' || data.pages.path === '/docs')) {
       state.deployPath = data.pages.path;
+    }
+    if (!data.pages.warning) {
+      const nextPagesUrl = data.pages.enabled && data.pages.htmlUrl ? data.pages.htmlUrl : null;
+      const prevTeam = state.myTeams.find((t) => t.id === teamId) ?? state.teams.find((t) => t.id === teamId);
+      const changed = (prevTeam?.githubPagesUrl ?? null) !== nextPagesUrl;
+      syncLocalTeamDeployUrls(teamId, { githubPagesUrl: nextPagesUrl });
+      if (changed) {
+        void loadTeamsAndLeaderboard();
+      }
     }
   } catch (err) {
     state.pagesErrorByTeamId[teamId] =
@@ -666,19 +696,28 @@ async function activateTeamGitHubPages(teamId: number): Promise<void> {
         body: {
           branch: state.deployBranch,
           path: state.deployPath,
+          buildType: state.deployBuildType,
         },
       }
     );
     state.pagesByTeamId[teamId] = data.pages;
     const liveUrl = data.pages.htmlUrl || `https://uptpc.github.io/${data.githubRepo}/`;
+    syncLocalTeamDeployUrls(teamId, { githubPagesUrl: liveUrl });
+    const modeNote =
+      data.pages.buildType === 'workflow'
+        ? data.pages.workflowDispatched
+          ? 'Modo GitHub Actions activado y workflow de compilación ejecutado.'
+          : 'Modo GitHub Actions activado (se compilará con tu workflow al hacer push).'
+        : `Configurado desde rama ${state.deployBranch} (${state.deployPath}).`;
     const extraBranchNote = data.pages.branchCreated
       ? ` Creamos automáticamente la rama "${state.deployBranch}" desde main.`
       : '';
     showAlert(
       'portal-alert',
-      `GitHub Pages configurado en ${state.deployBranch} (${state.deployPath}).${extraBranchNote} En 1-3 minutos estará visible en ${liveUrl}`,
+      `GitHub Pages actualizado. ${modeNote}${extraBranchNote} URL pública: ${liveUrl}`,
       'success'
     );
+    void loadTeamsAndLeaderboard();
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : 'No se pudo activar GitHub Pages para este repositorio.';
@@ -687,6 +726,38 @@ async function activateTeamGitHubPages(teamId: number): Promise<void> {
   } finally {
     if (state.pagesSavingTeamId === teamId) {
       state.pagesSavingTeamId = null;
+    }
+    renderWorkspaceRepoAndGitGuide();
+  }
+}
+
+async function saveTeamVercelUrl(teamId: number, vercelUrl: string | null): Promise<void> {
+  state.vercelSavingTeamId = teamId;
+  renderWorkspaceRepoAndGitGuide();
+
+  try {
+    const data = await apiRequest<{ team: OlympiadTeam }>(`/teams/${teamId}/deploy-url`, {
+      method: 'PATCH',
+      body: { vercelUrl },
+    });
+    syncLocalTeamDeployUrls(teamId, { vercelUrl: data.team.vercelUrl });
+    showAlert(
+      'portal-alert',
+      data.team.vercelUrl
+        ? `Enlace de Vercel guardado (${data.team.vercelUrl}). Ya aparece su botón en la tabla de posiciones.`
+        : 'Enlace de Vercel eliminado del equipo.',
+      'success'
+    );
+    void loadTeamsAndLeaderboard();
+  } catch (err) {
+    showAlert(
+      'portal-alert',
+      err instanceof Error ? err.message : 'No se pudo guardar el enlace de Vercel.',
+      'danger'
+    );
+  } finally {
+    if (state.vercelSavingTeamId === teamId) {
+      state.vercelSavingTeamId = null;
     }
     renderWorkspaceRepoAndGitGuide();
   }
@@ -706,8 +777,10 @@ function renderDeployGuidePanel(
   const pagesError = activeTeam ? state.pagesErrorByTeamId[activeTeam.id] : undefined;
   const isLoading = activeTeam !== null && state.pagesLoadingTeamId === activeTeam.id;
   const isSaving = activeTeam !== null && state.pagesSavingTeamId === activeTeam.id;
+  const isSavingVercel = activeTeam !== null && state.vercelSavingTeamId === activeTeam.id;
   const isClosed = olympiadStatus === 'CLOSED';
-  const liveUrl = pages?.htmlUrl || expectedPagesUrl;
+  const liveUrl = pages?.htmlUrl || activeTeam?.githubPagesUrl || expectedPagesUrl;
+  const vercelUrl = activeTeam?.vercelUrl ?? '';
   const vercelCommands = `# Desde la carpeta de tu repositorio clonado:\ncd ${repoSlug}\n# Si usas Vite/React/Astro primero compila si es necesario\nnpx vercel login\nnpx vercel --prod`;
 
   if (topBadge) {
@@ -721,9 +794,13 @@ function renderDeployGuidePanel(
     } else if (isLoading && !pages) {
       topBadge.classList.add('bg-info-subtle', 'border-info-subtle');
       topBadge.textContent = 'Consultando GitHub Pages...';
-    } else if (pages?.enabled) {
+    } else if (pages?.enabled || activeTeam.githubPagesUrl) {
       topBadge.classList.add('bg-success-subtle', 'text-success', 'border-success-subtle');
-      topBadge.textContent = `GitHub Pages Activo (${pages.branch ?? state.deployBranch})`;
+      const modeText =
+        pages?.buildType === 'workflow'
+          ? 'GitHub Actions'
+          : pages?.branch ?? state.deployBranch;
+      topBadge.textContent = `GitHub Pages Activo (${modeText})`;
     } else {
       topBadge.classList.add('bg-warning-subtle', 'border-warning-subtle');
       topBadge.textContent = 'GitHub Pages sin activar';
@@ -731,6 +808,8 @@ function renderDeployGuidePanel(
   }
 
   const controlsDisabled = !activeTeam || isSaving || isClosed;
+  const isLegacyBranchDisabled = controlsDisabled || state.deployBuildType === 'workflow';
+  const pagesEnabled = Boolean(pages?.enabled || activeTeam?.githubPagesUrl);
   const pagesStatusCard = activeTeam
     ? `
       <div class="p-3 rounded border mb-3" style="background-color: var(--uptpc-blue-light); border-color: var(--uptpc-blue-border) !important;">
@@ -739,7 +818,7 @@ function renderDeployGuidePanel(
           ${getPagesBuildStatusBadge(pages)}
         </div>
         ${
-          pages?.enabled
+          pagesEnabled
             ? `<div class="small mt-1">
                  <div class="mb-1">
                    Enlace público:
@@ -749,11 +828,15 @@ function renderDeployGuidePanel(
                    </button>
                  </div>
                  <div class="text-muted">
-                   Fuente activa: rama <code>${esc(pages.branch ?? state.deployBranch)}</code> &bull; carpeta <code>${esc(pages.path ?? state.deployPath)}</code>
+                   ${
+                     pages?.buildType === 'workflow'
+                       ? 'Fuente activa: <code>GitHub Actions</code> (compila el proyecto con tu <code>.github/workflows/*.yml</code>).'
+                       : `Fuente activa: rama <code>${esc(pages?.branch ?? state.deployBranch)}</code> &bull; carpeta <code>${esc(pages?.path ?? state.deployPath)}</code> &bull; modo <code>legacy</code>.`
+                   }
                  </div>
                </div>`
             : `<div class="small text-muted mt-1">
-                 Tu URL pública será: <code>${esc(expectedPagesUrl)}</code>. Selecciona la rama abajo y pulsa <strong>Activar GitHub Pages</strong>.
+                 Tu URL pública será: <code>${esc(expectedPagesUrl)}</code>. Selecciona el modo abajo y pulsa <strong>Activar GitHub Pages</strong>.
                </div>`
         }
         ${pages?.warning ? `<div class="small text-danger mt-2"><i class="bi bi-exclamation-triangle me-1"></i>${esc(pages.warning)}</div>` : ''}
@@ -780,17 +863,25 @@ function renderDeployGuidePanel(
               Como los repositorios pertenecen a la organización <strong>UPTPC</strong>, GitHub oculta <em>Settings &rarr; Pages</em> a los participantes. Actívalo directamente desde este botón usando el permiso del servidor.
             </p>
             ${pagesStatusCard}
+            <div class="mb-2">
+              <label class="form-label small fw-semibold mb-1" for="deploy-pages-mode">Modo de compilación / publicación</label>
+              <select id="deploy-pages-mode" class="form-select form-select-sm" ${controlsDisabled ? 'disabled' : ''}>
+                <option value="auto" ${state.deployBuildType === 'auto' ? 'selected' : ''}>Automático (Detecta GitHub Actions o Rama estática)</option>
+                <option value="workflow" ${state.deployBuildType === 'workflow' ? 'selected' : ''}>GitHub Actions (Proyectos Vite / React / Phaser / Astro)</option>
+                <option value="legacy" ${state.deployBuildType === 'legacy' ? 'selected' : ''}>Rama estática directa (HTML / CSS / JS ya compilado)</option>
+              </select>
+            </div>
             <div class="row g-2 mb-3">
               <div class="col-sm-7">
-                <label class="form-label small fw-semibold mb-1" for="deploy-pages-branch">Rama a publicar</label>
-                <select id="deploy-pages-branch" class="form-select form-select-sm" ${controlsDisabled ? 'disabled' : ''}>
+                <label class="form-label small fw-semibold mb-1" for="deploy-pages-branch">Rama origen</label>
+                <select id="deploy-pages-branch" class="form-select form-select-sm" ${isLegacyBranchDisabled ? 'disabled' : ''}>
                   <option value="produccion" ${state.deployBranch === 'produccion' ? 'selected' : ''}>produccion (Recomendada: no ensucia main)</option>
                   <option value="main" ${state.deployBranch === 'main' ? 'selected' : ''}>main (Solo HTML/CSS/JS directo en raíz)</option>
                 </select>
               </div>
               <div class="col-sm-5">
                 <label class="form-label small fw-semibold mb-1" for="deploy-pages-path">Carpeta origen</label>
-                <select id="deploy-pages-path" class="form-select form-select-sm" ${controlsDisabled ? 'disabled' : ''}>
+                <select id="deploy-pages-path" class="form-select form-select-sm" ${isLegacyBranchDisabled ? 'disabled' : ''}>
                   <option value="/" ${state.deployPath === '/' ? 'selected' : ''}>/ (raíz)</option>
                   <option value="/docs" ${state.deployPath === '/docs' ? 'selected' : ''}>/docs</option>
                 </select>
@@ -798,7 +889,7 @@ function renderDeployGuidePanel(
             </div>
             <div class="d-flex flex-wrap gap-2 mb-3">
               <button type="button" id="btn-activate-pages" class="btn btn-sm btn-uptpc" ${controlsDisabled ? 'disabled' : ''}>
-                <i class="bi bi-rocket-takeoff me-1"></i>${isSaving ? 'Activando...' : pages?.enabled ? 'Actualizar GitHub Pages' : 'Activar GitHub Pages'}
+                <i class="bi bi-rocket-takeoff me-1"></i>${isSaving ? 'Activando...' : pagesEnabled ? 'Actualizar GitHub Pages' : 'Activar GitHub Pages'}
               </button>
               <button type="button" id="btn-refresh-pages" class="btn btn-sm btn-outline-uptpc" ${!activeTeam || isLoading || isSaving ? 'disabled' : ''}>
                 <i class="bi bi-arrow-clockwise me-1"></i>${isLoading ? 'Consultando...' : 'Actualizar estado'}
@@ -807,11 +898,10 @@ function renderDeployGuidePanel(
             ${isClosed ? '<div class="small text-muted mb-2"><i class="bi bi-lock me-1"></i>Olimpiada cerrada: solo un administrador puede cambiar Pages.</div>' : ''}
           </div>
           <div class="alert alert-light border small mb-0">
-            <strong><i class="bi bi-lightbulb me-1 text-warning"></i>Consejos clave para que no dé error 404 ni estilos rotos:</strong>
+            <strong><i class="bi bi-lightbulb me-1 text-warning"></i>Consejos clave para evitar errores 404:</strong>
             <ul class="mb-0 ps-3 mt-1">
-              <li>La rama elegida debe tener un archivo <code>index.html</code> dentro de la carpeta seleccionada (si usas <code>produccion</code>, créala o sube allí tu build; el botón la crea desde <code>main</code> si no existe).</li>
-              <li>Tu web cargará bajo <code>/${esc(repoSlug)}/</code>: en HTML usa rutas relativas (<code>./estilos.css</code>, <code>./app.js</code>, NO <code>/estilos.css</code>).</li>
-              <li>Si usas <strong>Vite / React / Vue</strong>, configura <code>base: './'</code> en <code>vite.config.*</code> antes de compilar.</li>
+              <li>Si tu proyecto usa <strong>Vite / React / Phaser</strong> con <code>.github/workflows/*.yml</code>, debe usar modo <strong>GitHub Actions</strong> (no <em>legacy</em>); de lo contrario servirá <code>/src/main.js</code> sin compilar y dará 404.</li>
+              <li>Tu web cargará bajo <code>/${esc(repoSlug)}/</code>: usa rutas relativas (<code>./estilos.css</code>, <code>./favicon.ico</code>) y <code>base: './'</code> en <code>vite.config.*</code>.</li>
             </ul>
           </div>
         </div>
@@ -837,6 +927,39 @@ function renderDeployGuidePanel(
                 </button>
               </div>
               <div class="code-snippet mb-0">${esc(vercelCommands)}</div>
+            </div>
+            <div class="p-3 rounded border mb-3">
+              <label class="form-label small fw-semibold mb-1" for="deploy-vercel-url-input">
+                <i class="bi bi-link-45deg me-1"></i>¿Ya publicaste en Vercel? Pega tu enlace para mostrar el botón en la Clasificación
+              </label>
+              <div class="input-group input-group-sm">
+                <input
+                  type="url"
+                  id="deploy-vercel-url-input"
+                  class="form-control"
+                  value="${esc(vercelUrl)}"
+                  placeholder="https://mi-proyecto.vercel.app"
+                  ${!activeTeam || isSavingVercel || isClosed ? 'disabled' : ''}
+                >
+                <button type="button" id="btn-save-vercel-url" class="btn btn-uptpc" ${!activeTeam || isSavingVercel || isClosed ? 'disabled' : ''}>
+                  ${isSavingVercel ? 'Guardando...' : 'Guardar Vercel'}
+                </button>
+                ${
+                  vercelUrl
+                    ? `<button type="button" id="btn-clear-vercel-url" class="btn btn-outline-danger" ${!activeTeam || isSavingVercel || isClosed ? 'disabled' : ''} title="Quitar enlace Vercel">
+                         <i class="bi bi-trash"></i>
+                       </button>`
+                    : ''
+                }
+              </div>
+              ${
+                vercelUrl
+                  ? `<div class="small mt-2">
+                       Botón activo en tabla de posiciones:
+                       <a href="${esc(vercelUrl)}" target="_blank" rel="noopener" class="fw-bold text-decoration-none">${esc(vercelUrl)}</a>
+                     </div>`
+                  : `<div class="small text-muted mt-1">Al guardarlo aparecerá un botón <strong>Vercel</strong> en la tabla de posiciones (Portal y Admin).</div>`
+              }
             </div>
           </div>
           <div class="alert alert-light border small mb-0">
@@ -921,9 +1044,16 @@ function renderWorkspaceRepoAndGitGuide(): void {
               </span>
               ${maxReposPerCaptain > 1 ? `<span class="badge bg-info-subtle border border-info-subtle">Repos capitán: ${captainTeamsCount}/${maxReposPerCaptain}</span>` : ''}
               ${
-                activePages?.enabled && activePages.htmlUrl
-                  ? `<a href="${esc(activePages.htmlUrl)}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
+                activePages?.htmlUrl || activeTeam.githubPagesUrl
+                  ? `<a href="${esc(activePages?.htmlUrl || activeTeam.githubPagesUrl || '')}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
                        <i class="bi bi-globe2 me-1"></i>GitHub Pages en vivo
+                     </a>`
+                  : ''
+              }
+              ${
+                activeTeam.vercelUrl
+                  ? `<a href="${esc(activeTeam.vercelUrl)}" target="_blank" rel="noopener" class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none">
+                       <i class="bi bi-triangle-fill me-1"></i>Vercel en vivo
                      </a>`
                   : ''
               }
@@ -1645,6 +1775,7 @@ async function initPortal(): Promise<void> {
     state.pagesErrorByTeamId = {};
     state.pagesLoadingTeamId = null;
     state.pagesSavingTeamId = null;
+    state.vercelSavingTeamId = null;
     state.inlineEditorLastAlertHtml = '';
     renderParticipantSessionCard();
   });
@@ -1716,6 +1847,23 @@ async function initPortal(): Promise<void> {
       return;
     }
 
+    if (target.closest('#btn-save-vercel-url')) {
+      const activeTeam = getActiveMyTeam();
+      const input = document.getElementById('deploy-vercel-url-input') as HTMLInputElement | null;
+      if (activeTeam && input) {
+        void saveTeamVercelUrl(activeTeam.id, input.value.trim() || null);
+      }
+      return;
+    }
+
+    if (target.closest('#btn-clear-vercel-url')) {
+      const activeTeam = getActiveMyTeam();
+      if (activeTeam) {
+        void saveTeamVercelUrl(activeTeam.id, null);
+      }
+      return;
+    }
+
     if (target.closest('.js-goto-deploy-guide')) {
       scrollToRulesSection('portal-deploy-card');
       return;
@@ -1776,6 +1924,13 @@ async function initPortal(): Promise<void> {
   document.addEventListener('change', (event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
+
+    if (target.id === 'deploy-pages-mode') {
+      const val = (target as HTMLSelectElement).value;
+      state.deployBuildType = val === 'workflow' || val === 'legacy' ? val : 'auto';
+      renderWorkspaceRepoAndGitGuide();
+      return;
+    }
 
     if (target.id === 'deploy-pages-branch') {
       const val = (target as HTMLSelectElement).value;

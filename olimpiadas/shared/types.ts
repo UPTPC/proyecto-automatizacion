@@ -129,6 +129,8 @@ export interface OlympiadTeam {
   totalScore: number;
   evaluatorNotes: string;
   mainFrozen: boolean;
+  githubPagesUrl: string | null;
+  vercelUrl: string | null;
   lastSyncedAt: string | null;
   createdAt: string;
 }
@@ -232,6 +234,7 @@ export interface GitHubPagesInfo {
   httpsEnforced: boolean;
   buildType: string | null;
   branchCreated?: boolean;
+  workflowDispatched?: boolean;
   warning?: string;
 }
 

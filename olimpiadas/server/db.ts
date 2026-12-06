@@ -93,6 +93,8 @@ async function runSchemaAndSeed(): Promise<void> {
       manual_bonus_score REAL NOT NULL DEFAULT 0,
       evaluator_notes TEXT NOT NULL DEFAULT '',
       main_frozen INTEGER NOT NULL DEFAULT 0,
+      github_pages_url TEXT,
+      vercel_url TEXT,
       last_synced_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(olympiad_id, team_slug)
@@ -156,6 +158,8 @@ async function runSchemaAndSeed(): Promise<void> {
   await ensureColumn(client, 'olympiads', 'description', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(client, 'olympiads', 'image_url', 'TEXT');
   await ensureColumn(client, 'olympiad_teams', 'description', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(client, 'olympiad_teams', 'github_pages_url', 'TEXT');
+  await ensureColumn(client, 'olympiad_teams', 'vercel_url', 'TEXT');
   await ensureColumn(client, 'olympiad_teams', 'last_synced_at', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'external_id', 'TEXT');
   await ensureColumn(client, 'olympiad_activity_logs', 'event_subtype', "TEXT NOT NULL DEFAULT ''");

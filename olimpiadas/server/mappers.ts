@@ -72,6 +72,8 @@ export function mapTeamRow(row: Row): OlympiadTeam {
     totalScore: computeTotalScore(rubricScore, manualBonusScore),
     evaluatorNotes: String(row.evaluator_notes ?? ''),
     mainFrozen: Number(row.main_frozen ?? 0) === 1,
+    githubPagesUrl: row.github_pages_url ? String(row.github_pages_url) : null,
+    vercelUrl: row.vercel_url ? String(row.vercel_url) : null,
     lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
     createdAt: String(row.created_at),
   };

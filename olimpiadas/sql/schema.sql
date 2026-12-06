@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS olympiad_teams (
   manual_bonus_score REAL NOT NULL DEFAULT 0,
   evaluator_notes TEXT NOT NULL DEFAULT '',
   main_frozen INTEGER NOT NULL DEFAULT 0,
+  github_pages_url TEXT,
+  vercel_url TEXT,
   last_synced_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(olympiad_id, team_slug)

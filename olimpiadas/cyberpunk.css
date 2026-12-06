@@ -661,6 +661,32 @@ header#uptpc-header,
   font-weight: 600;
 }
 
+.js-deploy-link.btn-outline-success {
+  color: var(--green-neon) !important;
+  border-color: var(--border-green) !important;
+  background: rgba(0, 245, 160, 0.08) !important;
+}
+
+.js-deploy-link.btn-outline-success:hover {
+  color: #03150d !important;
+  background: var(--green-neon) !important;
+  border-color: var(--green-neon) !important;
+  box-shadow: 0 0 12px var(--green-glow);
+}
+
+.js-deploy-link.btn-outline-info {
+  color: var(--cyan-neon) !important;
+  border-color: var(--border-cyan) !important;
+  background: rgba(0, 242, 254, 0.08) !important;
+}
+
+.js-deploy-link.btn-outline-info:hover {
+  color: #06121e !important;
+  background: var(--cyan-neon) !important;
+  border-color: var(--cyan-neon) !important;
+  box-shadow: 0 0 12px var(--cyan-glow);
+}
+
 /* Nav Pills */
 .nav-pills .nav-link {
   color: var(--text-muted);

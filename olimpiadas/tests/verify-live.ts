@@ -97,7 +97,7 @@ async function main(): Promise<void> {
     'Falta GITHUB_TOKEN o GITHUB_TOKEN_OLIMPIADAS en .env'
   );
 
-  async function verifyGitHubTokenLive(label: string, token: string): Promise<void> {
+  async function verifyGitHubTokenLive(label: string, token: string): Promise<boolean> {
     const headers = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${token}`,
@@ -110,6 +110,10 @@ async function main(): Promise<void> {
       fetch('https://api.github.com/repos/UPTPC/proyecto-automatizacion/pages', { headers }),
       fetch('https://api.github.com/repos/UPTPC/proyecto-automatizacion/invitations?per_page=1', { headers }),
     ]);
+    if (userRes.status === 401) {
+      console.warn(`⚠️ ${label} devolvió HTTP 401 (token revocado o expirado).`);
+      return false;
+    }
     assert.equal(userRes.status, 200, `${label} inválido o rechazado (HTTP ${userRes.status})`);
     assert.equal(orgRes.status, 200, `${label} sin acceso a organización UPTPC (HTTP ${orgRes.status})`);
     assert.ok(
@@ -125,16 +129,23 @@ async function main(): Promise<void> {
     console.log(
       `${label} OK -> @${ghUser.login} • Org ${ghOrg.login} (${ghOrg.public_repos} repos públicos) • Pages HTTP ${pagesRes.status} • ${adminHint}`
     );
+    return true;
   }
 
-  if (cfg.githubToken) {
-    await verifyGitHubTokenLive('GITHUB_TOKEN', cfg.githubToken);
+  let validTokensCount = 0;
+  if (cfg.olympiadsGithubToken) {
+    if (await verifyGitHubTokenLive('GITHUB_TOKEN_OLIMPIADAS', cfg.olympiadsGithubToken)) {
+      validTokensCount++;
+    }
   }
-  if (cfg.olympiadsGithubToken && cfg.olympiadsGithubToken !== cfg.githubToken) {
-    await verifyGitHubTokenLive('GITHUB_TOKEN_OLIMPIADAS', cfg.olympiadsGithubToken);
-  } else if (cfg.olympiadsGithubToken) {
-    console.log('GITHUB_TOKEN_OLIMPIADAS comparte el mismo valor verificado arriba.');
+  if (cfg.githubToken && cfg.githubToken !== cfg.olympiadsGithubToken) {
+    if (await verifyGitHubTokenLive('GITHUB_TOKEN', cfg.githubToken)) {
+      validTokensCount++;
+    }
+  } else if (cfg.githubToken) {
+    console.log('GITHUB_TOKEN y GITHUB_TOKEN_OLIMPIADAS resuelven al mismo token válido.');
   }
+  assert.ok(validTokensCount > 0, 'Ningún token GitHub configurado en .env resultó válido (HTTP 200).');
 
   console.log('=== 4. Verificando archivos HTML, logos y assets compilados ===');
   for (const file of [

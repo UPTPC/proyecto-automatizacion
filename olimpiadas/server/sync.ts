@@ -1,6 +1,11 @@
 import type { Client } from '@libsql/client';
 import type { ActivitySubtype, ActivityType, OlympiadTeam, SyncReport } from '../shared/types.js';
-import { fetchRepoBranches, fetchRepoCommits, type GitHubTokenInput } from './github.js';
+import {
+  fetchRepoBranches,
+  fetchRepoCommits,
+  getGitHubPagesStatus,
+  type GitHubTokenInput,
+} from './github.js';
 import { mapTeamRow } from './mappers.js';
 
 interface InsertLogInput {
@@ -162,10 +167,24 @@ export async function syncSingleTeam(
     }
   }
 
-  await client.execute({
-    sql: `UPDATE olympiad_teams SET last_synced_at = datetime('now') WHERE id = ?`,
-    args: [team.id],
-  });
+  const pagesInfo = githubToken
+    ? await getGitHubPagesStatus(team.githubRepo, githubToken).catch(() => null)
+    : null;
+
+  if (pagesInfo && !pagesInfo.warning) {
+    const nextPagesUrl = pagesInfo.enabled && pagesInfo.htmlUrl ? pagesInfo.htmlUrl : null;
+    await client.execute({
+      sql: `UPDATE olympiad_teams
+            SET last_synced_at = datetime('now'), github_pages_url = ?
+            WHERE id = ?`,
+      args: [nextPagesUrl, team.id],
+    });
+  } else {
+    await client.execute({
+      sql: `UPDATE olympiad_teams SET last_synced_at = datetime('now') WHERE id = ?`,
+      args: [team.id],
+    });
+  }
 
   return insertedCount;
 }

@@ -613,3 +613,57 @@ export function buildPersonalizedGitGuide(input: {
     fullScript,
   };
 }
+
+/**
+ * Validates and normalizes a public HTTPS deployment URL (Vercel, custom domain, or Pages).
+ * Accepts empty/null to clear the URL, and automatically prefixes `https://` if omitted.
+ */
+export function normalizeDeployHttpUrl(
+  raw: unknown
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined) {
+    return { ok: true, url: null };
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    return { ok: true, url: null };
+  }
+  if (trimmed.length > 300) {
+    return { ok: false, error: 'La URL de despliegue no debe superar los 300 caracteres.' };
+  }
+
+  const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return {
+      ok: false,
+      error: 'URL de despliegue inválida. Ejemplo válido: https://mi-proyecto.vercel.app',
+    };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return {
+      ok: false,
+      error: 'La URL de despliegue debe usar HTTPS (por ejemplo https://mi-proyecto.vercel.app).',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    !host.includes('.') ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host)
+  ) {
+    return {
+      ok: false,
+      error: 'Ingresa un dominio público válido (por ejemplo https://mi-proyecto.vercel.app).',
+    };
+  }
+
+  return { ok: true, url: parsed.toString() };
+}

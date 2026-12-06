@@ -23,6 +23,7 @@ import {
   isValidGitHubUsername,
   MAX_ALLOWED_TEAM_MEMBERS,
   MAX_TEAM_MEMBERS,
+  normalizeDeployHttpUrl,
   normalizeGitHubRepoInput,
   parseMembersJson,
   renderInstitutionalReadme,
@@ -58,6 +59,7 @@ import {
   applyGitHubMainFreeze,
   configureGitHubPages,
   getGitHubPagesStatus,
+  type GitHubPagesBuildMode,
   inspectRepositoryForDeterministicEval,
   renameGitHubRepository,
   syncTeamRepositoryCollaborators,
@@ -410,7 +412,7 @@ function matchPath(route: string, pattern: RegExp): string[] | null {
   return m ? m.slice(1) : null;
 }
 
-async function resolveTeamForPagesAccess(
+async function resolveTeamForDeployAccess(
   client: Client,
   cookieHeader: string | undefined,
   teamId: number,
@@ -446,7 +448,7 @@ async function resolveTeamForPagesAccess(
   if (!participant) {
     throw new HttpError(
       401,
-      'Inicia sesión con GitHub para consultar o activar el despliegue de tu equipo.'
+      'Inicia sesión con GitHub para consultar o gestionar el despliegue de tu equipo.'
     );
   }
 
@@ -457,7 +459,7 @@ async function resolveTeamForPagesAccess(
   if (!isMember) {
     throw new HttpError(
       403,
-      'Solo los integrantes registrados de este equipo pueden gestionar su GitHub Pages.'
+      'Solo los integrantes registrados de este equipo pueden gestionar el enlace o GitHub Pages.'
     );
   }
 
@@ -469,6 +471,19 @@ async function resolveTeamForPagesAccess(
   }
 
   return { githubRepo, olympiadStatus };
+}
+
+async function persistTeamGithubPagesUrl(
+  client: Client,
+  teamId: number,
+  pages: { enabled: boolean; htmlUrl: string | null; warning?: string }
+): Promise<void> {
+  if (pages.warning) return;
+  const nextUrl = pages.enabled && pages.htmlUrl ? pages.htmlUrl : null;
+  await client.execute({
+    sql: 'UPDATE olympiad_teams SET github_pages_url = ? WHERE id = ?',
+    args: [nextUrl, teamId],
+  });
 }
 
 export async function routeRequest(req: InternalRequest): Promise<InternalResponse> {
@@ -2189,15 +2204,16 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     const teamPagesMatch = matchPath(route, /^\/teams\/(\d+)\/pages$/);
     if (method === 'GET' && teamPagesMatch) {
       const teamId = parsePositiveInt(teamPagesMatch[0], 'teamId');
-      const { githubRepo } = await resolveTeamForPagesAccess(client, cookieHeader, teamId, false);
+      const { githubRepo } = await resolveTeamForDeployAccess(client, cookieHeader, teamId, false);
       const cfg = getServerConfig();
       const pages = await getGitHubPagesStatus(githubRepo, cfg.olympiadsGithubTokens);
+      await persistTeamGithubPagesUrl(client, teamId, pages);
       return ok({ teamId, githubRepo, pages });
     }
 
     if (method === 'POST' && teamPagesMatch) {
       const teamId = parsePositiveInt(teamPagesMatch[0], 'teamId');
-      const { githubRepo } = await resolveTeamForPagesAccess(client, cookieHeader, teamId, true);
+      const { githubRepo } = await resolveTeamForDeployAccess(client, cookieHeader, teamId, true);
       const body = parseBody(req.rawBody);
 
       const rawBranch = body.branch !== undefined ? String(body.branch).trim() : 'produccion';
@@ -2213,14 +2229,45 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
         throw new HttpError(400, "Carpeta inválida para GitHub Pages. Usa '/' o '/docs'.");
       }
 
+      const rawBuildType = body.buildType !== undefined ? String(body.buildType).trim() : 'auto';
+      if (rawBuildType !== 'auto' && rawBuildType !== 'legacy' && rawBuildType !== 'workflow') {
+        throw new HttpError(
+          400,
+          "Modo de despliegue inválido. Usa 'auto', 'workflow' o 'legacy'."
+        );
+      }
+
       const cfg = getServerConfig();
       const pages = await configureGitHubPages({
         repoName: githubRepo,
         branch: rawBranch,
         path: rawPath,
+        buildType: rawBuildType as GitHubPagesBuildMode,
         token: cfg.olympiadsGithubTokens,
       });
+      await persistTeamGithubPagesUrl(client, teamId, pages);
       return ok({ teamId, githubRepo, pages });
+    }
+
+    const teamDeployUrlMatch = matchPath(route, /^\/teams\/(\d+)\/deploy-url$/);
+    if (method === 'PATCH' && teamDeployUrlMatch) {
+      const teamId = parsePositiveInt(teamDeployUrlMatch[0], 'teamId');
+      await resolveTeamForDeployAccess(client, cookieHeader, teamId, true);
+      const body = parseBody(req.rawBody);
+      const normalized = normalizeDeployHttpUrl(body.vercelUrl);
+      if (!normalized.ok) {
+        throw new HttpError(400, normalized.error);
+      }
+
+      await client.execute({
+        sql: 'UPDATE olympiad_teams SET vercel_url = ? WHERE id = ?',
+        args: [normalized.url, teamId],
+      });
+      const updated = await client.execute({
+        sql: 'SELECT * FROM olympiad_teams WHERE id = ?',
+        args: [teamId],
+      });
+      return ok({ team: mapTeamRow(updated.rows[0]!) });
     }
 
     // ------------------------------------------------------------------

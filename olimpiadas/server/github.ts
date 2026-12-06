@@ -1011,20 +1011,121 @@ export async function getGitHubPagesStatus(
   };
 }
 
+export type GitHubPagesBuildMode = 'auto' | 'legacy' | 'workflow';
+
+async function detectPagesActionsWorkflow(
+  repoName: string,
+  preferredBranch: string,
+  tokens: GitHubTokenInput
+): Promise<{ detected: boolean; workflowPath?: string; branch?: string }> {
+  const encodedRepo = encodeURIComponent(repoName.trim());
+  const refsToCheck = preferredBranch === 'main' ? ['main'] : [preferredBranch, 'main'];
+
+  for (const ref of refsToCheck) {
+    const dirRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${encodedRepo}/contents/.github/workflows?ref=${encodeURIComponent(ref)}`,
+      { token: tokens, fallbackStatuses: [401, 403] }
+    );
+    if (!dirRes.ok) continue;
+
+    const entries = (await dirRes.json()) as Array<{
+      name?: string;
+      path?: string;
+      type?: string;
+    }>;
+    if (!Array.isArray(entries)) continue;
+
+    const yamlFiles = entries
+      .filter(
+        (item) =>
+          item.type === 'file' &&
+          typeof item.path === 'string' &&
+          /\.ya?ml$/i.test(item.name || item.path)
+      )
+      .slice(0, 6);
+
+    for (const wf of yamlFiles) {
+      if (!wf.path) continue;
+      const fileRes = await githubFetch(
+        `/repos/${GITHUB_ORG}/${encodedRepo}/contents/${wf.path}?ref=${encodeURIComponent(ref)}`,
+        { token: tokens, fallbackStatuses: [401, 403] }
+      );
+      if (!fileRes.ok) continue;
+      const fileData = (await fileRes.json()) as { content?: string };
+      if (!fileData.content) continue;
+      const decoded = Buffer.from(fileData.content, 'base64').toString('utf8');
+      if (/actions\/deploy-pages|actions\/upload-pages-artifact/i.test(decoded)) {
+        return { detected: true, workflowPath: wf.path, branch: ref };
+      }
+    }
+  }
+
+  return { detected: false };
+}
+
+async function dispatchPagesActionsWorkflow(
+  repoName: string,
+  workflowPath: string | undefined,
+  preferredBranch: string,
+  tokens: GitHubTokenInput
+): Promise<boolean> {
+  const encodedRepo = encodeURIComponent(repoName.trim());
+  const listRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/actions/workflows`, {
+    token: tokens,
+    fallbackStatuses: [401, 403],
+  });
+  if (!listRes.ok) return false;
+
+  const listJson = (await listRes.json()) as {
+    workflows?: Array<{ id: number; path?: string; state?: string; name?: string }>;
+  };
+  const workflows = Array.isArray(listJson.workflows) ? listJson.workflows : [];
+  const targetWf =
+    (workflowPath ? workflows.find((w) => w.path === workflowPath) : undefined) ??
+    workflows.find(
+      (w) =>
+        typeof w.path === 'string' &&
+        w.path.startsWith('.github/workflows/') &&
+        /pages|deploy/i.test(`${w.path} ${w.name ?? ''}`)
+    );
+
+  if (!targetWf) return false;
+
+  const refs = preferredBranch === 'main' ? ['main'] : [preferredBranch, 'main'];
+  for (const ref of refs) {
+    const dispatchRes = await githubFetch(
+      `/repos/${GITHUB_ORG}/${encodedRepo}/actions/workflows/${targetWf.id}/dispatches`,
+      {
+        method: 'POST',
+        token: tokens,
+        body: { ref },
+        fallbackStatuses: [401, 403],
+      }
+    );
+    if (dispatchRes.ok || dispatchRes.status === 204) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Enables or updates GitHub Pages (legacy branch deployment) on a UPTPC repository.
- * If the target branch (e.g. `produccion`) does not exist yet, it creates it from `main`.
+ * Enables or updates GitHub Pages on a UPTPC repository (`workflow` via GitHub Actions
+ * or `legacy` from a static branch). In `auto` mode, detects `.github/workflows/*.yml`
+ * using `deploy-pages` and selects `workflow` automatically so Vite/React/Phaser builds compile.
  */
 export async function configureGitHubPages(params: {
   repoName: string;
   branch: 'produccion' | 'main';
   path?: '/' | '/docs';
+  buildType?: GitHubPagesBuildMode;
   token?: GitHubTokenInput;
 }): Promise<GitHubPagesInfo> {
   const cleanRepo = params.repoName.trim();
   const encodedRepo = encodeURIComponent(cleanRepo);
   const branch = params.branch;
   const path: '/' | '/docs' = params.path === '/docs' ? '/docs' : '/';
+  const requestedMode: GitHubPagesBuildMode = params.buildType ?? 'auto';
   const tokens = resolveGitHubTokens(params.token);
 
   if (tokens.length === 0) {
@@ -1034,37 +1135,49 @@ export async function configureGitHubPages(params: {
     );
   }
 
-  const branchRes = await ensureRepoBranch(cleanRepo, branch, tokens);
-  if (!branchRes.exists) {
-    throw new HttpError(
-      422,
-      branchRes.warning || `No se pudo verificar o crear la rama ${branch} en ${GITHUB_ORG}/${cleanRepo}.`
-    );
+  const workflowCheck =
+    requestedMode === 'legacy'
+      ? { detected: false }
+      : await detectPagesActionsWorkflow(cleanRepo, branch, tokens);
+  const resolvedBuildType: 'legacy' | 'workflow' =
+    requestedMode === 'workflow' || (requestedMode === 'auto' && workflowCheck.detected)
+      ? 'workflow'
+      : 'legacy';
+
+  let branchCreated = false;
+  if (resolvedBuildType === 'legacy') {
+    const branchRes = await ensureRepoBranch(cleanRepo, branch, tokens);
+    if (!branchRes.exists) {
+      throw new HttpError(
+        422,
+        branchRes.warning || `No se pudo verificar o crear la rama ${branch} en ${GITHUB_ORG}/${cleanRepo}.`
+      );
+    }
+    branchCreated = branchRes.created;
   }
+
+  const pagesPayload =
+    resolvedBuildType === 'workflow'
+      ? { build_type: 'workflow' }
+      : { build_type: 'legacy', source: { branch, path } };
 
   let postPayload: { html_url?: string; status?: string | null; https_enforced?: boolean } | null = null;
   let finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
     method: 'POST',
-    token: params.token,
-    body: {
-      build_type: 'legacy',
-      source: { branch, path },
-    },
+    token: tokens,
+    body: pagesPayload,
   });
 
   if (finalRes.status === 409) {
     finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
       method: 'PUT',
-      token: params.token,
-      body: {
-        build_type: 'legacy',
-        source: { branch, path },
-      },
+      token: tokens,
+      body: pagesPayload,
     });
-    if (finalRes.status === 422) {
+    if (finalRes.status === 422 && resolvedBuildType === 'legacy') {
       finalRes = await githubFetch(`/repos/${GITHUB_ORG}/${encodedRepo}/pages`, {
         method: 'PUT',
-        token: params.token,
+        token: tokens,
         body: {
           source: { branch, path },
         },
@@ -1093,17 +1206,31 @@ export async function configureGitHubPages(params: {
     if (finalRes.status === 422) {
       throw new HttpError(
         422,
-        `GitHub rechazó activar Pages en ${branch} (${path}): ${msg}`
+        resolvedBuildType === 'workflow'
+          ? `GitHub rechazó activar Pages con GitHub Actions: ${msg}`
+          : `GitHub rechazó activar Pages en ${branch} (${path}): ${msg}`
       );
     }
     throw new HttpError(502, `Error activando GitHub Pages en ${GITHUB_ORG}/${cleanRepo}: ${msg}`);
   }
 
-  const refreshed = await getGitHubPagesStatus(cleanRepo, params.token);
+  let workflowDispatched = false;
+  if (resolvedBuildType === 'workflow') {
+    workflowDispatched = await dispatchPagesActionsWorkflow(
+      cleanRepo,
+      workflowCheck.workflowPath,
+      workflowCheck.branch ?? branch,
+      tokens
+    );
+  }
+
+  const refreshed = await getGitHubPagesStatus(cleanRepo, tokens);
   if (refreshed.enabled) {
     return {
       ...refreshed,
-      branchCreated: branchRes.created,
+      buildType: refreshed.buildType ?? resolvedBuildType,
+      branchCreated,
+      ...(resolvedBuildType === 'workflow' ? { workflowDispatched } : {}),
     };
   }
 
@@ -1111,11 +1238,12 @@ export async function configureGitHubPages(params: {
     enabled: true,
     htmlUrl: postPayload?.html_url || `https://uptpc.github.io/${encodedRepo}/`,
     status: postPayload?.status ?? 'queued',
-    branch,
-    path,
+    branch: resolvedBuildType === 'workflow' ? null : branch,
+    path: resolvedBuildType === 'workflow' ? null : path,
     httpsEnforced: Boolean(postPayload?.https_enforced),
-    buildType: 'legacy',
-    branchCreated: branchRes.created,
+    buildType: resolvedBuildType,
+    branchCreated,
+    ...(resolvedBuildType === 'workflow' ? { workflowDispatched } : {}),
   };
 }
 
