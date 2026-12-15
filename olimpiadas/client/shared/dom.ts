@@ -1,4 +1,5 @@
 import type { ActivitySubtype, ActivityType, OlympiadStatus, UserRole } from '../../shared/types.js';
+import { clampProgressPercent, computeNextLoadingProgress } from '../../shared/utils.js';
 
 export function esc(value: unknown): string {
   return String(value ?? '')
@@ -174,6 +175,239 @@ export function hideBootstrapModal(modalEl: HTMLElement): void {
     }
   ).bootstrap;
   bs?.Modal?.getOrCreateInstance(modalEl).hide();
+}
+
+export type LoadingModalAccent = 'cyan' | 'success' | 'magenta' | 'info';
+
+export interface LoadingModalOptions {
+  title: string;
+  message: string;
+  stepLabel?: string;
+  iconClass?: string;
+  accent?: LoadingModalAccent;
+  initialPercent?: number;
+  autoCap?: number;
+  doneMessage?: string;
+  hint?: string;
+}
+
+export interface LoadingModalController {
+  update: (percent: number, message?: string, nextAutoCap?: number) => void;
+  setStep: (stepLabel: string) => void;
+  finish: (doneMessage?: string) => Promise<void>;
+  close: () => void;
+}
+
+let activeLoadingToken = 0;
+let activeLoadingProgressTimer: number | null = null;
+let activeLoadingElapsedTimer: number | null = null;
+
+function clearLoadingModalTimers(): void {
+  if (activeLoadingProgressTimer !== null) {
+    window.clearInterval(activeLoadingProgressTimer);
+    activeLoadingProgressTimer = null;
+  }
+  if (activeLoadingElapsedTimer !== null) {
+    window.clearInterval(activeLoadingElapsedTimer);
+    activeLoadingElapsedTimer = null;
+  }
+}
+
+function formatElapsedSeconds(seconds: number): string {
+  if (seconds < 1) return '';
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}
+
+function normalizeBiIconClass(iconClass?: string): string {
+  const clean = (iconClass || 'bi-arrow-repeat').trim();
+  return clean.startsWith('bi ') ? clean : `bi ${clean}`;
+}
+
+function ensureLoadingModalElement(): HTMLElement {
+  let overlayEl = document.getElementById('uptpc-loading-modal');
+  if (overlayEl) return overlayEl;
+
+  overlayEl = document.createElement('div');
+  overlayEl.id = 'uptpc-loading-modal';
+  overlayEl.className = 'uptpc-loading-overlay';
+  overlayEl.setAttribute('role', 'dialog');
+  overlayEl.setAttribute('aria-modal', 'true');
+  overlayEl.setAttribute('aria-hidden', 'true');
+  overlayEl.setAttribute('aria-labelledby', 'uptpc-load-title');
+  overlayEl.setAttribute('aria-describedby', 'uptpc-load-message');
+  overlayEl.innerHTML = `
+    <div id="uptpc-load-dialog" class="uptpc-loading-dialog" data-accent="cyan">
+      <div class="uptpc-loading-header">
+        <div class="d-flex align-items-center gap-2">
+          <i id="uptpc-load-header-icon" class="bi bi-arrow-repeat"></i>
+          <h2 id="uptpc-load-title" class="h6 fw-bold mb-0"></h2>
+        </div>
+        <span class="uptpc-loading-live-pill">
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+          <span>Procesando</span>
+        </span>
+      </div>
+      <div class="uptpc-loading-body">
+        <div class="uptpc-loading-orb-wrap mb-3" aria-hidden="true">
+          <div class="uptpc-loading-orb">
+            <span class="uptpc-loading-orb-ring"></span>
+            <i id="uptpc-load-orb-icon" class="bi bi-arrow-repeat"></i>
+          </div>
+        </div>
+        <p id="uptpc-load-message" class="fw-semibold mb-3 text-center"></p>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2 small">
+          <span id="uptpc-load-step" class="text-muted fw-semibold"></span>
+          <span id="uptpc-load-percent" class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">0%</span>
+        </div>
+        <div class="progress uptpc-loading-progress" role="progressbar" aria-label="Progreso de la operación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="uptpc-load-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%;"></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center gap-2 mt-3 small text-muted">
+          <span id="uptpc-load-hint"><i class="bi bi-hourglass-split me-1"></i>Espera un momento, no cierres ni recargues esta ventana.</span>
+          <span id="uptpc-load-elapsed" class="font-monospace flex-shrink-0"></span>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlayEl);
+  return overlayEl;
+}
+
+/**
+ * Displays a non-dismissible centered loading modal with an animated progress bar,
+ * live status step updates, and elapsed time counter. Uses an independent high-z-index
+ * overlay so it layers cleanly above Bootstrap modals and hands off safely to showFeedbackModal.
+ */
+export function showLoadingModal(options: LoadingModalOptions): LoadingModalController {
+  clearLoadingModalTimers();
+  const token = ++activeLoadingToken;
+
+  const overlayEl = ensureLoadingModalElement();
+  const dialogEl = byId('uptpc-load-dialog');
+  const headerIconEl = byId('uptpc-load-header-icon');
+  const orbIconEl = byId('uptpc-load-orb-icon');
+  const titleEl = byId('uptpc-load-title');
+  const messageEl = byId('uptpc-load-message');
+  const stepEl = byId('uptpc-load-step');
+  const percentEl = byId('uptpc-load-percent');
+  const barEl = byId('uptpc-load-bar');
+  const progressTrackEl = barEl.parentElement;
+  const hintEl = byId('uptpc-load-hint');
+  const elapsedEl = byId('uptpc-load-elapsed');
+
+  const iconCls = normalizeBiIconClass(options.iconClass);
+  const accent = options.accent ?? 'cyan';
+  let currentPercent = clampProgressPercent(options.initialPercent ?? 12);
+  let autoCap = Math.max(currentPercent, Math.min(96, clampProgressPercent(options.autoCap ?? 86)));
+  const startedAt = Date.now();
+
+  const applyProgress = (value: number): void => {
+    const safe = clampProgressPercent(value);
+    currentPercent = safe;
+    barEl.style.width = `${safe}%`;
+    percentEl.textContent = `${safe}%`;
+    progressTrackEl?.setAttribute('aria-valuenow', String(safe));
+  };
+
+  dialogEl.dataset.accent = accent;
+  headerIconEl.className = iconCls;
+  orbIconEl.className = iconCls;
+  titleEl.textContent = options.title;
+  messageEl.textContent = options.message;
+  stepEl.textContent = options.stepLabel ?? 'Iniciando operación...';
+  hintEl.innerHTML = `<i class="bi bi-hourglass-split me-1"></i>${esc(
+    options.hint ?? 'Espera un momento, no cierres ni recargues esta ventana.'
+  )}`;
+  elapsedEl.textContent = '';
+
+  barEl.classList.add('progress-bar-striped', 'progress-bar-animated');
+  barEl.style.transition = 'none';
+  applyProgress(currentPercent);
+  void barEl.offsetWidth;
+  barEl.style.transition = '';
+
+  overlayEl.setAttribute('aria-hidden', 'false');
+  overlayEl.setAttribute('aria-busy', 'true');
+  overlayEl.classList.add('is-visible');
+
+  activeLoadingProgressTimer = window.setInterval(() => {
+    if (activeLoadingToken !== token) return;
+    const next = computeNextLoadingProgress(currentPercent, autoCap);
+    if (next > currentPercent) {
+      applyProgress(next);
+    }
+  }, 450);
+
+  activeLoadingElapsedTimer = window.setInterval(() => {
+    if (activeLoadingToken !== token) return;
+    const secs = Math.floor((Date.now() - startedAt) / 1000);
+    elapsedEl.textContent = formatElapsedSeconds(secs);
+  }, 1000);
+
+  const close = (): void => {
+    if (activeLoadingToken !== token) return;
+    clearLoadingModalTimers();
+    overlayEl.classList.remove('is-visible');
+    overlayEl.setAttribute('aria-hidden', 'true');
+    overlayEl.removeAttribute('aria-busy');
+  };
+
+  const update = (percent: number, message?: string, nextAutoCap?: number): void => {
+    if (activeLoadingToken !== token) return;
+    const target = Math.max(currentPercent, clampProgressPercent(percent));
+    applyProgress(target);
+    if (typeof message === 'string' && message.trim()) {
+      messageEl.textContent = message;
+    }
+    if (typeof nextAutoCap === 'number') {
+      autoCap = Math.max(target, Math.min(98, clampProgressPercent(nextAutoCap)));
+    }
+  };
+
+  const setStep = (stepLabel: string): void => {
+    if (activeLoadingToken !== token) return;
+    stepEl.textContent = stepLabel;
+  };
+
+  const finish = async (doneMessage?: string): Promise<void> => {
+    if (activeLoadingToken !== token) return;
+    clearLoadingModalTimers();
+    applyProgress(100);
+    barEl.classList.remove('progress-bar-animated');
+    stepEl.textContent = 'Completado';
+    if (doneMessage && doneMessage.trim()) {
+      messageEl.textContent = doneMessage;
+    }
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 220);
+    });
+    close();
+  };
+
+  return { update, setStep, finish, close };
+}
+
+/**
+ * Runs an async task while displaying the shared loading modal with progress bar.
+ * Always closes the modal cleanly before returning or rethrowing so follow-up result
+ * modals never collide with the loading overlay.
+ */
+export async function runWithLoadingModal<T>(
+  options: LoadingModalOptions,
+  task: (loader: LoadingModalController) => Promise<T>
+): Promise<T> {
+  const loader = showLoadingModal(options);
+  try {
+    const result = await task(loader);
+    await loader.finish(options.doneMessage);
+    return result;
+  } catch (err) {
+    loader.close();
+    throw err;
+  }
 }
 
 export interface ImageModalOptions {

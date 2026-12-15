@@ -33,6 +33,7 @@ import {
   initPasswordToggles,
   olympiadStatusBadge,
   roleBadge,
+  runWithLoadingModal,
   showAlert,
   showFeedbackModal,
   showImageModal,
@@ -944,7 +945,50 @@ async function initAdmin(): Promise<void> {
   });
 
   byId('toggle-live-poll').addEventListener('change', () => startLivePolling());
-  byId('btn-refresh-now').addEventListener('click', () => void loadMonitorAndEvalData(true));
+  byId('btn-refresh-now').addEventListener('click', async () => {
+    const btn = byId<HTMLButtonElement>('btn-refresh-now');
+    btn.disabled = true;
+    try {
+      await runWithLoadingModal(
+        {
+          title: 'Refrescando Datos desde Turso',
+          message: 'Consultando olimpiadas, equipos, clasificación y criterios de rúbrica en Turso...',
+          stepLabel: 'Paso 1 de 2 • Consultando base de datos Turso',
+          iconClass: 'bi-database-check',
+          accent: 'cyan',
+          initialPercent: 18,
+          autoCap: 60,
+          doneMessage: '¡Consola actualizada desde Turso!',
+        },
+        async (loader) => {
+          await loadOlympiads();
+          loader.setStep('Paso 2 de 2 • Actualizando monitoreo y evaluación');
+          loader.update(64, 'Actualizando tabla de equipos, KPIs y panel de calificación...', 94);
+          await loadMonitorAndEvalData(true);
+        }
+      );
+
+      const currentOly = getSelectedOlympiad();
+      showAdminResult(
+        'Los datos de monitoreo, clasificación y rúbricas se actualizaron correctamente desde Turso.',
+        'success',
+        'Datos Actualizados desde Turso',
+        [
+          { label: 'Olimpiada', value: currentOly?.name ?? 'Sin seleccionar' },
+          { label: 'Equipos cargados', value: String(state.teams.length) },
+          { label: 'Criterios de rúbrica', value: String(state.rubrics.length) },
+        ]
+      );
+    } catch (err) {
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error consultando datos actualizados en Turso.',
+        'danger',
+        'Error al Refrescar Turso'
+      );
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   byId('btn-auto-evaluate').addEventListener('click', async () => {
     if (!state.selectedOlympiadId) return;
@@ -953,13 +997,32 @@ async function initAdmin(): Promise<void> {
     const prevHtml = btn.innerHTML;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Evaluando...';
     try {
-      const res = await apiRequest<{
-        teamsEvaluated: number;
-        rubricsCount: number;
-        results: Array<{ teamId: number; projectName: string; teamName: string; rubricScore: number }>;
-        warnings?: string[];
-      }>(`/olympiads/${state.selectedOlympiadId}/auto-evaluate`, { method: 'POST' });
-      await loadMonitorAndEvalData(true);
+      const olympiadId = state.selectedOlympiadId;
+      const res = await runWithLoadingModal(
+        {
+          title: 'Evaluando Rúbricas Automáticamente',
+          message:
+            'Sincronizando repositorios en GitHub e inspeccionando código fuente, README, licencia, pruebas y commits...',
+          stepLabel: 'Paso 1 de 2 • Inspeccionando repositorios en GitHub',
+          iconClass: 'bi-cpu',
+          accent: 'magenta',
+          initialPercent: 12,
+          autoCap: 76,
+          doneMessage: '¡Evaluación determinística completada!',
+        },
+        async (loader) => {
+          const evalRes = await apiRequest<{
+            teamsEvaluated: number;
+            rubricsCount: number;
+            results: Array<{ teamId: number; projectName: string; teamName: string; rubricScore: number }>;
+            warnings?: string[];
+          }>(`/olympiads/${olympiadId}/auto-evaluate`, { method: 'POST' });
+          loader.setStep('Paso 2 de 2 • Actualizando puntajes desde Turso');
+          loader.update(82, 'Guardando calificaciones y refrescando tabla y panel de evaluación...', 96);
+          await loadMonitorAndEvalData(true);
+          return evalRes;
+        }
+      );
 
       const warnings = res.warnings ?? [];
       const details: Array<{ label: string; value: string }> = [
@@ -1008,23 +1071,52 @@ async function initAdmin(): Promise<void> {
     const btn = byId<HTMLButtonElement>('btn-sync-github-now');
     btn.disabled = true;
     try {
-      const report = await apiRequest<SyncReport>('/sync', {
-        method: 'POST',
-        body: { olympiadId: state.selectedOlympiadId },
-      });
-      await loadMonitorAndEvalData(true);
+      const olympiadId = state.selectedOlympiadId;
+      const report = await runWithLoadingModal(
+        {
+          title: 'Sincronizando GitHub → Turso',
+          message:
+            'Consultando commits, ramas y fusiones (merges) de todos los repositorios participantes en GitHub (UPTPC)...',
+          stepLabel: 'Paso 1 de 2 • Sincronizando actividad desde GitHub',
+          iconClass: 'bi-github',
+          accent: 'success',
+          initialPercent: 14,
+          autoCap: 72,
+          doneMessage: '¡Sincronización con GitHub completada!',
+        },
+        async (loader) => {
+          const syncReport = await apiRequest<SyncReport>('/sync', {
+            method: 'POST',
+            body: { olympiadId },
+          });
+          loader.setStep('Paso 2 de 2 • Refrescando consola desde Turso');
+          loader.update(78, 'Actualizando tabla de monitoreo, KPIs y evaluación desde Turso...', 95);
+          await loadMonitorAndEvalData(true);
+          return syncReport;
+        }
+      );
+
+      const syncDetails: Array<{ label: string; value: string }> = [
+        { label: 'Equipos sincronizados', value: String(report.syncedTeams) },
+        { label: 'Nuevos eventos', value: String(report.newLogs) },
+        { label: 'Errores', value: String(report.errors.length) },
+      ];
+      if (report.errors.length > 0) {
+        syncDetails.push({ label: 'Detalle', value: report.errors.slice(0, 3).join(' | ') });
+      }
+
       showAdminResult(
         `GitHub sincronizado en Turso: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s).`,
         report.errors.length > 0 ? 'warning' : 'success',
         'Sincronización GitHub → Turso',
-        [
-          { label: 'Equipos sincronizados', value: String(report.syncedTeams) },
-          { label: 'Nuevos eventos', value: String(report.newLogs) },
-          { label: 'Errores', value: String(report.errors.length) },
-        ]
+        syncDetails
       );
     } catch (err) {
-      showAdminResult(err instanceof Error ? err.message : 'Error sincronizando GitHub.', 'danger');
+      showAdminResult(
+        err instanceof Error ? err.message : 'Error sincronizando GitHub.',
+        'danger',
+        'Error al Sincronizar GitHub'
+      );
     } finally {
       btn.disabled = false;
     }

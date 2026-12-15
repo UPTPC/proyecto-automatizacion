@@ -924,3 +924,24 @@ export function normalizeDeployHttpUrl(
 
   return { ok: true, url: parsed.toString() };
 }
+
+/**
+ * Clamps any progress percentage cleanly to an integer in [0, 100].
+ */
+export function clampProgressPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/**
+ * Computes the next simulated loading bar percentage approaching `cap` smoothly
+ * without ever moving backwards or exceeding the configured soft ceiling.
+ */
+export function computeNextLoadingProgress(current: number, cap = 88): number {
+  const safeCurrent = clampProgressPercent(current);
+  const safeCap = Math.max(safeCurrent, Math.min(99, clampProgressPercent(cap)));
+  if (safeCurrent >= safeCap) return safeCurrent;
+  const remaining = safeCap - safeCurrent;
+  const delta = Math.max(1, Math.min(7, Math.ceil(remaining * 0.18)));
+  return Math.min(safeCap, safeCurrent + delta);
+}

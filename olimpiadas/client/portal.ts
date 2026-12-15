@@ -37,7 +37,9 @@ import {
 import {
   byId,
   esc,
+  type LoadingModalController,
   olympiadStatusBadge,
+  runWithLoadingModal,
   showAlert,
   showFeedbackModal,
   showImageModal,
@@ -532,7 +534,12 @@ function renderMyTeamProgressSelector(): void {
   labelEl.innerHTML = `Equipo: <strong>${esc(activeTeam.teamName)}</strong> (${esc(activeTeam.projectName)}) • <a href="${esc(activeTeam.githubUrl)}" target="_blank" rel="noopener" class="text-decoration-none">UPTPC/${esc(activeTeam.githubRepo)}</a>`;
 }
 
-async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = false): Promise<void> {
+async function openTeamProgress(
+  olympiadId: number,
+  teamId: number,
+  syncFirst = false,
+  loader?: LoadingModalController
+): Promise<SyncReport | null> {
   if (state.selectedOlympiadId !== olympiadId && state.olympiads.some((o) => o.id === olympiadId)) {
     state.selectedOlympiadId = olympiadId;
     renderOlympiadSelector();
@@ -543,20 +550,27 @@ async function openTeamProgress(olympiadId: number, teamId: number, syncFirst = 
   state.timelineUserFilter = '';
   state.timelineBranchFilter = '';
 
+  let syncReport: SyncReport | null = null;
   if (syncFirst) {
-    await apiRequest<SyncReport>('/sync', {
+    loader?.setStep('Paso 1 de 3 • Consultando commits y ramas en GitHub');
+    syncReport = await apiRequest<SyncReport>('/sync', {
       method: 'POST',
       body: { olympiadId, teamId },
     });
+    loader?.setStep('Paso 2 de 3 • Actualizando equipos y clasificación en Turso');
+    loader?.update(66, 'Guardando nuevos eventos y refrescando tus equipos y clasificación en Turso...', 84);
     await loadMyTeams();
     await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
   } else if (state.rubricsOlympiadId !== state.selectedOlympiadId) {
     await loadOlympiadRubrics();
   }
 
+  loader?.setStep('Paso 3 de 3 • Cargando línea de tiempo y estadísticas');
+  loader?.update(88, 'Cargando conteo por integrante, ramas y línea de tiempo...', 97);
   renderMyTeamProgressSelector();
   byId<HTMLButtonElement>('tab-btn-progress').click();
   await loadProgress();
+  return syncReport;
 }
 
 async function copyTextWithFeedback(btn: HTMLButtonElement, text: string): Promise<void> {
@@ -1782,23 +1796,104 @@ async function initPortal(): Promise<void> {
 
   byId('btn-sync-my-teams').addEventListener('click', async () => {
     const myTeamsInOly = getMyTeamsInSelectedOlympiad();
-    const target = myTeamsInOly[0] ?? state.myTeams[0];
-    if (!target) return;
+    const target = getActiveMyTeam() ?? myTeamsInOly[0] ?? state.myTeams[0];
+    if (!target) {
+      showFeedbackModal(
+        {
+          title: 'Sin Equipo Registrado',
+          message:
+            'Tu usuario de GitHub aún no pertenece a un equipo inscrito. Registra tu equipo o pídele a tu capitán que te agregue para poder sincronizar commits.',
+          variant: 'warning',
+        },
+        'portal-alert'
+      );
+      return;
+    }
     const btn = byId<HTMLButtonElement>('btn-sync-my-teams');
     btn.disabled = true;
     try {
-      await openTeamProgress(target.olympiadId, target.id, true);
-      showAlert('portal-alert', 'Commits, merges y ramas sincronizados desde GitHub hacia Turso.', 'success');
+      const report = await runWithLoadingModal(
+        {
+          title: 'Sincronizando Mis Commits desde GitHub',
+          message: `Consultando commits, ramas y fusiones (merges) de UPTPC/${target.githubRepo} en GitHub...`,
+          stepLabel: 'Paso 1 de 3 • Consultando commits y ramas en GitHub',
+          iconClass: 'bi-github',
+          accent: 'success',
+          initialPercent: 14,
+          autoCap: 62,
+          doneMessage: '¡Tus commits y avances fueron actualizados!',
+        },
+        (loader) => openTeamProgress(target.olympiadId, target.id, true, loader)
+      );
+
+      const errorsCount = report?.errors.length ?? 0;
+      const details: Array<{ label: string; value: string }> = [
+        { label: 'Equipo', value: target.teamName },
+        { label: 'Repositorio', value: `UPTPC/${target.githubRepo}` },
+        { label: 'Nuevos eventos', value: String(report?.newLogs ?? 0) },
+      ];
+      if (errorsCount > 0 && report) {
+        details.push({ label: 'Advertencias', value: report.errors.slice(0, 2).join(' | ') });
+      }
+      showFeedbackModal(
+        {
+          title: errorsCount > 0 ? 'Sincronizado con Advertencias' : 'Commits Sincronizados desde GitHub',
+          message:
+            errorsCount > 0
+              ? 'Se actualizaron los avances con algunas advertencias al consultar GitHub.'
+              : 'Commits, merges y ramas sincronizados correctamente desde GitHub hacia Turso.',
+          variant: errorsCount > 0 ? 'warning' : 'success',
+          details,
+        },
+        'portal-alert'
+      );
     } catch (err) {
-      showAlert('portal-alert', err instanceof Error ? err.message : 'Error sincronizando avances.', 'danger');
+      showFeedbackModal(
+        {
+          title: 'Error al Sincronizar Commits',
+          message: err instanceof Error ? err.message : 'Error sincronizando avances.',
+          variant: 'danger',
+        },
+        'portal-alert'
+      );
     } finally {
       btn.disabled = false;
     }
   });
 
-  byId('btn-refresh-leaderboard').addEventListener('click', () =>
-    void Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()])
-  );
+  byId('btn-refresh-leaderboard').addEventListener('click', async () => {
+    const btn = byId<HTMLButtonElement>('btn-refresh-leaderboard');
+    btn.disabled = true;
+    try {
+      await runWithLoadingModal(
+        {
+          title: 'Actualizando Clasificación desde Turso',
+          message: 'Consultando puntajes, posiciones oficiales y criterios de rúbrica en Turso...',
+          stepLabel: 'Consultando tabla de posiciones',
+          iconClass: 'bi-bar-chart-line',
+          accent: 'cyan',
+          initialPercent: 20,
+          autoCap: 88,
+          doneMessage: '¡Clasificación actualizada!',
+        },
+        async () => {
+          await Promise.all([loadTeamsAndLeaderboard(), loadOlympiadRubrics()]);
+        }
+      );
+      showAlert('portal-alert', 'Clasificación y rúbricas actualizadas correctamente desde Turso.', 'success');
+    } catch (err) {
+      showFeedbackModal(
+        {
+          title: 'Error al Actualizar Clasificación',
+          message: err instanceof Error ? err.message : 'No se pudo actualizar la clasificación desde Turso.',
+          variant: 'danger',
+        },
+        'portal-alert'
+      );
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   const scrollToRulesSection = (cardId: string): void => {
     byId<HTMLButtonElement>('tab-btn-rules').click();
@@ -1974,21 +2069,61 @@ async function initPortal(): Promise<void> {
     const btn = byId<HTMLButtonElement>('btn-sync-progress');
     btn.disabled = true;
     try {
-      const report = await apiRequest<SyncReport>('/sync', {
-        method: 'POST',
-        body: {
-          olympiadId: state.selectedOlympiadId,
+      const olympiadId = state.selectedOlympiadId;
+      const report = await runWithLoadingModal(
+        {
+          title: 'Sincronizando desde GitHub',
+          message: 'Consultando commits, ramas y fusiones (merges) de la olimpiada en GitHub (UPTPC)...',
+          stepLabel: 'Paso 1 de 3 • Leyendo actividad en GitHub',
+          iconClass: 'bi-arrow-repeat',
+          accent: 'success',
+          initialPercent: 14,
+          autoCap: 68,
+          doneMessage: '¡Sincronización completada en Turso!',
         },
-      });
-      await refreshOlympiadData();
-      if (state.participant) await loadMyTeams();
-      showAlert(
-        'portal-alert',
-        `Sincronización completada: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s) guardados en Turso.`,
-        report.errors.length > 0 ? 'warning' : 'success'
+        async (loader) => {
+          const syncReport = await apiRequest<SyncReport>('/sync', {
+            method: 'POST',
+            body: { olympiadId },
+          });
+          loader.setStep('Paso 2 de 3 • Actualizando tabla de avances y clasificación');
+          loader.update(72, 'Refrescando línea de tiempo, resumen comparativo y clasificación desde Turso...', 89);
+          await refreshOlympiadData();
+          if (state.participant) {
+            loader.setStep('Paso 3 de 3 • Refrescando tus equipos');
+            loader.update(91, 'Actualizando el resumen de tus equipos inscritos...', 97);
+            await loadMyTeams();
+          }
+          return syncReport;
+        }
+      );
+
+      const syncDetails: Array<{ label: string; value: string }> = [
+        { label: 'Equipos sincronizados', value: String(report.syncedTeams) },
+        { label: 'Nuevos eventos', value: String(report.newLogs) },
+        { label: 'Errores', value: String(report.errors.length) },
+      ];
+      if (report.errors.length > 0) {
+        syncDetails.push({ label: 'Detalle', value: report.errors.slice(0, 2).join(' | ') });
+      }
+      showFeedbackModal(
+        {
+          title: report.errors.length > 0 ? 'Sincronización con Advertencias' : 'Sincronización GitHub → Turso',
+          message: `Sincronización completada: ${report.syncedTeams} equipo(s), ${report.newLogs} nuevo(s) evento(s) guardados en Turso.`,
+          variant: report.errors.length > 0 ? 'warning' : 'success',
+          details: syncDetails,
+        },
+        'portal-alert'
       );
     } catch (err) {
-      showAlert('portal-alert', err instanceof Error ? err.message : 'Error sincronizando GitHub.', 'danger');
+      showFeedbackModal(
+        {
+          title: 'Error al Sincronizar desde GitHub',
+          message: err instanceof Error ? err.message : 'Error sincronizando GitHub.',
+          variant: 'danger',
+        },
+        'portal-alert'
+      );
     } finally {
       btn.disabled = false;
     }
@@ -2018,7 +2153,19 @@ async function initPortal(): Promise<void> {
 
     if (oauthStatus === 'ok' && state.myTeams.length > 0) {
       const myInOly = getMyTeamsInSelectedOlympiad()[0] ?? state.myTeams[0]!;
-      await openTeamProgress(myInOly.olympiadId, myInOly.id, true);
+      await runWithLoadingModal(
+        {
+          title: 'Sincronizando Tu Perfil y Avances',
+          message: `Conectando con GitHub para cargar los commits y ramas de UPTPC/${myInOly.githubRepo}...`,
+          stepLabel: 'Paso 1 de 3 • Consultando commits y ramas en GitHub',
+          iconClass: 'bi-github',
+          accent: 'success',
+          initialPercent: 16,
+          autoCap: 64,
+          doneMessage: '¡Avances cargados correctamente!',
+        },
+        (loader) => openTeamProgress(myInOly.olympiadId, myInOly.id, true, loader)
+      );
       showAlert(
         'portal-alert',
         `¡Bienvenido @${state.participant.githubUsername}! Mostrando la línea de tiempo y avances de "${myInOly.teamName}".`,

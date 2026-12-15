@@ -446,3 +446,155 @@ footer.uptpc-footer {
   border-color: var(--uptpc-blue-border);
   box-shadow: 0 6px 16px -8px rgba(15, 76, 129, 0.18);
 }
+
+/* ========================================================
+   MODAL COMPARTIDO DE CARGA CON BARRA DE PROGRESO
+   ======================================================== */
+.uptpc-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.uptpc-loading-overlay.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.uptpc-loading-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 470px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #ffffff;
+  color: var(--slate-800);
+  border: 1px solid var(--uptpc-blue-border);
+  box-shadow: 0 24px 60px -15px rgba(15, 23, 42, 0.45);
+  transform: translateY(10px) scale(0.97);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.uptpc-loading-overlay.is-visible .uptpc-loading-dialog {
+  transform: translateY(0) scale(1);
+}
+
+.uptpc-loading-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.2rem;
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);
+}
+
+.uptpc-loading-dialog[data-accent="success"] .uptpc-loading-header {
+  background: linear-gradient(135deg, #0f766e 0%, #16a34a 100%);
+}
+
+.uptpc-loading-dialog[data-accent="magenta"] .uptpc-loading-header {
+  background: linear-gradient(135deg, #7e22ce 0%, #db2777 100%);
+}
+
+.uptpc-loading-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.uptpc-loading-body {
+  padding: 1.5rem 1.35rem 1.25rem;
+}
+
+.uptpc-loading-orb-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.uptpc-loading-orb {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--uptpc-blue-light);
+  color: var(--uptpc-blue);
+  font-size: 1.65rem;
+}
+
+.uptpc-loading-orb-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--uptpc-blue-accent);
+  border-right-color: var(--uptpc-blue);
+  animation: uptpcLoadSpin 1s linear infinite;
+}
+
+.uptpc-loading-dialog[data-accent="success"] .uptpc-loading-orb {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.uptpc-loading-dialog[data-accent="success"] .uptpc-loading-orb-ring {
+  border-top-color: #16a34a;
+  border-right-color: #0d9488;
+}
+
+.uptpc-loading-dialog[data-accent="magenta"] .uptpc-loading-orb {
+  background: #fae8ff;
+  color: #9333ea;
+}
+
+.uptpc-loading-dialog[data-accent="magenta"] .uptpc-loading-orb-ring {
+  border-top-color: #db2777;
+  border-right-color: #9333ea;
+}
+
+@keyframes uptpcLoadSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.uptpc-loading-progress {
+  height: 14px;
+  border-radius: 999px;
+  background-color: var(--slate-200);
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.uptpc-loading-progress .progress-bar {
+  border-radius: 999px;
+  background-color: var(--uptpc-blue-accent);
+  transition: width 0.35s ease;
+}
+
+.uptpc-loading-dialog[data-accent="success"] .uptpc-loading-progress .progress-bar {
+  background-color: #16a34a;
+}
+
+.uptpc-loading-dialog[data-accent="magenta"] .uptpc-loading-progress .progress-bar {
+  background-color: #c026d3;
+}

@@ -9,7 +9,7 @@ import type {
 } from '../../shared/types.js';
 import { formatDateTime } from '../../shared/utils.js';
 import { apiRequest } from './api.js';
-import { activityBadge, byId, esc, openBootstrapModal } from './dom.js';
+import { activityBadge, byId, esc, openBootstrapModal, runWithLoadingModal } from './dom.js';
 
 export interface ProgressPayload {
   userSummaries: UserActivitySummary[];
@@ -330,6 +330,7 @@ function ensureTeamProgressModalElement(): HTMLElement {
             <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
             Cargando ramas, aportes individuales y línea de tiempo desde Turso...
           </div>
+          <div id="uptpc-tp-status" class="alert alert-success small d-none mb-3 py-2"></div>
           <div id="uptpc-tp-error" class="alert alert-danger small d-none mb-0"></div>
           <div id="uptpc-tp-content" class="d-none">
             <div class="row g-2 mb-3" id="uptpc-tp-kpis"></div>
@@ -404,18 +405,48 @@ function ensureTeamProgressModalElement(): HTMLElement {
     const opts = modalState.currentOptions;
     if (!opts) return;
     const btn = byId<HTMLButtonElement>('uptpc-tp-sync-btn');
+    const errorEl = byId('uptpc-tp-error');
+    const statusEl = byId('uptpc-tp-status');
     btn.disabled = true;
+    errorEl.classList.add('d-none');
+    statusEl.classList.add('d-none');
     const origHtml = btn.innerHTML;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Sincronizando...';
     try {
-      await apiRequest<SyncReport>('/sync', {
-        method: 'POST',
-        body: { olympiadId: opts.olympiadId, teamId: opts.teamId },
-      });
-      await fetchAndRenderModalProgress(opts);
-      await opts.onAfterSync?.();
+      const report = await runWithLoadingModal(
+        {
+          title: 'Sincronizando Repositorio desde GitHub',
+          message: `Consultando commits, ramas y merges de UPTPC/${opts.githubRepo} en GitHub...`,
+          stepLabel: 'Paso 1 de 3 • Consultando GitHub API',
+          iconClass: 'bi-github',
+          accent: 'success',
+          initialPercent: 16,
+          autoCap: 66,
+          doneMessage: '¡Repositorio actualizado desde GitHub!',
+        },
+        async (loader) => {
+          const syncReport = await apiRequest<SyncReport>('/sync', {
+            method: 'POST',
+            body: { olympiadId: opts.olympiadId, teamId: opts.teamId },
+          });
+          loader.setStep('Paso 2 de 3 • Actualizando línea de tiempo');
+          loader.update(72, 'Cargando métricas por integrante, ramas y eventos desde Turso...', 88);
+          await fetchAndRenderModalProgress(opts);
+          if (opts.onAfterSync) {
+            loader.setStep('Paso 3 de 3 • Refrescando vista principal');
+            loader.update(90, 'Actualizando tabla principal desde Turso...', 97);
+            await opts.onAfterSync();
+          }
+          return syncReport;
+        }
+      );
+
+      const hasWarnings = report.errors.length > 0;
+      statusEl.className = `alert ${hasWarnings ? 'alert-warning' : 'alert-success'} small mb-3 py-2`;
+      statusEl.innerHTML = hasWarnings
+        ? `<i class="bi bi-exclamation-triangle-fill me-1"></i>Sincronización completada con advertencias (${report.newLogs} nuevo(s) evento(s)): ${esc(report.errors.slice(0, 2).join(' | '))}`
+        : `<i class="bi bi-check-circle-fill me-1"></i>Sincronización completada en Turso: <strong>${report.newLogs}</strong> nuevo(s) evento(s) detectado(s) en <code>UPTPC/${esc(opts.githubRepo)}</code>.`;
     } catch (err) {
-      const errorEl = byId('uptpc-tp-error');
       errorEl.textContent = err instanceof Error ? err.message : 'Error sincronizando GitHub.';
       errorEl.classList.remove('d-none');
     } finally {
@@ -461,6 +492,7 @@ export async function openTeamProgressModal(options: TeamProgressModalOptions): 
   syncBtn.classList.toggle('d-none', options.canSync === false);
 
   byId('uptpc-tp-loading').classList.remove('d-none');
+  byId('uptpc-tp-status').classList.add('d-none');
   byId('uptpc-tp-error').classList.add('d-none');
   byId('uptpc-tp-content').classList.add('d-none');
 

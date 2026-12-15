@@ -6,6 +6,8 @@ import {
   buildInstitutionalRepoName,
   buildInstitutionalSearchTopics,
   buildPersonalizedGitGuide,
+  clampProgressPercent,
+  computeNextLoadingProgress,
   computeTotalScore,
   isValidGitHubUsername,
   normalizeDeployHttpUrl,
@@ -184,6 +186,24 @@ describe('Shared utilities & README generator', () => {
 
   it('computes total score accurately', () => {
     assert.equal(computeTotalScore(75.5, 12.25), 87.75);
+  });
+
+  it('clamps and advances loading modal progress smoothly without exceeding cap', () => {
+    assert.equal(clampProgressPercent(-15), 0);
+    assert.equal(clampProgressPercent(42.6), 43);
+    assert.equal(clampProgressPercent(150), 100);
+    assert.equal(clampProgressPercent(Number.NaN), 0);
+
+    let p = 12;
+    for (let i = 0; i < 40; i++) {
+      const next = computeNextLoadingProgress(p, 86);
+      assert.ok(next >= p, 'progress must be monotonic');
+      assert.ok(next <= 86, 'progress must never exceed soft cap');
+      p = next;
+    }
+    assert.equal(p, 86);
+    assert.equal(computeNextLoadingProgress(86, 86), 86);
+    assert.equal(computeNextLoadingProgress(90, 80), 90);
   });
 
   it('builds personalized HTTPS and SSH Git commands for signed-in users and falls back cleanly without a repo', () => {
