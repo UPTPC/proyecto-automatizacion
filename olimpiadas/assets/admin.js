@@ -572,13 +572,16 @@ ${p}`}let d=r.members.map(p=>{let g=p.role?` [${p.role}]`:"",h=p.isCaptain?" (Ca
         <div class="kpi-label">Ramas main Congeladas</div>
       </div>
     </div>
-  `;let s=i("monitor-teams-body");s.innerHTML=We(c.teams,{showNotes:!0,inspectableTeamIds:"ALL",olympiadStatus:$()?.status}),Xe(s,c.teams,o=>{c.selectedOlympiadId&&Qe({olympiadId:c.selectedOlympiadId,teamId:o.id,projectName:o.projectName,teamName:o.teamName,githubRepo:o.githubRepo,githubUrl:o.githubUrl,canSync:!0,onAfterSync:()=>M(!1)})}),i("monitor-last-update").textContent=`\xDAltima lectura en vivo desde Turso: ${O(new Date().toISOString())}`}function it(){let e=i("rubrics-list"),r=i("rubrics-total-badge"),t=c.rubrics.reduce((a,n)=>a+(Number(n.maxPoints)||0),0);if(r.textContent=`Total: ${Math.round(t*100)/100} pts`,c.rubrics.length===0){e.innerHTML='<li class="list-group-item text-muted">No hay criterios definidos a\xFAn para esta olimpiada.</li>';return}e.innerHTML=c.rubrics.map(a=>`
-    <li class="list-group-item d-flex justify-content-between align-items-start gap-2 px-0">
-      <div>
-        <div class="fw-bold">${l(a.title)} <span class="badge bg-primary-subtle text-primary">${a.maxPoints} pts</span></div>
-        <div class="text-muted">${l(a.description||"Sin descripci\xF3n")}</div>
+  `;let s=i("monitor-teams-body");s.innerHTML=We(c.teams,{showNotes:!0,inspectableTeamIds:"ALL",olympiadStatus:$()?.status}),Xe(s,c.teams,o=>{c.selectedOlympiadId&&Qe({olympiadId:c.selectedOlympiadId,teamId:o.id,projectName:o.projectName,teamName:o.teamName,githubRepo:o.githubRepo,githubUrl:o.githubUrl,canSync:!0,onAfterSync:()=>M(!1)})}),i("monitor-last-update").textContent=`\xDAltima lectura en vivo desde Turso: ${O(new Date().toISOString())}`}function it(){let e=i("rubrics-list"),r=i("rubrics-total-badge"),t=c.rubrics.reduce((a,n)=>a+(Number(n.maxPoints)||0),0);if(r.textContent=`Total: ${Math.round(t*100)/100} pts`,c.rubrics.length===0){e.innerHTML='<li class="list-group-item rubric-item-empty">No hay criterios definidos a\xFAn para esta olimpiada.</li>';return}e.innerHTML=c.rubrics.map(a=>`
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+      <div class="min-w-0">
+        <div class="fw-bold rubric-item-title d-flex flex-wrap align-items-center gap-2">
+          <span>${l(a.title)}</span>
+          <span class="badge rubric-points-badge">${a.maxPoints} pts</span>
+        </div>
+        <div class="rubric-item-desc mt-1">${l(a.description||"Sin descripci\xF3n")}</div>
       </div>
-      <div class="d-flex gap-1">
+      <div class="d-flex gap-1 flex-shrink-0">
         <button type="button" class="btn btn-sm btn-outline-primary btn-edit-rubric" data-id="${a.id}" title="Editar criterio">
           <i class="bi bi-pencil"></i>
         </button>
@@ -593,7 +596,7 @@ ${p}`}let d=r.members.map(p=>{let g=p.role?` [${p.role}]`:"",h=p.isCaptain?" (Ca
     <strong style="color: var(--uptpc-blue);">${t.totalScore.toFixed(2)} pts</strong>
     ${d.length>0?`<div class="d-inline-flex flex-wrap gap-1 ms-2">${d.join("")}</div>`:""}
   `;let{humanNotes:u,autoEvalSummary:p}=Be(t.evaluatorNotes),g=i("eval-auto-summary");p?(g.classList.remove("d-none"),g.innerHTML=`<i class="bi bi-cpu me-1 text-primary"></i><strong>Diagn\xF3stico Auto-Eval:</strong> ${l(p.replace(/^\[Auto-Eval\]\s*/i,""))}`):(g.classList.add("d-none"),g.innerHTML=""),i("eval-bonus-score").value=String(t.manualBonusScore),i("eval-notes").value=u;let h=i("freeze-status-label"),f=i("btn-toggle-freeze");if(h.innerHTML=le(t.mainFrozen),f.textContent=t.mainFrozen?"Descongelar main":"Congelar main",f.className=t.mainFrozen?"btn btn-sm btn-outline-success":"btn btn-sm btn-outline-danger",c.user&&P(c.user.role)){let m=await v(`/teams/${t.id}/scores`),E=new Map(m.scores.map(y=>[y.rubricId,y.score])),L=i("rubric-score-inputs");c.rubrics.length===0?L.innerHTML='<div class="small text-muted">Agrega criterios en la columna de R\xFAbrica para calificar.</div>':L.innerHTML=c.rubrics.map(y=>`
-        <div class="d-flex justify-content-between align-items-center gap-2 border rounded p-2">
+        <div class="rubric-score-row d-flex justify-content-between align-items-center gap-2 border rounded p-2">
           <div class="small">
             <div class="fw-semibold">${l(y.title)}</div>
             <div class="text-muted">M\xE1ximo: ${y.maxPoints} pts</div>

@@ -562,18 +562,21 @@ function renderRubricsList(): void {
   totalBadge.textContent = `Total: ${Math.round(totalMaxPoints * 100) / 100} pts`;
 
   if (state.rubrics.length === 0) {
-    list.innerHTML = '<li class="list-group-item text-muted">No hay criterios definidos aún para esta olimpiada.</li>';
+    list.innerHTML = '<li class="list-group-item rubric-item-empty">No hay criterios definidos aún para esta olimpiada.</li>';
     return;
   }
   list.innerHTML = state.rubrics
     .map(
       (r) => `
-    <li class="list-group-item d-flex justify-content-between align-items-start gap-2 px-0">
-      <div>
-        <div class="fw-bold">${esc(r.title)} <span class="badge bg-primary-subtle text-primary">${r.maxPoints} pts</span></div>
-        <div class="text-muted">${esc(r.description || 'Sin descripción')}</div>
+    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+      <div class="min-w-0">
+        <div class="fw-bold rubric-item-title d-flex flex-wrap align-items-center gap-2">
+          <span>${esc(r.title)}</span>
+          <span class="badge rubric-points-badge">${r.maxPoints} pts</span>
+        </div>
+        <div class="rubric-item-desc mt-1">${esc(r.description || 'Sin descripción')}</div>
       </div>
-      <div class="d-flex gap-1">
+      <div class="d-flex gap-1 flex-shrink-0">
         <button type="button" class="btn btn-sm btn-outline-primary btn-edit-rubric" data-id="${r.id}" title="Editar criterio">
           <i class="bi bi-pencil"></i>
         </button>
@@ -697,7 +700,7 @@ async function renderSelectedTeamEvaluation(): Promise<void> {
       container.innerHTML = state.rubrics
         .map(
           (r) => `
-        <div class="d-flex justify-content-between align-items-center gap-2 border rounded p-2">
+        <div class="rubric-score-row d-flex justify-content-between align-items-center gap-2 border rounded p-2">
           <div class="small">
             <div class="fw-semibold">${esc(r.title)}</div>
             <div class="text-muted">Máximo: ${r.maxPoints} pts</div>
