@@ -6,11 +6,14 @@ import type {
   CtfEventoEstado,
   CtfSolutionsBackupEntry,
   CtfSolutionsBackupPayload,
+  CtfValidationMode,
+  CtfValidationRules,
 } from '../../shared/competenciasTypes.js';
 import { getServerConfig } from '../config.js';
 import { decryptSecretText, encryptSecretText } from '../crypto.js';
 import { downloadObjectFromR2, uploadObjectToR2 } from '../r2.js';
 import { HttpError } from '../validation.js';
+import { buildAiMaintenanceExercises } from './aiExercisesSeed.js';
 
 export const DEFAULT_COMPETENCIAS_R2_PUBLIC_URL = 'https://pub-e65d45697c344a7195adfe2e7e3910f2.r2.dev';
 export const CTF_SOLUTIONS_BACKUP_OBJECT_KEY = 'competencias/private/ctf-solutions-backup.enc.json';
@@ -68,6 +71,8 @@ interface SeedChallengeSpec {
   nombre: string;
   descripcion: string;
   tipo: CtfDesafioTipo;
+  modoValidacion?: CtfValidationMode;
+  validationRules?: CtfValidationRules;
   flag: string;
   flagAlternativa?: string;
   solucionAdmin: string;
@@ -75,6 +80,10 @@ interface SeedChallengeSpec {
   puntaje: number;
   orden: number;
   requiereArchivo?: string;
+  inputFilename?: string;
+  inputCsv?: string;
+  expectedFilename?: string;
+  expectedCsv?: string;
 }
 
 interface SeedEventSpec {
@@ -326,6 +335,18 @@ export function buildSeedEvents(r2PublicUrl?: string): SeedEventSpec[] {
         },
       ],
     },
+    {
+      slug: 'olimpiada-ia-2026',
+      nombre: 'Olimpiada IA — Mantenimiento y Resolución con Datos 2026',
+      anio: 2026,
+      descripcion:
+        'Competencia práctica de 10 retos de limpieza, normalización, filtrado, deduplicación, cruce y análisis de archivos CSV (~1,000 registros cada uno) diseñada para estudiantes de Ingeniería en Mantenimiento Mecánico apoyados por herramientas de IA.',
+      duracionMinutos: 90,
+      habilitado: 0,
+      iniciado: 0,
+      estado: 'borrador',
+      challenges: buildAiMaintenanceExercises(),
+    },
   ];
 }
 
@@ -370,11 +391,12 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
     });
     if (Number(chCountRes.rows[0]?.total ?? 0) === 0) {
       for (const ch of ev.challenges) {
-        await client.execute({
+        const chIns = await client.execute({
           sql: `INSERT INTO ctf_desafios
                 (evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash,
-                 solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, ?)`,
+                 solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo,
+                 modo_validacion, validation_rules_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, ?, ?, ?)`,
           args: [
             eventoId,
             ch.slug,
@@ -388,8 +410,24 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
             ch.puntaje,
             ch.orden,
             ch.requiereArchivo || '',
+            ch.modoValidacion || 'flag',
+            JSON.stringify(ch.validationRules || {}),
           ],
         });
+        if (ch.inputCsv || ch.expectedCsv) {
+          await client.execute({
+            sql: `INSERT OR REPLACE INTO ctf_desafio_datasets
+                  (desafio_id, input_filename, input_csv, expected_filename, expected_csv, updated_at)
+                  VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+            args: [
+              Number(chIns.lastInsertRowid),
+              ch.inputFilename || `${ch.slug}_entrada.csv`,
+              ch.inputCsv || '',
+              ch.expectedFilename || `${ch.slug}_esperado.csv`,
+              ch.expectedCsv || '',
+            ],
+          });
+        }
       }
     }
   }

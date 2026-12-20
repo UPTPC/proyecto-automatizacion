@@ -9,8 +9,11 @@ import type {
   CtfEvento,
   CtfEventoEstado,
   CtfIntentoFlag,
+  CtfValidationMode,
+  CtfValidationRules,
 } from '../../shared/competenciasTypes.js';
 import { detectDeployPlatform } from '../../shared/competenciasUtils.js';
+import { normalizeCsvValidationRules } from '../../shared/csvValidation.js';
 
 function safeJson<T>(raw: unknown, fallback: T): T {
   try {
@@ -39,13 +42,29 @@ export function mapCtfEventoRow(row: Row): CtfEvento {
   };
 }
 
+export interface DesafioDatasetSummary {
+  hasInputDataset: boolean;
+  inputFilename: string;
+  expectedFilename?: string;
+  inputRowCount?: number;
+  expectedRowCount?: number;
+}
+
+function normalizeModoValidacion(raw: unknown): CtfValidationMode {
+  const s = String(raw ?? '').trim();
+  if (s === 'dataset_csv' || s === 'respuesta_corta') return s;
+  return 'flag';
+}
+
 export function mapCtfDesafioPublicRow(
   row: Row,
-  completedIds?: ReadonlySet<number>
+  completedIds?: ReadonlySet<number>,
+  datasetSummary?: DesafioDatasetSummary
 ): CtfDesafioPublic {
   const id = Number(row.id);
   const rawPistas = safeJson<unknown>(row.pistas_json, []);
   const pistas = Array.isArray(rawPistas) ? rawPistas.map((p) => String(p)) : [];
+  const rules = normalizeCsvValidationRules(safeJson<CtfValidationRules>(row.validation_rules_json, {}));
   return {
     id,
     eventoId: Number(row.evento_id),
@@ -53,6 +72,10 @@ export function mapCtfDesafioPublicRow(
     nombre: String(row.nombre),
     descripcion: String(row.descripcion ?? ''),
     tipo: String(row.tipo) as CtfDesafioTipo,
+    modoValidacion: normalizeModoValidacion(row.modo_validacion),
+    validationRules: rules,
+    hasInputDataset: Boolean(datasetSummary?.hasInputDataset),
+    inputFilename: datasetSummary?.inputFilename || `${String(row.slug || 'datos')}.csv`,
     pistas,
     puntaje: Number(row.puntaje ?? 1),
     orden: Number(row.orden ?? 0),
@@ -64,14 +87,18 @@ export function mapCtfDesafioPublicRow(
 
 export function mapCtfDesafioAdminRow(
   row: Row,
-  includePlaintextSolution: boolean
+  includePlaintextSolution: boolean,
+  datasetSummary?: DesafioDatasetSummary
 ): CtfDesafioAdmin {
   return {
-    ...mapCtfDesafioPublicRow(row),
+    ...mapCtfDesafioPublicRow(row, undefined, datasetSummary),
     flag: String(row.flag ?? ''),
     flagAlternativa: String(row.flag_alternativa ?? ''),
     flagEsHash: Number(row.flag_es_hash ?? 0) === 1,
     ...(includePlaintextSolution ? { solucionAdmin: String(row.solucion_admin ?? '') } : {}),
+    ...(datasetSummary?.expectedFilename ? { expectedFilename: datasetSummary.expectedFilename } : {}),
+    ...(datasetSummary?.inputRowCount !== undefined ? { inputRowCount: datasetSummary.inputRowCount } : {}),
+    ...(datasetSummary?.expectedRowCount !== undefined ? { expectedRowCount: datasetSummary.expectedRowCount } : {}),
   };
 }
 

@@ -1,14 +1,25 @@
 // MIGRADO DESDE: competencias/2026/*.php y competencias/2025/challenge_ctf.php
 // Renderizador interactivo de laboratorios CTF dentro de modal unificado
-import type { CtfDesafioPublic } from '../../shared/competenciasTypes.js';
+import type { CtfCsvValidationReport, CtfDesafioPublic } from '../../shared/competenciasTypes.js';
 import { formatClockSeconds } from '../../shared/competenciasUtils.js';
+import { parseDelimitedCsv } from '../../shared/csvValidation.js';
 import { apiRequest } from '../shared/api.js';
 import { esc } from '../shared/dom.js';
 
 export interface LabOpenContext {
   eventoSlug: string;
   reto: CtfDesafioPublic;
+  canSubmit?: boolean;
   onFlagSolvedOrFound?: (flagValue: string) => void;
+  onDatasetSubmitted?: (res: {
+    correct: boolean;
+    message: string;
+    puntos?: number;
+    puntuacionTotal?: number;
+    desafiosCompletados?: number;
+    completadoTodo?: boolean;
+    validationReport?: CtfCsvValidationReport;
+  }) => Promise<void> | void;
 }
 
 function logConsoleTrolls(challengeTitle: string): void {
@@ -34,6 +45,195 @@ export async function renderChallengeLabModal(
 
   const apiLabBase = `/competencias/${encodeURIComponent(eventoSlug)}/lab`;
   const slug = reto.slug.toLowerCase();
+
+  // -----------------------------------------------------------------------
+  // EJERCICIOS IA & VALIDACIÓN DE DATOS CSV / RESPUESTA CORTA
+  // -----------------------------------------------------------------------
+  if (reto.modoValidacion === 'dataset_csv' || (reto.modoValidacion === 'respuesta_corta' && reto.hasInputDataset)) {
+    const canSubmit = ctx.canSubmit !== false && !reto.completado;
+    const inputUrl = `/olimpiadas/api/competencias/${encodeURIComponent(eventoSlug)}/retos/${reto.id}/dataset/input`;
+    const rules = reto.validationRules || {};
+    const delimHint = rules.acceptSemicolon !== false ? 'Coma (,) o Punto y coma (;)' : 'Solo coma (,)';
+    const orderHint = rules.strictOrder !== false ? 'Orden exacto requerido' : 'Orden libre';
+
+    container.innerHTML = `
+      <div class="p-3 rounded bg-dark text-light border border-info">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <span class="badge bg-info text-dark">🤖 Estación IA • Resolución con Datos</span>
+          <span class="badge ${reto.completado ? 'text-bg-success' : 'text-bg-primary'}">${reto.completado ? '✅ Completado' : `${reto.puntaje} pt(s)`}</span>
+        </div>
+        <p class="small mb-3">${esc(reto.descripcion)}</p>
+
+        <div class="p-2 rounded bg-black border border-secondary-subtle mb-3">
+          <div class="small fw-bold text-info mb-2">Paso 1 — Descarga los datos y apóyate en tu herramienta de IA</div>
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            ${
+              reto.hasInputDataset
+                ? `<a href="${esc(inputUrl)}" download="${esc(reto.inputFilename)}" class="btn btn-sm btn-outline-info">
+                     <i class="bi bi-file-earmark-spreadsheet me-1"></i>Descargar ${esc(reto.inputFilename)}
+                   </a>`
+                : ''
+            }
+            <button type="button" id="lab-ia-copy-prompt" class="btn btn-sm btn-outline-secondary">
+              <i class="bi bi-clipboard me-1"></i>Copiar Consigna para IA
+            </button>
+            <span id="lab-ia-copy-ok" class="small text-success d-none">✓ Copiado</span>
+          </div>
+          <div class="small text-secondary mt-2">
+            Reglas de validación: <strong>${delimHint}</strong> • <strong>${orderHint}</strong> • Encabezados automáticos.
+          </div>
+        </div>
+
+        ${
+          reto.pistas.length > 0
+            ? `<details class="small border border-warning-subtle rounded p-2 bg-black mb-3">
+                 <summary class="text-warning fw-bold" style="cursor:pointer;">💡 Pistas (${reto.pistas.length})</summary>
+                 <ul class="mt-2 mb-0 ps-3 text-warning-emphasis">${reto.pistas.map((p) => `<li class="text-light">${esc(p)}</li>`).join('')}</ul>
+               </details>`
+            : ''
+        }
+
+        ${
+          reto.modoValidacion === 'dataset_csv'
+            ? `<form id="lab-ia-csv-form" class="p-2 rounded bg-black border border-success-subtle">
+                 <div class="small fw-bold text-success mb-2">Paso 2 — Sube o pega el archivo CSV generado</div>
+                 <div class="mb-2">
+                   <input type="file" id="lab-ia-csv-file" accept=".csv,.txt,text/csv" class="form-control form-control-sm bg-dark text-light border-secondary" ${!canSubmit ? 'disabled' : ''}>
+                 </div>
+                 <div class="mb-2">
+                   <textarea id="lab-ia-csv-text" rows="6" class="form-control form-control-sm font-monospace bg-dark text-info border-secondary"
+                     placeholder="O pega aquí el contenido CSV resultante (Ctrl+V)..." ${!canSubmit ? 'disabled' : ''}></textarea>
+                 </div>
+                 <div id="lab-ia-local-preview" class="small text-secondary mb-2">Esperando archivo CSV...</div>
+                 <button type="submit" id="lab-ia-csv-submit" class="btn btn-sm btn-success fw-bold w-100" ${!canSubmit ? 'disabled' : ''}>
+                   ${reto.completado ? '✅ Ejercicio Completado' : 'Validar Archivo CSV'}
+                 </button>
+               </form>`
+            : `<form id="lab-ia-short-form" class="p-2 rounded bg-black border border-success-subtle">
+                 <div class="small fw-bold text-success mb-2">Paso 2 — Ingresa el resultado encontrado</div>
+                 <div class="input-group input-group-sm">
+                   <input type="text" id="lab-ia-short-input" class="form-control bg-dark text-info border-secondary"
+                     placeholder="${reto.completado ? 'Respuesta validada' : 'Ingresa tu respuesta exacta...'}" ${!canSubmit ? 'disabled' : ''} required>
+                   <button type="submit" class="btn btn-success fw-bold" ${!canSubmit ? 'disabled' : ''}>Validar</button>
+                 </div>
+               </form>`
+        }
+        <div id="lab-ia-result" class="mt-3"></div>
+      </div>
+    `;
+
+    document.getElementById('lab-ia-copy-prompt')?.addEventListener('click', async () => {
+      const text = `Analiza el archivo "${reto.inputFilename}" y resuelve exactamente la siguiente consigna:\n\n${reto.descripcion}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        const okTag = document.getElementById('lab-ia-copy-ok');
+        okTag?.classList.remove('d-none');
+        window.setTimeout(() => okTag?.classList.add('d-none'), 2000);
+      } catch {}
+    });
+
+    const resultBox = document.getElementById('lab-ia-result')!;
+
+    if (reto.modoValidacion === 'dataset_csv') {
+      const fileInput = document.getElementById('lab-ia-csv-file') as HTMLInputElement;
+      const textArea = document.getElementById('lab-ia-csv-text') as HTMLTextAreaElement;
+      const previewEl = document.getElementById('lab-ia-local-preview')!;
+      const submitBtn = document.getElementById('lab-ia-csv-submit') as HTMLButtonElement;
+
+      const updateLocalPreview = () => {
+        const raw = textArea.value;
+        if (!raw.trim()) {
+          previewEl.textContent = 'Esperando archivo CSV...';
+          return;
+        }
+        const parsed = parseDelimitedCsv(raw, { acceptSemicolon: rules.acceptSemicolon !== false });
+        const cols = parsed.rows[0]?.length ?? 0;
+        const sepName = parsed.delimiter === ';' ? 'punto y coma (;)' : parsed.delimiter === '\t' ? 'tabulación' : 'coma (,)';
+        previewEl.innerHTML = `<span class="text-info">Vista previa:</span> <strong>${parsed.rows.length}</strong> filas × <strong>${cols}</strong> columnas • Separador detectado: <strong>${sepName}</strong>`;
+      };
+
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        textArea.value = text;
+        updateLocalPreview();
+      });
+
+      textArea.addEventListener('input', updateLocalPreview);
+
+      document.getElementById('lab-ia-csv-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const csvText = textArea.value;
+        if (!csvText.trim()) {
+          resultBox.innerHTML = '<div class="alert alert-warning small mb-0">Adjunta un archivo CSV o pega su contenido antes de validar.</div>';
+          return;
+        }
+        submitBtn.disabled = true;
+        try {
+          const res = await apiRequest<{
+            correct: boolean;
+            message: string;
+            puntos?: number;
+            puntuacionTotal?: number;
+            desafiosCompletados?: number;
+            completadoTodo?: boolean;
+            validationReport?: CtfCsvValidationReport;
+          }>(`/competencias/${encodeURIComponent(eventoSlug)}/retos/${reto.id}/flag`, {
+            method: 'POST',
+            body: { csvText },
+          });
+          const samples = res.validationReport?.errorsSample ?? [];
+          resultBox.innerHTML = `
+            <div class="alert alert-${res.correct ? 'success' : 'danger'} small mb-0">
+              <div class="fw-bold">${esc(res.message)}</div>
+              ${
+                !res.correct && samples.length > 0
+                  ? `<ul class="mb-0 mt-2 ps-3">${samples.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
+                  : ''
+              }
+            </div>
+          `;
+          if (res.correct) {
+            textArea.disabled = true;
+            fileInput.disabled = true;
+            submitBtn.textContent = '✅ Ejercicio Completado';
+          } else {
+            submitBtn.disabled = !canSubmit;
+          }
+          await ctx.onDatasetSubmitted?.(res);
+        } catch (err) {
+          submitBtn.disabled = !canSubmit;
+          resultBox.innerHTML = `<div class="alert alert-danger small mb-0">${esc(err instanceof Error ? err.message : 'Error validando CSV')}</div>`;
+        }
+      });
+    } else {
+      document.getElementById('lab-ia-short-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const answer = (document.getElementById('lab-ia-short-input') as HTMLInputElement).value.trim();
+        if (!answer) return;
+        try {
+          const res = await apiRequest<{
+            correct: boolean;
+            message: string;
+            puntos?: number;
+            puntuacionTotal?: number;
+            desafiosCompletados?: number;
+            completadoTodo?: boolean;
+          }>(`/competencias/${encodeURIComponent(eventoSlug)}/retos/${reto.id}/flag`, {
+            method: 'POST',
+            body: { flag: answer },
+          });
+          resultBox.innerHTML = `<div class="alert alert-${res.correct ? 'success' : 'warning'} small mb-0">${esc(res.message)}</div>`;
+          await ctx.onDatasetSubmitted?.(res);
+        } catch (err) {
+          resultBox.innerHTML = `<div class="alert alert-danger small mb-0">${esc(err instanceof Error ? err.message : 'Error validando respuesta')}</div>`;
+        }
+      });
+    }
+
+    return () => cleanupCallbacks.forEach((f) => f());
+  }
 
   // -----------------------------------------------------------------------
   // #1 LOGIN INSEGURO (2026)

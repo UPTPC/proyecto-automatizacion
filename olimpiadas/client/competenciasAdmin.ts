@@ -1,10 +1,12 @@
 // MIGRADO DESDE: competencias/2026/equipos.php y gestión administrativa + Bóveda R2 SUPER_ADMIN
 import type {
   CtfDesafioAdmin,
+  CtfDesafioDatasetAdminPayload,
   CtfEquipo,
   CtfEvento,
   CtfIntentoFlag,
   CtfSolutionsBackupPayload,
+  CtfValidationMode,
 } from '../shared/competenciasTypes.js';
 import {
   computeGlobalRemainingSeconds,
@@ -12,6 +14,7 @@ import {
   formatClockSeconds,
   getCtfTeamStatusMeta,
 } from '../shared/competenciasUtils.js';
+import { parseDelimitedCsv } from '../shared/csvValidation.js';
 import type { AuthUser as CoreAuthUser } from '../shared/types.js';
 import { apiRequest } from './shared/api.js';
 import {
@@ -228,21 +231,85 @@ function openEventModal(existing?: CtfEvento): void {
   openBootstrapModal(byId('admin-ctf-event-modal'));
 }
 
+let challengeDatasetReady = true;
+
+function updateCsvStatsPreview(textareaId: string, statsId: string): void {
+  const txt = (byId(textareaId) as HTMLTextAreaElement).value;
+  const el = byId(statsId);
+  if (!txt.trim()) {
+    el.textContent = '0 filas';
+    return;
+  }
+  const parsed = parseDelimitedCsv(txt, { acceptSemicolon: true });
+  const cols = parsed.rows[0]?.length ?? 0;
+  el.textContent = `${parsed.rows.length} filas × ${cols} col(s)`;
+}
+
+function syncChallengeModalModeFields(): void {
+  const modo = (byId('ch-modal-modo') as HTMLSelectElement).value as CtfValidationMode;
+  const isCsv = modo === 'dataset_csv';
+  const isShort = modo === 'respuesta_corta';
+
+  byId('ch-modal-flag-row').classList.toggle('d-none', isCsv);
+  (byId('ch-modal-flag') as HTMLInputElement).required = !isCsv;
+  byId('ch-modal-flag-label').textContent = isShort
+    ? 'Respuesta Corta / Numérica Esperada *'
+    : 'Flag Oficial (o Hash SHA-256) *';
+
+  byId('ch-modal-flag-hash-wrap').classList.toggle('d-none', isCsv || isShort);
+  byId('ch-modal-expected-col').classList.toggle('d-none', !isCsv);
+  byId('ch-rule-tolerance-wrap').classList.toggle('d-none', !isShort);
+}
+
 function openChallengeModal(existing?: CtfDesafioAdmin): void {
   const superAdmin = isSuperAdmin();
+  const ev = getSelectedEvento();
+  const defaultMode: CtfValidationMode =
+    existing?.modoValidacion ||
+    (ev?.slug.includes('ia') ? 'dataset_csv' : 'flag');
+
   (byId('ch-modal-id') as HTMLInputElement).value = existing ? String(existing.id) : '';
   (byId('ch-modal-nombre') as HTMLInputElement).value = existing?.nombre || '';
   (byId('ch-modal-slug') as HTMLInputElement).value = existing?.slug || '';
   (byId('ch-modal-slug') as HTMLInputElement).disabled = Boolean(existing);
-  (byId('ch-modal-tipo') as HTMLSelectElement).value = existing?.tipo || 'web';
+  (byId('ch-modal-tipo') as HTMLSelectElement).value = existing?.tipo || (defaultMode === 'dataset_csv' ? 'formato_ia' : 'web');
   (byId('ch-modal-puntaje') as HTMLInputElement).value = String(existing?.puntaje ?? 1);
   (byId('ch-modal-orden') as HTMLInputElement).value = String(existing?.orden ?? state.retos.length + 1);
+  (byId('ch-modal-modo') as HTMLSelectElement).value = defaultMode;
   (byId('ch-modal-flag') as HTMLInputElement).value = existing?.flag || '';
   (byId('ch-modal-flag-alt') as HTMLInputElement).value = existing?.flagAlternativa || '';
   (byId('ch-modal-flag-hash') as HTMLInputElement).checked = existing?.flagEsHash ?? false;
   (byId('ch-modal-archivo') as HTMLInputElement).value = existing?.requiereArchivo || '';
   (byId('ch-modal-desc') as HTMLTextAreaElement).value = existing?.descripcion || '';
+  (byId('ch-modal-pistas') as HTMLTextAreaElement).value = (existing?.pistas || []).join('\n');
   (byId('ch-modal-activo') as HTMLInputElement).checked = existing ? existing.activo : true;
+
+  const r = existing?.validationRules || {};
+  (byId('ch-rule-semicolon') as HTMLInputElement).checked = r.acceptSemicolon !== false;
+  (byId('ch-rule-strict-order') as HTMLInputElement).checked = r.strictOrder !== false;
+  (byId('ch-rule-accents') as HTMLInputElement).checked = r.ignoreAccents !== false;
+  (byId('ch-rule-case') as HTMLInputElement).checked = r.caseSensitive === true;
+  (byId('ch-rule-header') as HTMLSelectElement).value = r.hasHeader || 'auto';
+  (byId('ch-rule-tolerance') as HTMLInputElement).value = String(r.numericTolerance ?? 0);
+
+  const inCsvEl = byId('ch-modal-input-csv') as HTMLTextAreaElement;
+  const expCsvEl = byId('ch-modal-expected-csv') as HTMLTextAreaElement;
+  const inFileNameEl = byId('ch-modal-input-filename') as HTMLInputElement;
+  const expFileNameEl = byId('ch-modal-expected-filename') as HTMLInputElement;
+  const inDl = byId('ch-modal-input-dl') as HTMLAnchorElement;
+  const expDl = byId('ch-modal-expected-dl') as HTMLAnchorElement;
+  (byId('ch-modal-input-file') as HTMLInputElement).value = '';
+  (byId('ch-modal-expected-file') as HTMLInputElement).value = '';
+
+  inCsvEl.value = '';
+  expCsvEl.value = '';
+  inFileNameEl.value = existing?.inputFilename || 'datos_entrada.csv';
+  expFileNameEl.value = existing?.expectedFilename || 'datos_esperados.csv';
+  inDl.classList.add('d-none');
+  expDl.classList.add('d-none');
+  updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
+  updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
+  syncChallengeModalModeFields();
 
   const solWrap = byId('ch-modal-solucion-wrap');
   solWrap.classList.toggle('d-none', !superAdmin);
@@ -250,8 +317,41 @@ function openChallengeModal(existing?: CtfDesafioAdmin): void {
     (byId('ch-modal-solucion') as HTMLTextAreaElement).value = existing?.solucionAdmin || '';
   }
 
-  byId('admin-ctf-challenge-modal-title').textContent = existing ? 'Editar Desafío CTF' : 'Nuevo Desafío CTF';
+  byId('admin-ctf-challenge-modal-title').textContent = existing ? 'Editar Ejercicio / Reto' : 'Nuevo Ejercicio / Reto';
   openBootstrapModal(byId('admin-ctf-challenge-modal'));
+
+  challengeDatasetReady = true;
+  if (existing && ev && (existing.hasInputDataset || existing.modoValidacion === 'dataset_csv')) {
+    challengeDatasetReady = false;
+    byId('ch-modal-input-stats').textContent = 'Cargando CSV desde Turso...';
+    byId('ch-modal-expected-stats').textContent = 'Cargando CSV desde Turso...';
+    void apiRequest<CtfDesafioDatasetAdminPayload>(
+      `/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset`
+    )
+      .then((ds) => {
+        if ((byId('ch-modal-id') as HTMLInputElement).value !== String(existing.id)) return;
+        inFileNameEl.value = ds.inputFilename;
+        inCsvEl.value = ds.inputCsv;
+        expFileNameEl.value = ds.expectedFilename;
+        expCsvEl.value = ds.expectedCsv;
+        updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
+        updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
+        if (ds.inputCsv.trim()) {
+          inDl.href = `/olimpiadas/api/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset/input`;
+          inDl.classList.remove('d-none');
+        }
+        if (ds.expectedCsv.trim()) {
+          expDl.href = `/olimpiadas/api/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset/expected`;
+          expDl.classList.remove('d-none');
+        }
+        challengeDatasetReady = true;
+      })
+      .catch(() => {
+        challengeDatasetReady = true;
+        updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
+        updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
+      });
+  }
 }
 
 let lastAutoPodiumKey = '';
@@ -430,7 +530,13 @@ function renderChallengesAdmin(): void {
           <div class="small text-muted font-monospace">${esc(r.slug)} • ${esc(r.tipo)}</div>
         </td>
         <td>${r.puntaje} pt</td>
-        <td class="font-monospace small text-break">${r.flagEsHash ? '<span class="badge bg-info">SHA-256</span> ' : ''}${esc(r.flag)}</td>
+        <td class="font-monospace small text-break">${
+          r.modoValidacion === 'dataset_csv'
+            ? `<span class="badge bg-info text-dark">📊 CSV IA</span> <span class="text-muted">(${r.inputRowCount ?? 0} in → ${r.expectedRowCount ?? 0} esp)</span>`
+            : r.modoValidacion === 'respuesta_corta'
+              ? `<span class="badge bg-warning text-dark">🔢 Resp. Corta</span> ${esc(r.flag)}`
+              : `${r.flagEsHash ? '<span class="badge bg-info">SHA-256</span> ' : ''}${esc(r.flag)}`
+        }</td>
         <td>
           <button type="button" class="btn btn-xs ${r.activo ? 'btn-success' : 'btn-outline-secondary'} js-toggle-reto-activo"
             data-id="${r.id}" ${readOnly ? 'disabled' : ''}>
@@ -735,23 +841,68 @@ async function initAdminCompetencias(): Promise<void> {
     }
   });
 
+  byId('ch-modal-modo').addEventListener('change', syncChallengeModalModeFields);
+  byId('ch-modal-input-csv').addEventListener('input', () => updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats'));
+  byId('ch-modal-expected-csv').addEventListener('input', () => updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats'));
+
+  const bindAdminCsvUpload = (fileInputId: string, filenameInputId: string, textareaId: string, statsId: string) => {
+    byId(fileInputId).addEventListener('change', async () => {
+      const input = byId(fileInputId) as HTMLInputElement;
+      const file = input.files?.[0];
+      if (!file) return;
+      (byId(filenameInputId) as HTMLInputElement).value = file.name;
+      (byId(textareaId) as HTMLTextAreaElement).value = await file.text();
+      updateCsvStatsPreview(textareaId, statsId);
+    });
+  };
+  bindAdminCsvUpload('ch-modal-input-file', 'ch-modal-input-filename', 'ch-modal-input-csv', 'ch-modal-input-stats');
+  bindAdminCsvUpload('ch-modal-expected-file', 'ch-modal-expected-filename', 'ch-modal-expected-csv', 'ch-modal-expected-stats');
+
   byId('admin-ctf-challenge-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const ev = getSelectedEvento();
     if (!ev) return;
+    if (!challengeDatasetReady) {
+      showAlert('admin-ctf-alert', 'Espera un momento mientras terminan de cargar los CSV del ejercicio.', 'warning');
+      return;
+    }
     const chId = (byId('ch-modal-id') as HTMLInputElement).value.trim();
+    const modoValidacion = (byId('ch-modal-modo') as HTMLSelectElement).value as CtfValidationMode;
+    const pistas = (byId('ch-modal-pistas') as HTMLTextAreaElement).value
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     const payload: Record<string, unknown> = {
       nombre: (byId('ch-modal-nombre') as HTMLInputElement).value.trim(),
       slug: (byId('ch-modal-slug') as HTMLInputElement).value.trim(),
       tipo: (byId('ch-modal-tipo') as HTMLSelectElement).value,
+      modoValidacion,
       puntaje: Number((byId('ch-modal-puntaje') as HTMLInputElement).value),
       orden: Number((byId('ch-modal-orden') as HTMLInputElement).value),
-      flag: (byId('ch-modal-flag') as HTMLInputElement).value.trim(),
+      flag:
+        modoValidacion === 'dataset_csv'
+          ? (byId('ch-modal-flag') as HTMLInputElement).value.trim() || 'DATASET_CSV_VALIDATED'
+          : (byId('ch-modal-flag') as HTMLInputElement).value.trim(),
       flagAlternativa: (byId('ch-modal-flag-alt') as HTMLInputElement).value.trim(),
-      flagEsHash: (byId('ch-modal-flag-hash') as HTMLInputElement).checked,
+      flagEsHash: modoValidacion === 'flag' && (byId('ch-modal-flag-hash') as HTMLInputElement).checked,
       requiereArchivo: (byId('ch-modal-archivo') as HTMLInputElement).value.trim(),
       descripcion: (byId('ch-modal-desc') as HTMLTextAreaElement).value.trim(),
+      pistas,
       activo: (byId('ch-modal-activo') as HTMLInputElement).checked,
+      validationRules: {
+        acceptSemicolon: (byId('ch-rule-semicolon') as HTMLInputElement).checked,
+        strictOrder: (byId('ch-rule-strict-order') as HTMLInputElement).checked,
+        ignoreAccents: (byId('ch-rule-accents') as HTMLInputElement).checked,
+        caseSensitive: (byId('ch-rule-case') as HTMLInputElement).checked,
+        hasHeader: (byId('ch-rule-header') as HTMLSelectElement).value,
+        trimAndCollapseSpaces: true,
+        numericTolerance: Number((byId('ch-rule-tolerance') as HTMLInputElement).value || 0),
+      },
+      inputFilename: (byId('ch-modal-input-filename') as HTMLInputElement).value.trim(),
+      inputCsv: (byId('ch-modal-input-csv') as HTMLTextAreaElement).value,
+      expectedFilename: (byId('ch-modal-expected-filename') as HTMLInputElement).value.trim(),
+      expectedCsv: (byId('ch-modal-expected-csv') as HTMLTextAreaElement).value,
     };
     if (isSuperAdmin()) {
       payload.solucionAdmin = (byId('ch-modal-solucion') as HTMLTextAreaElement).value.trim();
@@ -770,9 +921,9 @@ async function initAdminCompetencias(): Promise<void> {
       }
       hideBootstrapModal(byId('admin-ctf-challenge-modal'));
       await loadSelectedEventDetails();
-      showAlert('admin-ctf-alert', 'Desafío guardado correctamente.', 'success');
+      showAlert('admin-ctf-alert', 'Ejercicio guardado correctamente.', 'success');
     } catch (err) {
-      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error guardando desafío', 'danger');
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error guardando ejercicio', 'danger');
     }
   });
 

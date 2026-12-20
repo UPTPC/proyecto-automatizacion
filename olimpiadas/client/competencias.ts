@@ -574,6 +574,18 @@ function renderChallengesGrid(): void {
     state.retos
       .map((reto) => {
         const done = reto.completado === true;
+        const isCsvMode = reto.modoValidacion === 'dataset_csv';
+        const isShortMode = reto.modoValidacion === 'respuesta_corta';
+        const inputDatasetUrl = `/olimpiadas/api/competencias/${encodeURIComponent(evento.slug)}/retos/${reto.id}/dataset/input`;
+        const openBtnLabel = isCsvMode
+          ? done
+            ? 'Ver Entrega CSV'
+            : 'Subir y Validar CSV'
+          : isShortMode && reto.hasInputDataset
+            ? 'Datos e Instrucciones IA'
+            : 'Abrir Laboratorio';
+        const openBtnIcon = isCsvMode || (isShortMode && reto.hasInputDataset) ? 'bi-file-earmark-spreadsheet' : 'bi-terminal';
+
         return `
           <div class="col-md-6 col-xl-4">
             <div class="uptpc-card p-3 h-100 d-flex flex-column justify-content-between ${done ? 'border-success' : ''}">
@@ -588,29 +600,38 @@ function renderChallengesGrid(): void {
               <div>
                 <div class="d-flex flex-wrap gap-2 mb-2">
                   <button type="button" class="btn btn-sm btn-outline-uptpc js-open-lab" data-id="${reto.id}">
-                    <i class="bi bi-terminal me-1"></i>Abrir Laboratorio
+                    <i class="bi ${openBtnIcon} me-1"></i>${openBtnLabel}
                   </button>
                   ${
-                    reto.requiereArchivo
-                      ? `<a href="${esc(reto.requiereArchivo)}" target="_blank" rel="noopener" download class="btn btn-sm btn-outline-info">
-                           <i class="bi bi-download me-1"></i>Archivo
+                    reto.hasInputDataset
+                      ? `<a href="${esc(inputDatasetUrl)}" download="${esc(reto.inputFilename)}" class="btn btn-sm btn-outline-info">
+                           <i class="bi bi-download me-1"></i>Descargar Datos (.csv)
                          </a>`
-                      : ''
+                      : reto.requiereArchivo
+                        ? `<a href="${esc(reto.requiereArchivo)}" target="_blank" rel="noopener" download class="btn btn-sm btn-outline-info">
+                             <i class="bi bi-download me-1"></i>Archivo
+                           </a>`
+                        : ''
                   }
                 </div>
                 ${
-                  evento.estado !== 'archivado'
-                    ? `<form class="js-flag-submit-form" data-id="${reto.id}">
-                         <div class="input-group input-group-sm">
-                           <input type="text" class="form-control js-flag-input" data-reto-id="${reto.id}"
-                             placeholder="${done ? 'Bandera validada' : !canSubmit ? 'Tiempo cerrado' : 'FLAG{...}'}"
-                             ${done || !canSubmit ? 'disabled' : ''} required>
-                           <button type="submit" class="btn btn-success" ${done || !canSubmit ? 'disabled' : ''}>
-                             ${done ? 'Listo' : 'Enviar'}
-                           </button>
-                         </div>
-                       </form>`
-                    : `<div class="small text-secondary"><i class="bi bi-lock me-1"></i>Solo lectura (archivado)</div>`
+                  evento.estado === 'archivado'
+                    ? `<div class="small text-secondary"><i class="bi bi-lock me-1"></i>Solo lectura (archivado)</div>`
+                    : isCsvMode
+                      ? `<div class="small ${done ? 'text-success fw-semibold' : canSubmit ? 'text-info' : 'text-secondary'}">
+                           <i class="bi ${done ? 'bi-check-circle-fill' : 'bi-cloud-arrow-up'} me-1"></i>
+                           ${done ? 'CSV validado y puntuado' : canSubmit ? 'Abre "Subir y Validar CSV" para entregar tu solución.' : 'Entregas cerradas'}
+                         </div>`
+                      : `<form class="js-flag-submit-form" data-id="${reto.id}">
+                           <div class="input-group input-group-sm">
+                             <input type="text" class="form-control js-flag-input" data-reto-id="${reto.id}"
+                               placeholder="${done ? 'Respuesta validada' : !canSubmit ? 'Tiempo cerrado' : isShortMode ? 'Respuesta...' : 'FLAG{...}'}"
+                               ${done || !canSubmit ? 'disabled' : ''} required>
+                             <button type="submit" class="btn btn-success" ${done || !canSubmit ? 'disabled' : ''}>
+                               ${done ? 'Listo' : 'Enviar'}
+                             </button>
+                           </div>
+                         </form>`
                 }
               </div>
             </div>
@@ -647,41 +668,57 @@ function renderChallengesGrid(): void {
           method: 'POST',
           body: { flag },
         });
-        iaAvatar.triggerFlagReaction({
-          correct: res.correct,
-          teamName: state.miEquipo?.nombreEquipo || 'Tu equipo',
-          teamScoreAfter: res.puntuacionTotal ?? (state.miEquipo?.puntuacionTotal || 0),
-          completedAll: res.completadoTodo === true,
-        });
-        if (res.correct) {
-          await refreshEventRoomData();
-          if (res.completadoTodo === true) {
-            showFinalCongratsModalIfNeeded(state.miEquipo);
-          } else {
-            showFeedbackModal(
-              {
-                title: '¡Bandera Correcta!',
-                message: `Tu equipo ha ganado ${res.puntos ?? 1} punto(s).`,
-                variant: 'success',
-              },
-              'ctf-room-alert'
-            );
-          }
-        } else {
-          showFeedbackModal(
-            {
-              title: 'Bandera Incorrecta',
-              message: res.message,
-              variant: 'warning',
-            },
-            'ctf-room-alert'
-          );
-        }
+        await handleChallengeSubmissionOutcome(res, true);
       } catch (err) {
-        showAlert('ctf-room-alert', err instanceof Error ? err.message : 'Error validando bandera', 'danger');
+        showAlert('ctf-room-alert', err instanceof Error ? err.message : 'Error validando respuesta', 'danger');
       }
     });
   });
+}
+
+async function handleChallengeSubmissionOutcome(
+  res: {
+    correct: boolean;
+    message: string;
+    puntos?: number;
+    puntuacionTotal?: number;
+    desafiosCompletados?: number;
+    completadoTodo?: boolean;
+  },
+  showPopupOnFeedback = true
+): Promise<void> {
+  iaAvatar.triggerFlagReaction({
+    correct: res.correct,
+    teamName: state.miEquipo?.nombreEquipo || 'Tu equipo',
+    teamScoreAfter: res.puntuacionTotal ?? (state.miEquipo?.puntuacionTotal || 0),
+    completedAll: res.completadoTodo === true,
+  });
+  if (res.correct) {
+    await refreshEventRoomData();
+    if (res.completadoTodo === true) {
+      const labEl = document.getElementById('ctf-lab-modal');
+      if (labEl) hideBootstrapModal(labEl);
+      showFinalCongratsModalIfNeeded(state.miEquipo);
+    } else if (showPopupOnFeedback) {
+      showFeedbackModal(
+        {
+          title: '¡Ejercicio Completado!',
+          message: `Tu equipo ha ganado ${res.puntos ?? 1} punto(s).`,
+          variant: 'success',
+        },
+        'ctf-room-alert'
+      );
+    }
+  } else if (showPopupOnFeedback) {
+    showFeedbackModal(
+      {
+        title: 'Respuesta Incorrecta',
+        message: res.message,
+        variant: 'warning',
+      },
+      'ctf-room-alert'
+    );
+  }
 }
 
 async function openChallengeLabModal(reto: CtfDesafioPublic): Promise<void> {
@@ -703,15 +740,22 @@ async function openChallengeLabModal(reto: CtfDesafioPublic): Promise<void> {
     currentChallengeSlug: reto.slug,
   });
 
+  const remaining = computeGlobalRemainingSeconds(state.evento);
+  const canSubmit = Boolean(state.miEquipo && state.evento.estado !== 'archivado' && state.evento.iniciado && remaining > 0);
+
   openBootstrapModal(modalEl);
   state.labCleanup = await renderChallengeLabModal(bodyEl, titleEl, {
     eventoSlug: state.evento.slug,
     reto,
+    canSubmit,
     onFlagSolvedOrFound: (flagValue) => {
       const input = document.querySelector<HTMLInputElement>(`.js-flag-input[data-reto-id="${reto.id}"]`);
       if (input && !input.disabled) {
         input.value = flagValue;
       }
+    },
+    onDatasetSubmitted: async (res) => {
+      await handleChallengeSubmissionOutcome(res, false);
     },
   });
 

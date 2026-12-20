@@ -14,7 +14,23 @@ export type CtfDesafioTipo =
   | 'csrf'
   | 'dinamico'
   | 'reversing'
-  | 'forense';
+  | 'forense'
+  | 'datos_ia'
+  | 'limpieza_datos'
+  | 'cruce_datos'
+  | 'formato_ia';
+
+export type CtfValidationMode = 'flag' | 'dataset_csv' | 'respuesta_corta';
+
+export interface CtfValidationRules {
+  acceptSemicolon?: boolean;
+  hasHeader?: 'auto' | 'required' | 'none';
+  caseSensitive?: boolean;
+  ignoreAccents?: boolean;
+  trimAndCollapseSpaces?: boolean;
+  strictOrder?: boolean;
+  numericTolerance?: number;
+}
 
 export type CtfDeployPlatform = 'github-pages' | 'vercel' | 'other';
 
@@ -52,6 +68,10 @@ export interface CtfDesafioPublic {
   nombre: string;
   descripcion: string;
   tipo: CtfDesafioTipo;
+  modoValidacion: CtfValidationMode;
+  validationRules: CtfValidationRules;
+  hasInputDataset: boolean;
+  inputFilename: string;
   pistas: string[];
   puntaje: number;
   orden: number;
@@ -65,6 +85,27 @@ export interface CtfDesafioAdmin extends CtfDesafioPublic {
   flagAlternativa: string;
   flagEsHash: boolean;
   solucionAdmin?: string;
+  expectedFilename?: string;
+  inputRowCount?: number;
+  expectedRowCount?: number;
+}
+
+export interface CtfDesafioDatasetAdminPayload {
+  desafioId: number;
+  inputFilename: string;
+  inputCsv: string;
+  expectedFilename: string;
+  expectedCsv: string;
+}
+
+export interface CtfCsvValidationReport {
+  accepted: boolean;
+  message: string;
+  expectedRows: number;
+  submittedRows: number;
+  expectedCols: number;
+  submittedCols: number;
+  errorsSample: string[];
 }
 
 export interface CtfParticipante {

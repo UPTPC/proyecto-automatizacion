@@ -336,6 +336,10 @@
               <div class="col-md-4">
                 <label class="form-label small fw-semibold">Categoría / Tipo</label>
                 <select id="ch-modal-tipo" class="form-select form-select-sm">
+                  <option value="formato_ia">formato_ia (IA / Datos)</option>
+                  <option value="limpieza_datos">limpieza_datos (IA / Datos)</option>
+                  <option value="cruce_datos">cruce_datos (IA / Datos)</option>
+                  <option value="datos_ia">datos_ia (IA / Datos)</option>
                   <option value="web">web</option>
                   <option value="crypto">crypto</option>
                   <option value="buffer">buffer</option>
@@ -361,25 +365,105 @@
             </div>
             <div class="row g-2 mb-2">
               <div class="col-md-6">
-                <label class="form-label small fw-semibold">Flag Oficial (o Hash SHA-256) *</label>
-                <input type="text" id="ch-modal-flag" class="form-control form-control-sm font-monospace" required>
+                <label class="form-label small fw-semibold">Modo de Validación *</label>
+                <select id="ch-modal-modo" class="form-select form-select-sm">
+                  <option value="dataset_csv">Archivo CSV Esperado (IA / Datos)</option>
+                  <option value="respuesta_corta">Respuesta Corta / Numérica (IA)</option>
+                  <option value="flag">CTF Flag Clásica</option>
+                </select>
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-semibold">Flag Alternativa (Opcional)</label>
+                <label class="form-label small fw-semibold">URL Archivo Externo (Opcional)</label>
+                <input type="text" id="ch-modal-archivo" class="form-control form-control-sm" placeholder="https://... (si usas archivo en R2)">
+              </div>
+            </div>
+            <div class="row g-2 mb-2" id="ch-modal-flag-row">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold" id="ch-modal-flag-label">Flag / Respuesta Esperada *</label>
+                <input type="text" id="ch-modal-flag" class="form-control form-control-sm font-monospace">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Respuesta / Flag Alternativa (Opcional)</label>
                 <input type="text" id="ch-modal-flag-alt" class="form-control form-control-sm font-monospace">
               </div>
             </div>
-            <div class="form-check mb-2">
+            <div class="form-check mb-2" id="ch-modal-flag-hash-wrap">
               <input type="checkbox" id="ch-modal-flag-hash" class="form-check-input">
               <label class="form-check-label small" for="ch-modal-flag-hash">Almacenar Flag cifrada con SHA-256 irreversible (recomendado para producción)</label>
             </div>
-            <div class="mb-2">
-              <label class="form-label small fw-semibold">URL de Archivo Estático (R2 / Releases - Opcional)</label>
-              <input type="text" id="ch-modal-archivo" class="form-control form-control-sm">
+            <div class="border rounded p-2 mb-2 bg-body-tertiary" id="ch-modal-datasets-wrap">
+              <div class="small fw-bold mb-2">📊 Archivos CSV del Ejercicio (Entrada y Esperado)</div>
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label small fw-semibold mb-0">CSV Entrada (Público)</label>
+                    <a id="ch-modal-input-dl" href="#" class="btn btn-xs btn-outline-info d-none">⬇️ Descargar</a>
+                  </div>
+                  <input type="text" id="ch-modal-input-filename" class="form-control form-control-sm font-monospace mb-1" placeholder="datos_entrada.csv">
+                  <input type="file" id="ch-modal-input-file" accept=".csv,.txt,text/csv" class="form-control form-control-sm mb-1">
+                  <textarea id="ch-modal-input-csv" class="form-control form-control-sm font-monospace" rows="3" placeholder="Pega aquí CSV de entrada o súbelo arriba..."></textarea>
+                  <div class="small text-muted mt-1" id="ch-modal-input-stats">0 filas</div>
+                </div>
+                <div class="col-md-6" id="ch-modal-expected-col">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label small fw-semibold mb-0">CSV Esperado (Validación) *</label>
+                    <a id="ch-modal-expected-dl" href="#" class="btn btn-xs btn-outline-success d-none">⬇️ Descargar</a>
+                  </div>
+                  <input type="text" id="ch-modal-expected-filename" class="form-control form-control-sm font-monospace mb-1" placeholder="datos_esperados.csv">
+                  <input type="file" id="ch-modal-expected-file" accept=".csv,.txt,text/csv" class="form-control form-control-sm mb-1">
+                  <textarea id="ch-modal-expected-csv" class="form-control form-control-sm font-monospace" rows="3" placeholder="Pega aquí CSV esperado o súbelo arriba..."></textarea>
+                  <div class="small text-muted mt-1" id="ch-modal-expected-stats">0 filas</div>
+                </div>
+              </div>
+              <div class="mt-2 pt-2 border-top" id="ch-modal-rules-wrap">
+                <div class="small fw-semibold mb-1">Reglas de Validación Automática</div>
+                <div class="row g-1 small">
+                  <div class="col-sm-6">
+                    <div class="form-check">
+                      <input type="checkbox" id="ch-rule-semicolon" class="form-check-input" checked>
+                      <label class="form-check-label" for="ch-rule-semicolon">Aceptar coma (,) o punto y coma (;)</label>
+                    </div>
+                  </div>
+                  <div class="col-sm-6">
+                    <div class="form-check">
+                      <input type="checkbox" id="ch-rule-strict-order" class="form-check-input" checked>
+                      <label class="form-check-label" for="ch-rule-strict-order">Exigir orden exacto de filas</label>
+                    </div>
+                  </div>
+                  <div class="col-sm-6">
+                    <div class="form-check">
+                      <input type="checkbox" id="ch-rule-accents" class="form-check-input" checked>
+                      <label class="form-check-label" for="ch-rule-accents">Ignorar acentos / tildes</label>
+                    </div>
+                  </div>
+                  <div class="col-sm-6">
+                    <div class="form-check">
+                      <input type="checkbox" id="ch-rule-case" class="form-check-input">
+                      <label class="form-check-label" for="ch-rule-case">Distinguir mayúsculas / minúsculas</label>
+                    </div>
+                  </div>
+                  <div class="col-sm-6 mt-1">
+                    <label class="form-label mb-0">Encabezados CSV</label>
+                    <select id="ch-rule-header" class="form-select form-select-sm">
+                      <option value="auto">Automático (con o sin fila 1)</option>
+                      <option value="required">Exigir fila 1 de encabezado</option>
+                      <option value="none">Sin encabezado</option>
+                    </select>
+                  </div>
+                  <div class="col-sm-6 mt-1" id="ch-rule-tolerance-wrap">
+                    <label class="form-label mb-0">Tolerancia numérica (±)</label>
+                    <input type="number" step="0.001" min="0" id="ch-rule-tolerance" class="form-control form-control-sm" value="0">
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="mb-2">
-              <label class="form-label small fw-semibold">Descripción</label>
-              <textarea id="ch-modal-desc" class="form-control form-control-sm" rows="2"></textarea>
+              <label class="form-label small fw-semibold">Consigna / Descripción</label>
+              <textarea id="ch-modal-desc" class="form-control form-control-sm" rows="3"></textarea>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Pistas para participantes (1 por línea, opcional)</label>
+              <textarea id="ch-modal-pistas" class="form-control form-control-sm" rows="2"></textarea>
             </div>
             <div class="mb-2 d-none" id="ch-modal-solucion-wrap">
               <label class="form-label small fw-semibold text-warning">🔐 Solución Oficial Privada (Exclusivo SUPER_ADMIN / Respaldo R2)</label>
