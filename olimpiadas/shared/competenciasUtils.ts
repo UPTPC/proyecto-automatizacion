@@ -14,10 +14,10 @@ export function normalizeFlagText(raw: string): string {
 }
 
 /**
- * Validates that a cédula contains only digits (5..12 digits).
+ * Validates that a cédula contains only digits (1..20 digits, matching legacy PHP `validarCedula` + varchar(20)).
  */
 export function isValidCedulaDigits(raw: string): boolean {
-  return /^\d{5,12}$/.test(String(raw || '').trim());
+  return /^\d{1,20}$/.test(String(raw || '').trim());
 }
 
 /**
@@ -79,6 +79,32 @@ export function formatClockSeconds(seconds: number): string {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Formats elapsed ranking seconds or `--:--` when no time has been recorded yet (matches `equipos.php`).
+ */
+export function formatClockOrEmpty(seconds: number | null | undefined): string {
+  const val = Number(seconds ?? 0);
+  if (!Number.isFinite(val) || val <= 0) return '--:--';
+  return formatClockSeconds(val);
+}
+
+/**
+ * Computes normalized team competition status label for ranking tables.
+ */
+export function getCtfTeamStatusMeta(team: Pick<CtfEquipo, 'completado' | 'estado' | 'inicioTardio' | 'desafiosCompletados'>): {
+  label: 'FINALIZADO' | 'COMPITIENDO' | 'EN ESPERA';
+  variant: 'success' | 'info' | 'secondary';
+  isLate: boolean;
+} {
+  if (team.completado) {
+    return { label: 'FINALIZADO', variant: 'success', isLate: Boolean(team.inicioTardio) };
+  }
+  if (team.estado === 1) {
+    return { label: 'COMPITIENDO', variant: 'info', isLate: Boolean(team.inicioTardio) };
+  }
+  return { label: 'EN ESPERA', variant: 'secondary', isLate: Boolean(team.inicioTardio) };
 }
 
 /**

@@ -549,7 +549,9 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       args: [ctfSession.equipoId, evento.id],
     });
     if (eqRes.rows.length === 0) {
-      return ok({ equipo: null, participante: null, completados: [] });
+      return ok({ equipo: null, participante: null, completados: [] }, 200, {
+        'Set-Cookie': buildClearCtfSessionCookie(req.isHttps),
+      });
     }
     await ensureTeamStartedIfEventActive(client, evento, eqRes.rows[0] as Record<string, unknown>);
     const refreshed = await client.execute({
@@ -591,9 +593,9 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         throw new HttpError(403, 'Este evento aún no está habilitado para acceso.');
       }
       const body = parseBody(req.rawBody);
-      const cedula = requireNonEmptyString(body.cedula, 'cédula', 20).replace(/\D/g, '');
+      const cedula = requireNonEmptyString(body.cedula, 'cédula', 20);
       if (!isValidCedulaDigits(cedula)) {
-        throw new HttpError(400, 'La cédula debe contener entre 5 y 12 dígitos.');
+        throw new HttpError(400, 'La cédula solo debe contener números (máximo 20 dígitos).');
       }
       const pRes = await client.execute({
         sql: `SELECT p.nombre, p.cedula, e.*
@@ -648,9 +650,9 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         .toUpperCase()
         .trim();
       const nombre = requireNonEmptyString(body.nombre, 'nombre completo', 100);
-      const cedula = requireNonEmptyString(body.cedula, 'cédula', 20).replace(/\D/g, '');
+      const cedula = requireNonEmptyString(body.cedula, 'cédula', 20);
       if (!isValidCedulaDigits(cedula)) {
-        throw new HttpError(400, 'La cédula debe contener entre 5 y 12 dígitos numéricos.');
+        throw new HttpError(400, 'La cédula solo debe contener números (máximo 20 dígitos).');
       }
 
       const eqRes = await client.execute({
@@ -746,19 +748,33 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       );
 
       const rawMembers = Array.isArray(body.participantes) ? body.participantes : [];
-      if (rawMembers.length === 0 || rawMembers.length > 4) {
-        throw new HttpError(400, 'Debes registrar entre 1 y 4 integrantes con nombre y cédula.');
+      if (rawMembers.length > 4) {
+        throw new HttpError(400, 'El equipo admite máximo 4 integrantes.');
       }
 
       const parsedMembers: Array<{ nombre: string; cedula: string }> = [];
       const seenCedulas = new Set<string>();
-      for (const item of rawMembers) {
+      for (let idx = 0; idx < rawMembers.length; idx++) {
+        const item = rawMembers[idx];
         if (!item || typeof item !== 'object') continue;
         const m = item as Record<string, unknown>;
-        const nombre = requireNonEmptyString(m.nombre, 'nombre del integrante', 100);
-        const cedula = requireNonEmptyString(m.cedula, 'cédula del integrante', 20).replace(/\D/g, '');
+        const rawNombre = String(m.nombre ?? '').trim();
+        const rawCedula = String(m.cedula ?? '').trim();
+
+        if (!rawNombre && !rawCedula) {
+          continue;
+        }
+        if (rawNombre && !rawCedula) {
+          throw new HttpError(400, `El miembro ${idx + 1} tiene nombre pero falta la cédula.`);
+        }
+        if (!rawNombre && rawCedula) {
+          throw new HttpError(400, `El miembro ${idx + 1} tiene cédula pero falta el nombre.`);
+        }
+
+        const nombre = requireNonEmptyString(rawNombre, `nombre del integrante ${idx + 1}`, 100);
+        const cedula = requireNonEmptyString(rawCedula, `cédula del integrante ${idx + 1}`, 20);
         if (!isValidCedulaDigits(cedula)) {
-          throw new HttpError(400, `Cédula inválida para "${nombre}". Usa entre 5 y 12 dígitos.`);
+          throw new HttpError(400, `La cédula del miembro ${idx + 1} ("${nombre}") solo debe contener números.`);
         }
         if (seenCedulas.has(cedula)) {
           throw new HttpError(400, `Cédula duplicada (${cedula}) en el formulario.`);
@@ -766,8 +782,11 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         seenCedulas.add(cedula);
         parsedMembers.push({ nombre, cedula });
       }
-      if (parsedMembers.length === 0) {
-        throw new HttpError(400, 'Agrega al menos 1 integrante válido.');
+      if (parsedMembers.length < 3) {
+        throw new HttpError(400, 'Debes registrar al menos 3 miembros completos para el equipo.');
+      }
+      if (parsedMembers.length > 4) {
+        throw new HttpError(400, 'El equipo admite máximo 4 integrantes.');
       }
 
       const dupTeam = await client.execute({
@@ -913,6 +932,13 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         let nextNombreEquipo = String(existing.nombre_equipo);
         if (canEditAsStaff && body.nombreEquipo !== undefined) {
           nextNombreEquipo = requireNonEmptyString(body.nombreEquipo, 'nombre del equipo', 100);
+          const dupRename = await client.execute({
+            sql: 'SELECT id FROM ctf_equipos WHERE evento_id = ? AND LOWER(nombre_equipo) = LOWER(?) AND id != ? LIMIT 1',
+            args: [evento.id, nextNombreEquipo, equipoId],
+          });
+          if (dupRename.rows.length > 0) {
+            throw new HttpError(409, `Ya existe un equipo llamado "${nextNombreEquipo}" en este evento.`);
+          }
         }
 
         await client.execute({

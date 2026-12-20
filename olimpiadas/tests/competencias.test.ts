@@ -5,8 +5,10 @@ import {
   buildCtfRankingCsv,
   computeGlobalRemainingSeconds,
   detectDeployPlatform,
+  formatClockOrEmpty,
   formatClockSeconds,
   generateRandomTeamCode,
+  getCtfTeamStatusMeta,
   isValidCedulaDigits,
   normalizeFlagText,
 } from '../shared/competenciasUtils.js';
@@ -19,13 +21,31 @@ describe('Competencias pure utilities & flag crypto', () => {
   it('normalizes flags, validates cedulas, generates team codes and formats clock', () => {
     assert.equal(normalizeFlagText('  flag{Test_123} '), 'flag{test_123}');
     assert.equal(isValidCedulaDigits('29876543'), true);
-    assert.equal(isValidCedulaDigits('1234'), false);
-    assert.equal(isValidCedulaDigits('1234567890123'), false);
+    assert.equal(isValidCedulaDigits('1234'), true);
+    assert.equal(isValidCedulaDigits('1234567890123'), true);
+    assert.equal(isValidCedulaDigits('123456789012345678901'), false);
+    assert.equal(isValidCedulaDigits('29876abc'), false);
+    assert.equal(isValidCedulaDigits(''), false);
 
     const code = generateRandomTeamCode();
     assert.match(code, /^[A-Z0-9]{6}$/);
     assert.equal(formatClockSeconds(125), '02:05');
     assert.equal(formatClockSeconds(-5), '00:00');
+    assert.equal(formatClockOrEmpty(0), '--:--');
+    assert.equal(formatClockOrEmpty(65), '01:05');
+
+    assert.deepEqual(
+      getCtfTeamStatusMeta({ completado: false, estado: 0, inicioTardio: false, desafiosCompletados: 0 }),
+      { label: 'EN ESPERA', variant: 'secondary', isLate: false }
+    );
+    assert.deepEqual(
+      getCtfTeamStatusMeta({ completado: false, estado: 1, inicioTardio: true, desafiosCompletados: 2 }),
+      { label: 'COMPITIENDO', variant: 'info', isLate: true }
+    );
+    assert.deepEqual(
+      getCtfTeamStatusMeta({ completado: true, estado: 1, inicioTardio: false, desafiosCompletados: 10 }),
+      { label: 'FINALIZADO', variant: 'success', isLate: false }
+    );
   });
 
   it('detects GitHub Pages, Vercel, and other deployment URLs', () => {
@@ -300,10 +320,10 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal(superRetosBody.data.canEditSolutions, true);
     desafios2026 = superRetosBody.data.retos;
     assert.equal(desafios2026.length, 10);
-    assert.ok(desafios2026.every((r) => Boolean(r.solucionAdmin) && r.flag.startsWith('FLAG{')));
+    assert.ok(desafios2026.every((r) => r.activo && Boolean(r.solucionAdmin) && r.flag.startsWith('FLAG{')));
   });
 
-  it('enables 2026 event, activates challenges, registers/joins teams and logs in by cedula', async () => {
+  it('enables 2026 event, preserves active challenges, enforces PHP team/cedula rules and logins', async () => {
     const habRes = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/habilitar',
@@ -314,20 +334,7 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     });
     assert.equal(habRes.status, 200);
 
-    // Activate all 10 challenges of hackathon-2026
-    for (const reto of desafios2026) {
-      const actRes = await routeRequest({
-        method: 'PATCH',
-        route: `/competencias/hackathon-2026/retos/${reto.id}`,
-        query: {},
-        headers: { cookie: adminCookie },
-        rawBody: JSON.stringify({ activo: true }),
-        isHttps: false,
-      });
-      assert.equal(actRes.status, 200);
-    }
-
-    // Public retos must never expose flags or solucionAdmin
+    // Public retos must immediately expose all 10 active challenges without flags or solucionAdmin
     const pubRetosRes = await routeRequest({
       method: 'GET',
       route: '/competencias/hackathon-2026/retos',
@@ -345,7 +352,61 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       assert.equal('solucionAdmin' in r, false);
     }
 
-    // Register Team 1 with GitHub Pages deploymentUrl
+    // Reject < 3 members (matches PHP index.php)
+    const tooFew = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'Incompleto',
+        participantes: [
+          { nombre: 'Uno', cedula: '11111' },
+          { nombre: 'Dos', cedula: '22222' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(tooFew.status, 400);
+
+    // Reject partial member entry (nombre without cedula)
+    const partialMember = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'Parcial',
+        participantes: [
+          { nombre: 'Uno', cedula: '11111' },
+          { nombre: 'Dos', cedula: '22222' },
+          { nombre: 'Tres', cedula: '33333' },
+          { nombre: 'Cuatro Sin Cedula', cedula: '' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(partialMember.status, 400);
+
+    // Reject non-digit cedula strictly without mutating
+    const nonDigitCed = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'AlphaBad',
+        participantes: [
+          { nombre: 'Uno', cedula: '11111' },
+          { nombre: 'Dos', cedula: '22222' },
+          { nombre: 'Tres', cedula: '33333abc' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(nonDigitCed.status, 400);
+
+    // Register Team 1 with 3 members and GitHub Pages deploymentUrl
     const createTeam1 = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/equipos',
@@ -353,7 +414,11 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       headers: {},
       rawBody: JSON.stringify({
         nombreEquipo: 'Pioneros Cyber',
-        participantes: [{ nombre: 'Luis Perez', cedula: '28111222' }],
+        participantes: [
+          { nombre: 'Luis Perez', cedula: '28111222' },
+          { nombre: 'Ana Gil', cedula: '28111223' },
+          { nombre: 'Carlos Ruiz', cedula: '28111224' },
+        ],
         repoUrl: 'https://github.com/uptpc/pioneros',
         deploymentUrl: 'https://uptpc.github.io/pioneros/',
       }),
@@ -366,7 +431,7 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     teamCode1 = t1.codigoEquipo;
     assert.equal(t1.deploymentPlatform, 'github-pages');
 
-    // Join second participant by code
+    // Join 4th participant by code succeeds; 5th member fails (max 4)
     const joinRes = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/equipos/unirse',
@@ -380,6 +445,20 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(joinRes.status, 201);
+
+    const fifthJoin = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/equipos/unirse',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        codigoEquipo: teamCode1,
+        nombre: 'Quinto Extra',
+        cedula: '29999888',
+      }),
+      isHttps: false,
+    });
+    assert.equal(fifthJoin.status, 409);
 
     // Duplicate cedula in same event fails with 409
     const dupJoin = await routeRequest({
@@ -396,7 +475,17 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     });
     assert.equal(dupJoin.status, 409);
 
-    // Re-login by cedula restores team session
+    // Access by non-digit cedula -> 400; valid cedula restores session -> 200
+    const badCedLogin = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/equipos/acceso',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({ cedula: '29333444x' }),
+      isHttps: false,
+    });
+    assert.equal(badCedLogin.status, 400);
+
     const cedLogin = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/equipos/acceso',
@@ -408,7 +497,7 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal(cedLogin.status, 200);
     assert.ok((cedLogin.headers['Set-Cookie'] || '').includes('uptpc_ctf_session='));
 
-    // Register Team 2 with Vercel deploymentUrl
+    // Register Team 2 with 3 members and Vercel deploymentUrl
     const createTeam2 = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/equipos',
@@ -416,7 +505,11 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       headers: {},
       rawBody: JSON.stringify({
         nombreEquipo: 'Hackers Vercel',
-        participantes: [{ nombre: 'Pedro Gomez', cedula: '30555666' }],
+        participantes: [
+          { nombre: 'Pedro Gomez', cedula: '30555666' },
+          { nombre: 'Sofia Vera', cedula: '30555667' },
+          { nombre: 'Diego Silva', cedula: '30555668' },
+        ],
         deploymentUrl: 'https://hackers-uptpc.vercel.app',
       }),
       isHttps: false,
@@ -425,6 +518,29 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     teamCookie2 = (createTeam2.headers['Set-Cookie'] || '').split(';')[0] || '';
     const t2 = (createTeam2.body as { data: { equipo: CtfEquipo } }).data.equipo;
     assert.equal(t2.deploymentPlatform, 'vercel');
+
+    // Staff PATCH duplicate team name check -> 409
+    const dupRename = await routeRequest({
+      method: 'PATCH',
+      route: `/competencias/hackathon-2026/equipos/${teamId1}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ nombreEquipo: 'hackers vercel' }),
+      isHttps: false,
+    });
+    assert.equal(dupRename.status, 409);
+
+    // Flag submission before event started -> 409
+    const retoPre = desafios2026.find((d) => d.slug === 'login_inseguro')!;
+    const preStartFlag = await routeRequest({
+      method: 'POST',
+      route: `/competencias/hackathon-2026/retos/${retoPre.id}/flag`,
+      query: {},
+      headers: { cookie: teamCookie1 },
+      rawBody: JSON.stringify({ flag: 'FLAG{INSPECCIONA_EL_CODIGO}' }),
+      isHttps: false,
+    });
+    assert.equal(preStartFlag.status, 409);
 
     // Same cedula IS allowed in a different event (enable 2025 via ADMIN to verify schema per-event uniqueness)
     await routeRequest({
@@ -442,7 +558,11 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       headers: {},
       rawBody: JSON.stringify({
         nombreEquipo: 'Reuso',
-        participantes: [{ nombre: 'Luis Perez', cedula: '28111222' }],
+        participantes: [
+          { nombre: 'Luis Perez', cedula: '28111222' },
+          { nombre: 'Ana Gil', cedula: '28111223' },
+          { nombre: 'Carlos Ruiz', cedula: '28111224' },
+        ],
       }),
       isHttps: false,
     });
@@ -500,7 +620,36 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal((l4.body as { data: { ok: boolean; flag: string } }).data.ok, true);
     assert.equal((l4.body as { data: { flag: string } }).data.flag, 'FLAG{SERVER_TERMINAL_MASTER_2026}');
 
-    // 5. api-vulnerable SQLi
+    // 5. api-vulnerable SQLi + PUT/DELETE/reset parity
+    const l5Put = await routeRequest({
+      method: 'PUT',
+      route: '/competencias/hackathon-2026/lab/api-vulnerable',
+      query: { ruta: 'usuario', id: '2' },
+      headers: { cookie: teamCookie1 },
+      rawBody: JSON.stringify({ rol: 'admin' }),
+      isHttps: false,
+    });
+    assert.equal((l5Put.body as { data: { updated: boolean } }).data.updated, true);
+
+    const l5Del = await routeRequest({
+      method: 'DELETE',
+      route: '/competencias/hackathon-2026/lab/api-vulnerable',
+      query: { ruta: 'usuario', id: '4' },
+      headers: { cookie: teamCookie1 },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((l5Del.body as { data: { deleted: boolean } }).data.deleted, true);
+
+    await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/lab/api-vulnerable',
+      query: { ruta: 'reset' },
+      headers: { cookie: teamCookie1 },
+      rawBody: '{}',
+      isHttps: false,
+    });
+
     const l5 = await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/lab/api-vulnerable',
@@ -566,7 +715,17 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     });
     assert.equal((locked.body as { data: { bloqueado: boolean } }).data.bloqueado, true);
 
-    // 9. robo-banco CSRF ($160k x 5 = $800k -> full flag)
+    // 9. robo-banco CSRF ($160k x 5 = $800k -> full flag) + clean reset without artificial penalty
+    const bankCleanReset = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/lab/robo-banco',
+      query: {},
+      headers: { cookie: teamCookie1 },
+      rawBody: JSON.stringify({ action: 'reset' }),
+      isHttps: false,
+    });
+    assert.equal((bankCleanReset.body as { data: { penalizado: boolean } }).data.penalizado, false);
+
     await routeRequest({
       method: 'POST',
       route: '/competencias/hackathon-2026/lab/robo-banco',
@@ -603,7 +762,27 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     }
     assert.equal(bankFlag, 'FLAG{VULNERABILIDAD_OBTENIDA_BANCO_HACK}');
 
-    // 10. dynamic rotating token + gateway header
+    // Team 2 over-limit confirmation (> $160k) triggers penalty & reset preserves active lock
+    const bankPen = await routeRequest({
+      method: 'GET',
+      route: '/competencias/hackathon-2026/lab/robo-banco',
+      query: { confirmar: '1', origen: 'mrbeast', destino: 'hacker', monto: '200000', token: 'csrf_attack' },
+      headers: { cookie: teamCookie2 },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((bankPen.body as { data: { penalizado: boolean } }).data.penalizado, true);
+    const bankPenReset = await routeRequest({
+      method: 'POST',
+      route: '/competencias/hackathon-2026/lab/robo-banco',
+      query: {},
+      headers: { cookie: teamCookie2 },
+      rawBody: JSON.stringify({ action: 'reset' }),
+      isHttps: false,
+    });
+    assert.equal((bankPenReset.body as { data: { penalizado: boolean } }).data.penalizado, true);
+
+    // 10. dynamic rotating token + gateway header + cookie + 3-attempt rotation
     const gwDenied = await routeRequest({
       method: 'GET',
       route: '/competencias/hackathon-2026/lab/dynamic',
@@ -614,6 +793,7 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     });
     assert.equal(gwDenied.status, 403);
     assert.ok(gwDenied.headers['X-Final-Challenge-Gateway']);
+    assert.ok((gwDenied.headers['Set-Cookie'] || '').includes('X_HACKATHON_STAGE='));
 
     const gwOk = await routeRequest({
       method: 'GET',
@@ -626,6 +806,23 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal(gwOk.status, 200);
     const b64Payload = (gwOk.body as { data: { payload: string } }).data.payload;
     const decodedCode = Buffer.from(b64Payload, 'base64').toString('utf8');
+
+    // Team 2 exhausts 3 wrong dynamic codes -> rotates code & adds to historialCodigos
+    for (let i = 0; i < 3; i++) {
+      const wrongDyn = await routeRequest({
+        method: 'POST',
+        route: '/competencias/hackathon-2026/lab/dynamic',
+        query: {},
+        headers: { cookie: teamCookie2 },
+        rawBody: JSON.stringify({ action: 'verify', codigo: `000000000000000${i}` }),
+        isHttps: false,
+      });
+      if (i === 2) {
+        const wdBody = (wrongDyn.body as { data: { intentos: number; historialCodigos: unknown[] } }).data;
+        assert.equal(wdBody.intentos, 0);
+        assert.equal(wdBody.historialCodigos.length, 1);
+      }
+    }
 
     const dynVerify = await routeRequest({
       method: 'POST',

@@ -117,6 +117,7 @@
                   <th>Puntos</th>
                   <th>Banderas</th>
                   <th>Tiempo</th>
+                  <th>Estado</th>
                   <th>Despliegue</th>
                 </tr>
               </thead>
@@ -137,6 +138,43 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body bg-dark text-light" id="ctf-lab-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE VICTORIA FINAL (NÚCLEO COLAPSADO) -->
+  <div class="modal fade" id="ctf-congrats-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-success bg-dark text-light">
+        <div class="modal-header bg-success text-white">
+          <h2 class="modal-title h5 fw-bold mb-0">💥 ¡SISTEMA DESTRUIDO! NÚCLEO COLAPSADO 💥</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body text-center p-4">
+          <i class="bi bi-trophy-fill text-warning d-block mb-3" style="font-size: 3.5rem;"></i>
+          <h3 class="h4 fw-bold text-success mb-2">¡VICTORIA TOTAL CONTRA LA IA!</h3>
+          <p class="mb-3">
+            El equipo <strong id="ctf-congrats-team" class="text-info"></strong> ha completado exitosamente todos los desafíos del hackatón.
+          </p>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <div class="p-2 rounded border border-success-subtle bg-black bg-opacity-50">
+                <div class="small text-muted">Puntuación Final</div>
+                <div class="h5 fw-bold text-success mb-0" id="ctf-congrats-score">0 pts</div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="p-2 rounded border border-info-subtle bg-black bg-opacity-50">
+                <div class="small text-muted">Tiempo Acumulado</div>
+                <div class="h5 fw-bold text-info font-monospace mb-0" id="ctf-congrats-time">--:--</div>
+              </div>
+            </div>
+          </div>
+          <p class="small text-muted mb-0">El tablero de clasificación registrará tu posición oficial.</p>
+        </div>
+        <div class="modal-footer border-secondary justify-content-center">
+          <button type="button" class="btn btn-success px-4 fw-bold" data-bs-dismiss="modal">Continuar</button>
+        </div>
       </div>
     </div>
   </div>

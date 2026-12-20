@@ -6,15 +6,20 @@ import type {
 } from '../shared/competenciasTypes.js';
 import {
   computeGlobalRemainingSeconds,
+  formatClockOrEmpty,
   formatClockSeconds,
+  getCtfTeamStatusMeta,
+  isValidCedulaDigits,
 } from '../shared/competenciasUtils.js';
 import { apiRequest } from './shared/api.js';
 import {
   byId,
   clearAlert,
   esc,
+  hideBootstrapModal,
   openBootstrapModal,
   showAlert,
+  showFeedbackModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 import { renderChallengeLabModal } from './competencias/challengeLabs.js';
@@ -84,6 +89,25 @@ function stopTimers(): void {
   }
 }
 
+let lastLiveRendered = false;
+let congratsShownTeamKey = '';
+
+function showFinalCongratsModalIfNeeded(eq: CtfEquipo | null): void {
+  if (!eq || !eq.completado || state.retos.length === 0) return;
+  const key = `${state.selectedSlug || ''}:${eq.id}:${eq.desafiosCompletados}`;
+  if (congratsShownTeamKey === key) return;
+  congratsShownTeamKey = key;
+
+  const modalEl = document.getElementById('ctf-congrats-modal');
+  const teamEl = document.getElementById('ctf-congrats-team');
+  const scoreEl = document.getElementById('ctf-congrats-score');
+  const timeEl = document.getElementById('ctf-congrats-time');
+  if (teamEl) teamEl.textContent = eq.nombreEquipo;
+  if (scoreEl) scoreEl.textContent = `${eq.puntuacionTotal} pts`;
+  if (timeEl) timeEl.textContent = formatClockOrEmpty(eq.tiempoAcumulado);
+  if (modalEl) openBootstrapModal(modalEl);
+}
+
 function updateGlobalClockDisplay(): void {
   const clkEl = document.getElementById('ctf-global-clock');
   const statusBadge = document.getElementById('ctf-room-status');
@@ -98,16 +122,25 @@ function updateGlobalClockDisplay(): void {
   }
 
   const remaining = computeGlobalRemainingSeconds(state.evento);
+  const liveNow = Boolean(state.evento.iniciado && remaining > 0);
+  state.hackathonActivo = liveNow;
   clkEl.textContent = state.evento.iniciado ? formatClockSeconds(remaining) : 'En espera';
 
   if (statusBadge) {
-    if (state.evento.iniciado && remaining > 0) {
+    if (liveNow) {
       statusBadge.innerHTML = `<span class="badge text-bg-success">EN VIVO</span>`;
     } else if (state.evento.iniciado && remaining <= 0) {
       statusBadge.innerHTML = `<span class="badge text-bg-dark">Tiempo Finalizado</span>`;
     } else {
       statusBadge.innerHTML = `<span class="badge text-bg-warning">En espera de inicio</span>`;
     }
+  }
+
+  if (lastLiveRendered && !liveNow) {
+    lastLiveRendered = false;
+    renderChallengesGrid();
+  } else if (liveNow) {
+    lastLiveRendered = true;
   }
 }
 
@@ -307,11 +340,9 @@ function bindTeamAuthForms(): void {
               <label class="form-label small">URL Despliegue (GitHub Pages / Vercel - Opcional)</label>
               <input type="url" id="ctf-new-deploy-url" class="form-control form-control-sm" placeholder="https://equipo.vercel.app">
             </div>
+            <div class="small text-muted fw-semibold mt-2 mb-1">Miembros del Equipo (Mínimo 3, máximo 4)</div>
             <div id="ctf-members-rows" class="d-flex flex-column gap-2 my-2"></div>
-            <button type="button" id="ctf-add-member-btn" class="btn btn-xs btn-outline-info mb-3">
-              <i class="bi bi-plus-circle me-1"></i>Agregar Integrante (máx. 4)
-            </button>
-            <button type="submit" class="btn btn-sm btn-uptpc w-100 fw-bold">Registrar Equipo e Iniciar</button>
+            <button type="submit" class="btn btn-sm btn-uptpc w-100 fw-bold mt-2">Crear Equipo y Registrar Miembros</button>
           </form>
         </div>
       </div>
@@ -325,10 +356,10 @@ function bindTeamAuthForms(): void {
                 <input type="text" id="ctf-join-code" class="form-control form-control-sm text-uppercase font-monospace" maxlength="6" placeholder="Código (6)" required>
               </div>
               <div class="col-sm-4">
-                <input type="text" id="ctf-join-name" class="form-control form-control-sm" placeholder="Tu Nombre" required>
+                <input type="text" id="ctf-join-name" class="form-control form-control-sm" maxlength="100" placeholder="Tu Nombre" required>
               </div>
               <div class="col-sm-4">
-                <input type="text" id="ctf-join-ci" class="form-control form-control-sm" placeholder="Cédula" inputmode="numeric" required>
+                <input type="text" id="ctf-join-ci" class="form-control form-control-sm js-digits-only" maxlength="20" pattern="\\d+" placeholder="Cédula" inputmode="numeric" required>
               </div>
             </div>
             <button type="submit" class="btn btn-sm btn-outline-uptpc w-100 mt-2">Unirse al Equipo</button>
@@ -339,7 +370,7 @@ function bindTeamAuthForms(): void {
           <h3 class="h6 fw-bold mb-2 text-neon-cyan"><i class="bi bi-box-arrow-in-right me-1"></i>Acceder a Mi Equipo</h3>
           <form id="ctf-login-ci-form">
             <div class="input-group input-group-sm mb-2">
-              <input type="text" id="ctf-login-ci" class="form-control" placeholder="Ingresa tu Cédula registrada" inputmode="numeric" required>
+              <input type="text" id="ctf-login-ci" class="form-control js-digits-only" maxlength="20" pattern="\\d+" placeholder="Ingresa tu Cédula registrada" inputmode="numeric" required>
               <button type="submit" class="btn btn-primary">Entrar</button>
             </div>
           </form>
@@ -356,28 +387,34 @@ function bindTeamAuthForms(): void {
   });
 
   const membersBox = document.getElementById('ctf-members-rows')!;
-  const addMemberRow = (required: boolean, idxLabel: number) => {
-    if (membersBox.children.length >= 4) return;
+  const memberSlots: Array<{ label: string; required: boolean }> = [
+    { label: 'Capitán', required: true },
+    { label: 'Miembro 1', required: true },
+    { label: 'Miembro 2', required: true },
+    { label: 'Miembro 3 (Opcional)', required: false },
+  ];
+  for (const slot of memberSlots) {
     const row = document.createElement('div');
     row.className = 'row g-2 align-items-center ctf-mem-row';
     row.innerHTML = `
+      <div class="col-12">
+        <span class="small fw-semibold ${slot.required ? 'text-neon-cyan' : 'text-muted'}">${slot.label}${slot.required ? ' *' : ''}</span>
+      </div>
       <div class="col-6">
-        <input type="text" class="form-control form-control-sm ctf-mem-name" placeholder="Integrante ${idxLabel} (Nombre)" ${required ? 'required' : ''}>
+        <input type="text" class="form-control form-control-sm ctf-mem-name" maxlength="100" placeholder="Nombre completo" ${slot.required ? 'required' : ''}>
       </div>
-      <div class="col-5">
-        <input type="text" class="form-control form-control-sm ctf-mem-ci" placeholder="Cédula" inputmode="numeric" ${required ? 'required' : ''}>
-      </div>
-      <div class="col-1 text-end">
-        ${required ? '' : '<button type="button" class="btn btn-xs btn-outline-danger js-rm-mem">&times;</button>'}
+      <div class="col-6">
+        <input type="text" class="form-control form-control-sm ctf-mem-ci js-digits-only" maxlength="20" pattern="\\d+" placeholder="Cédula (solo números)" inputmode="numeric" ${slot.required ? 'required' : ''}>
       </div>
     `;
-    row.querySelector('.js-rm-mem')?.addEventListener('click', () => row.remove());
     membersBox.appendChild(row);
-  };
-  addMemberRow(true, 1);
+  }
 
-  document.getElementById('ctf-add-member-btn')?.addEventListener('click', () => {
-    addMemberRow(false, membersBox.children.length + 1);
+  authGate.querySelectorAll<HTMLInputElement>('.js-digits-only').forEach((input) => {
+    input.addEventListener('input', () => {
+      const cleaned = input.value.replace(/[^0-9]/g, '');
+      if (input.value !== cleaned) input.value = cleaned;
+    });
   });
 
   document.getElementById('ctf-create-team-form')?.addEventListener('submit', async (e) => {
@@ -385,12 +422,43 @@ function bindTeamAuthForms(): void {
     clearAlert('ctf-room-alert');
     const nombreEquipo = (document.getElementById('ctf-new-team-name') as HTMLInputElement).value.trim();
     const deploymentUrl = (document.getElementById('ctf-new-deploy-url') as HTMLInputElement).value.trim();
-    const participantes = Array.from(membersBox.querySelectorAll('.ctf-mem-row'))
-      .map((r) => ({
-        nombre: (r.querySelector('.ctf-mem-name') as HTMLInputElement).value.trim(),
-        cedula: (r.querySelector('.ctf-mem-ci') as HTMLInputElement).value.trim(),
-      }))
-      .filter((m) => m.nombre || m.cedula);
+    if (!nombreEquipo) {
+      showAlert('ctf-room-alert', 'El nombre del equipo es obligatorio.', 'danger');
+      return;
+    }
+
+    const rows = Array.from(membersBox.querySelectorAll('.ctf-mem-row'));
+    const participantes: Array<{ nombre: string; cedula: string }> = [];
+    const seenCedulas = new Set<string>();
+    for (let idx = 0; idx < rows.length; idx++) {
+      const r = rows[idx]!;
+      const nombre = (r.querySelector('.ctf-mem-name') as HTMLInputElement).value.trim();
+      const cedula = (r.querySelector('.ctf-mem-ci') as HTMLInputElement).value.trim();
+      if (!nombre && !cedula) continue;
+      if (nombre && !cedula) {
+        showAlert('ctf-room-alert', `El miembro ${idx + 1} tiene nombre pero falta la cédula.`, 'danger');
+        return;
+      }
+      if (!nombre && cedula) {
+        showAlert('ctf-room-alert', `El miembro ${idx + 1} tiene cédula pero falta el nombre.`, 'danger');
+        return;
+      }
+      if (!isValidCedulaDigits(cedula)) {
+        showAlert('ctf-room-alert', `La cédula del miembro ${idx + 1} solo debe contener números.`, 'danger');
+        return;
+      }
+      if (seenCedulas.has(cedula)) {
+        showAlert('ctf-room-alert', `La cédula ${cedula} está duplicada en el mismo equipo.`, 'danger');
+        return;
+      }
+      seenCedulas.add(cedula);
+      participantes.push({ nombre, cedula });
+    }
+
+    if (participantes.length < 3) {
+      showAlert('ctf-room-alert', 'Debes registrar al menos 3 miembros completos para el equipo.', 'danger');
+      return;
+    }
 
     try {
       await apiRequest(`/competencias/${encodeURIComponent(evento.slug)}/equipos`, {
@@ -408,9 +476,13 @@ function bindTeamAuthForms(): void {
   document.getElementById('ctf-join-team-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearAlert('ctf-room-alert');
-    const codigoEquipo = (document.getElementById('ctf-join-code') as HTMLInputElement).value.trim();
+    const codigoEquipo = (document.getElementById('ctf-join-code') as HTMLInputElement).value.trim().toUpperCase();
     const nombre = (document.getElementById('ctf-join-name') as HTMLInputElement).value.trim();
     const cedula = (document.getElementById('ctf-join-ci') as HTMLInputElement).value.trim();
+    if (!codigoEquipo || !nombre || !isValidCedulaDigits(cedula)) {
+      showAlert('ctf-room-alert', 'Completa el código de equipo, tu nombre y una cédula numérica válida.', 'danger');
+      return;
+    }
     try {
       await apiRequest(`/competencias/${encodeURIComponent(evento.slug)}/equipos/unirse`, {
         method: 'POST',
@@ -428,6 +500,10 @@ function bindTeamAuthForms(): void {
     e.preventDefault();
     clearAlert('ctf-room-alert');
     const cedula = (document.getElementById('ctf-login-ci') as HTMLInputElement).value.trim();
+    if (!isValidCedulaDigits(cedula)) {
+      showAlert('ctf-room-alert', 'La cédula solo debe contener números.', 'danger');
+      return;
+    }
     try {
       await apiRequest(`/competencias/${encodeURIComponent(evento.slug)}/equipos/acceso`, {
         method: 'POST',
@@ -446,6 +522,37 @@ function renderChallengesGrid(): void {
   const evento = state.evento;
   if (!evento) return;
 
+  const isArchived = evento.estado === 'archivado';
+  const remaining = computeGlobalRemainingSeconds(evento);
+  const canSubmit = Boolean(state.miEquipo && !isArchived && evento.iniciado && remaining > 0);
+
+  if (!isArchived && !state.miEquipo) {
+    container.innerHTML = `
+      <div class="col-12">
+        <div class="uptpc-card p-4 text-center text-muted">
+          <i class="bi bi-shield-lock fs-2 d-block mb-2 text-neon-cyan"></i>
+          Registra tu equipo, únete con un código o inicia sesión con tu cédula para acceder a los desafíos CTF.
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (!isArchived && state.miEquipo && !evento.iniciado) {
+    container.innerHTML = `
+      <div class="col-12">
+        <div class="uptpc-card p-4 text-center border-warning">
+          <i class="bi bi-hourglass-split fs-2 d-block mb-2 text-warning"></i>
+          <h3 class="h5 fw-bold text-warning mb-2">⏳ Esperando inicio del Hackatón</h3>
+          <p class="small text-muted mb-0">
+            Tu equipo ya está conectado. Los desafíos se desbloquearán automáticamente cuando el administrador inicie el evento.
+          </p>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   if (state.retos.length === 0) {
     container.innerHTML = `
       <div class="col-12">
@@ -457,54 +564,60 @@ function renderChallengesGrid(): void {
     return;
   }
 
-  const canSubmit = Boolean(state.miEquipo && evento.estado !== 'archivado');
-  container.innerHTML = state.retos
-    .map((reto) => {
-      const done = reto.completado === true;
-      return `
-        <div class="col-md-6 col-xl-4">
-          <div class="uptpc-card p-3 h-100 d-flex flex-column justify-content-between ${done ? 'border-success' : ''}">
-            <div>
-              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span class="badge bg-info-subtle border border-info-subtle text-uppercase">${esc(reto.tipo)}</span>
-                <span class="badge ${done ? 'text-bg-success' : 'text-bg-primary'}">${done ? '✅ Completado' : `${reto.puntaje} pt(s)`}</span>
+  const timeExpiredNotice =
+    !isArchived && evento.iniciado && remaining <= 0
+      ? `<div class="col-12"><div class="alert alert-dark border-warning small mb-1"><i class="bi bi-alarm me-1"></i><strong>¡HACKATÓN FINALIZADO!</strong> El tiempo global ha expirado; las respuestas quedaron cerradas.</div></div>`
+      : '';
+
+  container.innerHTML =
+    timeExpiredNotice +
+    state.retos
+      .map((reto) => {
+        const done = reto.completado === true;
+        return `
+          <div class="col-md-6 col-xl-4">
+            <div class="uptpc-card p-3 h-100 d-flex flex-column justify-content-between ${done ? 'border-success' : ''}">
+              <div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                  <span class="badge bg-info-subtle border border-info-subtle text-uppercase">${esc(reto.tipo)}</span>
+                  <span class="badge ${done ? 'text-bg-success' : 'text-bg-primary'}">${done ? '✅ Completado' : `${reto.puntaje} pt(s)`}</span>
+                </div>
+                <h3 class="h6 fw-bold mb-2">${esc(reto.nombre)}</h3>
+                <p class="small text-muted mb-3">${esc(reto.descripcion)}</p>
               </div>
-              <h3 class="h6 fw-bold mb-2">${esc(reto.nombre)}</h3>
-              <p class="small text-muted mb-3">${esc(reto.descripcion)}</p>
-            </div>
-            <div>
-              <div class="d-flex flex-wrap gap-2 mb-2">
-                <button type="button" class="btn btn-sm btn-outline-uptpc js-open-lab" data-id="${reto.id}">
-                  <i class="bi bi-terminal me-1"></i>Abrir Laboratorio
-                </button>
+              <div>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                  <button type="button" class="btn btn-sm btn-outline-uptpc js-open-lab" data-id="${reto.id}">
+                    <i class="bi bi-terminal me-1"></i>Abrir Laboratorio
+                  </button>
+                  ${
+                    reto.requiereArchivo
+                      ? `<a href="${esc(reto.requiereArchivo)}" target="_blank" rel="noopener" download class="btn btn-sm btn-outline-info">
+                           <i class="bi bi-download me-1"></i>Archivo
+                         </a>`
+                      : ''
+                  }
+                </div>
                 ${
-                  reto.requiereArchivo
-                    ? `<a href="${esc(reto.requiereArchivo)}" target="_blank" rel="noopener" download class="btn btn-sm btn-outline-info">
-                         <i class="bi bi-download me-1"></i>Archivo
-                       </a>`
-                    : ''
+                  evento.estado !== 'archivado'
+                    ? `<form class="js-flag-submit-form" data-id="${reto.id}">
+                         <div class="input-group input-group-sm">
+                           <input type="text" class="form-control js-flag-input" data-reto-id="${reto.id}"
+                             placeholder="${done ? 'Bandera validada' : !canSubmit ? 'Tiempo cerrado' : 'FLAG{...}'}"
+                             ${done || !canSubmit ? 'disabled' : ''} required>
+                           <button type="submit" class="btn btn-success" ${done || !canSubmit ? 'disabled' : ''}>
+                             ${done ? 'Listo' : 'Enviar'}
+                           </button>
+                         </div>
+                       </form>`
+                    : `<div class="small text-secondary"><i class="bi bi-lock me-1"></i>Solo lectura (archivado)</div>`
                 }
               </div>
-              ${
-                evento.estado !== 'archivado'
-                  ? `<form class="js-flag-submit-form" data-id="${reto.id}">
-                       <div class="input-group input-group-sm">
-                         <input type="text" class="form-control js-flag-input" data-reto-id="${reto.id}"
-                           placeholder="${done ? 'Bandera validada' : 'FLAG{...}'}"
-                           ${done || !canSubmit ? 'disabled' : ''} required>
-                         <button type="submit" class="btn btn-success" ${done || !canSubmit ? 'disabled' : ''}>
-                           ${done ? 'Listo' : 'Enviar'}
-                         </button>
-                       </div>
-                     </form>`
-                  : `<div class="small text-secondary"><i class="bi bi-lock me-1"></i>Solo lectura (archivado)</div>`
-              }
             </div>
           </div>
-        </div>
-      `;
-    })
-    .join('');
+        `;
+      })
+      .join('');
 
   container.querySelectorAll<HTMLButtonElement>('.js-open-lab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -540,9 +653,29 @@ function renderChallengesGrid(): void {
           teamScoreAfter: res.puntuacionTotal ?? (state.miEquipo?.puntuacionTotal || 0),
           completedAll: res.completadoTodo === true,
         });
-        showAlert('ctf-room-alert', res.message, res.correct ? 'success' : 'warning');
         if (res.correct) {
           await refreshEventRoomData();
+          if (res.completadoTodo === true) {
+            showFinalCongratsModalIfNeeded(state.miEquipo);
+          } else {
+            showFeedbackModal(
+              {
+                title: '¡Bandera Correcta!',
+                message: `Tu equipo ha ganado ${res.puntos ?? 1} punto(s).`,
+                variant: 'success',
+              },
+              'ctf-room-alert'
+            );
+          }
+        } else {
+          showFeedbackModal(
+            {
+              title: 'Bandera Incorrecta',
+              message: res.message,
+              variant: 'warning',
+            },
+            'ctf-room-alert'
+          );
         }
       } catch (err) {
         showAlert('ctf-room-alert', err instanceof Error ? err.message : 'Error validando bandera', 'danger');
@@ -602,7 +735,7 @@ async function openChallengeLabModal(reto: CtfDesafioPublic): Promise<void> {
 function renderRankingTable(): void {
   const tbody = byId('ctf-ranking-tbody');
   if (state.ranking.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">Aún no hay equipos inscritos en este hackatón.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Aún no hay equipos inscritos en este hackatón.</td></tr>`;
     return;
   }
 
@@ -610,9 +743,8 @@ function renderRankingTable(): void {
     .map((eq, idx) => {
       const isMine = state.miEquipo?.id === eq.id;
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}°`;
-      const mins = Math.floor(eq.tiempoAcumulado / 60);
-      const secs = eq.tiempoAcumulado % 60;
-      const timeFormatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const timeFormatted = formatClockOrEmpty(eq.tiempoAcumulado);
+      const statusMeta = getCtfTeamStatusMeta(eq);
       return `
         <tr class="${isMine ? 'uptpc-my-team-row' : ''}">
           <td class="fw-bold">${medal}</td>
@@ -623,6 +755,10 @@ function renderRankingTable(): void {
           <td class="fw-bold text-success">${eq.puntuacionTotal}</td>
           <td>${eq.desafiosCompletados}</td>
           <td class="font-monospace small">${timeFormatted}</td>
+          <td>
+            <span class="badge text-bg-${statusMeta.variant}">${statusMeta.label}</span>
+            ${statusMeta.isLate ? '<span class="badge bg-warning text-dark ms-1">TARDÍO</span>' : ''}
+          </td>
           <td>${renderCtfDeployButton(eq)}</td>
         </tr>
       `;
@@ -660,11 +796,18 @@ async function refreshEventRoomData(): Promise<void> {
       globalProgress: { maxDesafiosEquipo: number };
     }>(`/competencias/${encodeURIComponent(state.selectedSlug)}`);
 
+    const hadTeam = Boolean(state.miEquipo);
+    const wasActive = Boolean(state.hackathonActivo);
     state.evento = data.evento;
     state.retos = data.retos;
     state.hackathonActivo = data.hackathonActivo;
     state.miEquipo = data.miEquipo;
     state.participante = data.participanteActual;
+
+    if ((hadTeam && !data.miEquipo) || (wasActive && !data.hackathonActivo && data.evento.estado !== 'archivado')) {
+      const labModal = document.getElementById('ctf-lab-modal');
+      if (labModal) hideBootstrapModal(labModal);
+    }
 
     byId('ctf-room-title').textContent = data.evento.nombre;
     byId('ctf-room-desc').textContent = data.evento.descripcion || '';
@@ -673,6 +816,7 @@ async function refreshEventRoomData(): Promise<void> {
     renderTeamHeaderAndForms();
     renderChallengesGrid();
     await refreshRankingOnly();
+    showFinalCongratsModalIfNeeded(data.miEquipo);
 
     iaAvatar.setContext({
       eventoActivo: data.hackathonActivo,

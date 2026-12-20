@@ -374,7 +374,7 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
           sql: `INSERT INTO ctf_desafios
                 (evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash,
                  solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)`,
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, ?)`,
           args: [
             eventoId,
             ch.slug,

@@ -200,80 +200,271 @@ export async function renderChallengeLabModal(
     interface FsNode {
       type: 'dir' | 'file';
       restricted?: boolean;
+      owner?: string;
+      size?: string;
       content?: string;
       children?: Record<string, FsNode>;
     }
+    const localFS: Record<string, FsNode> = {
+      '/': { type: 'dir', children: { home: { type: 'dir' }, etc: { type: 'dir' }, usr: { type: 'dir' }, var: { type: 'dir' } } },
+      '/home': { type: 'dir', children: { hacker: { type: 'dir' } } },
+      '/home/hacker': {
+        type: 'dir',
+        owner: 'hacker',
+        children: {
+          Escritorio: { type: 'dir' },
+          wordlists: { type: 'dir' },
+          exploits: { type: 'dir' },
+          '.bashrc': { type: 'file', owner: 'hacker', size: '190B', content: 'export PS1="hacker@kali:~$ "' },
+          'notes.txt': {
+            type: 'file',
+            owner: 'hacker',
+            size: '160B',
+            content: 'NOTAS KALI — Conéctate al objetivo: ssh invitado@server-hackaton.uptpc.edu.ve',
+          },
+        },
+      },
+      '/home/hacker/Escritorio': {
+        type: 'dir',
+        owner: 'hacker',
+        children: {
+          'notas_kali.txt': {
+            type: 'file',
+            owner: 'hacker',
+            size: '185B',
+            content:
+              'NOTAS DE KALI LINUX — HACKATHON UPTPC 2026\n\nPara buscar archivos en el servidor del Hackathon, primero conéctate vía SSH:\n  ssh invitado@server-hackaton.uptpc.edu.ve',
+          },
+        },
+      },
+    };
+
     const serverFS: Record<string, FsNode> = {
       '/': {
         type: 'dir',
-        children: { var: { type: 'dir' }, home: { type: 'dir' }, etc: { type: 'dir' }, tmp: { type: 'dir' }, root: { type: 'dir', restricted: true } },
+        owner: 'root',
+        children: { var: { type: 'dir' }, home: { type: 'dir' }, etc: { type: 'dir' }, tmp: { type: 'dir' }, proc: { type: 'dir' }, usr: { type: 'dir' }, root: { type: 'dir', restricted: true } },
       },
-      '/var': { type: 'dir', children: { www: { type: 'dir' }, log: { type: 'dir' } } },
-      '/var/www': { type: 'dir', children: { html: { type: 'dir' } } },
-      '/var/www/html': {
+      '/proc': {
         type: 'dir',
+        owner: 'root',
         children: {
-          'index.php': { type: 'file', content: '<?php echo "Bienvenido al servidor del Hackathon!";' },
-          'readme.txt': { type: 'file', content: 'BIENVENIDO AL SERVIDOR UPTPC\n\n[ CODIGO SECTOR 1 ]: IA_' },
+          version: { type: 'file', owner: 'root', size: '96B', content: 'Linux version 6.1.0-kali9-amd64 (kali@kali-builder) (gcc version 12.2.0)' },
+          cpuinfo: { type: 'file', owner: 'root', size: '4.2KB', content: 'processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU E5-2620 @ 2.00GHz\ncpu MHz\t\t: 3000.000' },
+          meminfo: { type: 'file', owner: 'root', size: '1.2KB', content: 'MemTotal:       16384000 kB\nMemFree:         9842000 kB\nMemAvailable:   12048000 kB' },
         },
       },
-      '/home': { type: 'dir', children: { invitado: { type: 'dir' }, admin: { type: 'dir', restricted: true } } },
+      '/usr': { type: 'dir', owner: 'root', children: { bin: { type: 'dir' }, share: { type: 'dir' } } },
+      '/usr/bin': { type: 'dir', owner: 'root', children: {} },
+      '/usr/share': { type: 'dir', owner: 'root', children: {} },
+      '/var': { type: 'dir', owner: 'root', children: { www: { type: 'dir' }, log: { type: 'dir' } } },
+      '/var/log': {
+        type: 'dir',
+        owner: 'root',
+        children: {
+          'auth.log': {
+            type: 'file',
+            owner: 'root',
+            size: '12.4KB',
+            content:
+              '[2026-08-06 07:58:22] sshd[1024]: Accepted password for invitado from 192.168.1.42 port 54322 ssh2\n[2026-08-06 08:01:04] sudo[1105]: invitado : TTY=pts/0 ; PWD=/var/www/html ; USER=root ; COMMAND=/bin/bash',
+          },
+          syslog: {
+            type: 'file',
+            owner: 'root',
+            restricted: true,
+            size: '8.1KB',
+            content:
+              '[2026-08-06 08:00:00] kernel: Linux server-hackaton 6.1.0-kali9-amd64 iniciado\n[2026-08-06 08:00:15] systemd[1]: Iniciado OpenSSH Daemon.',
+          },
+          apache2: { type: 'dir', owner: 'root' },
+        },
+      },
+      '/var/log/apache2': {
+        type: 'dir',
+        owner: 'root',
+        children: {
+          'access.log': {
+            type: 'file',
+            owner: 'root',
+            size: '3.8KB',
+            content: '192.168.1.42 - - [06/Aug/2026:08:02:01 +0000] "GET / HTTP/1.1" 200 4821',
+          },
+        },
+      },
+      '/var/www': { type: 'dir', owner: 'root', children: { html: { type: 'dir' } } },
+      '/var/www/html': {
+        type: 'dir',
+        owner: 'www-data',
+        children: {
+          'index.php': { type: 'file', owner: 'www-data', size: '2.1KB', content: '<?php\n// Portal web del Hackathon UPTPC 2026\necho "Bienvenido al servidor del Hackathon!";' },
+          'readme.txt': { type: 'file', owner: 'www-data', size: '150B', content: 'BIENVENIDO AL SERVIDOR UPTPC — server-hackaton.uptpc.edu.ve\n\n[ CODIGO SECTOR 1 ]: IA_' },
+          public_assets: { type: 'dir', owner: 'www-data' },
+        },
+      },
+      '/var/www/html/public_assets': {
+        type: 'dir',
+        owner: 'www-data',
+        children: {
+          'styles.css': { type: 'file', owner: 'www-data', size: '6.2KB', content: '/* Hoja de estilos del portal UPTPC */' },
+        },
+      },
+      '/home': { type: 'dir', owner: 'root', children: { invitado: { type: 'dir' }, admin: { type: 'dir', restricted: true } } },
       '/home/invitado': {
         type: 'dir',
+        owner: 'invitado',
         children: {
-          'notas.txt': { type: 'file', content: 'NOTAS DE AUDITORIA — invitado\n\n[ CODIGO SECTOR 2 ]: BOSS_' },
-          '.bash_history': { type: 'file', content: 'ls\ncat /var/www/html/readme.txt\ncat /home/invitado/notas.txt\nsudo su' },
+          'notas.txt': { type: 'file', owner: 'invitado', size: '150B', content: 'NOTAS DE AUDITORIA — invitado\n\n[ CODIGO SECTOR 2 ]: BOSS_' },
+          '.bashrc': { type: 'file', owner: 'invitado', size: '220B', content: 'export PATH=$PATH:/usr/local/bin\nalias ll="ls -la"' },
+          '.bash_history': {
+            type: 'file',
+            owner: 'invitado',
+            size: '180B',
+            content: 'ls\ncat /var/www/html/readme.txt\ncat /home/invitado/notas.txt\nsudo su\ncat /etc/secret_vault/flag_confidencial.txt',
+          },
+        },
+      },
+      '/home/admin': {
+        type: 'dir',
+        owner: 'admin',
+        restricted: true,
+        children: {
+          'server_config.conf': { type: 'file', owner: 'admin', restricted: true, size: '88B', content: 'PUERTO=8080\nHOST=127.0.0.1\nSSL=habilitado' },
         },
       },
       '/etc': {
         type: 'dir',
+        owner: 'root',
         children: {
-          hostname: { type: 'file', content: 'server-hackaton.uptpc.edu.ve' },
-          secret_vault: { type: 'dir', restricted: true },
+          hostname: { type: 'file', owner: 'root', size: '30B', content: 'server-hackaton.uptpc.edu.ve' },
+          'os-release': { type: 'file', owner: 'root', size: '185B', content: 'NAME="Debian GNU/Linux"\nVERSION_ID="12"\nPRETTY_NAME="Debian GNU/Linux 12 (bookworm)"' },
+          passwd: {
+            type: 'file',
+            owner: 'root',
+            size: '1.2KB',
+            content: 'root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:/var/www:/usr/sbin/nologin\ninvitado:x:1001:1001:/home/invitado:/bin/bash\nadmin:x:1002:1002:/home/admin:/bin/bash',
+          },
+          shadow: { type: 'file', owner: 'root', restricted: true, size: '640B', content: 'ACCESO DENEGADO — Archivo de contraseñas cifradas (solo root).' },
+          hosts: { type: 'file', owner: 'root', size: '120B', content: '127.0.0.1\tlocalhost\n10.10.0.1\tserver-hackaton.uptpc.edu.ve server-hackaton' },
+          crontab: { type: 'file', owner: 'root', size: '90B', content: '*/5 * * * * root /usr/bin/backup.sh' },
+          secret_vault: { type: 'dir', owner: 'root', restricted: true },
         },
       },
       '/etc/secret_vault': {
         type: 'dir',
+        owner: 'root',
         restricted: true,
         children: {
           'flag_confidencial.txt': {
             type: 'file',
+            owner: 'root',
             restricted: true,
-            content: 'BOVEDA CENTRAL ROOT\n\n[ CODIGO SECTOR 3 ]: FINAL',
+            size: '180B',
+            content: 'BOVEDA CENTRAL DE PRIVILEGIOS DE ROOT\n\n[ CODIGO SECTOR 3 ]: FINAL',
+          },
+          '.clave_oculta': {
+            type: 'file',
+            owner: 'root',
+            restricted: true,
+            size: '20B',
+            content: 'FINAL',
           },
           'instrucciones_admin.txt': {
             type: 'file',
+            owner: 'root',
             restricted: true,
-            content: 'Une los 3 sectores de código para obtener el código final.',
+            size: '130B',
+            content: 'INSTRUCCIONES INTERNAS — Une los 3 sectores de código para desbloquear la bandera.',
           },
         },
       },
-      '/tmp': { type: 'dir', children: { 'system.log': { type: 'file', content: 'sshd listening port 22' } } },
-      '/root': { type: 'dir', restricted: true, children: { '.bashrc': { type: 'file', content: 'alias ll="ls -la"' } } },
+      '/tmp': {
+        type: 'dir',
+        owner: 'root',
+        children: {
+          'system.log': { type: 'file', owner: 'root', size: '128B', content: 'sshd listening port 22\napache2 listening port 80/443' },
+          '.tmp_cache': { type: 'file', owner: 'root', size: '12B', content: 'cache temporal interno' },
+        },
+      },
+      '/root': {
+        type: 'dir',
+        owner: 'root',
+        restricted: true,
+        children: { '.bashrc': { type: 'file', owner: 'root', size: '220B', content: 'export PATH=$PATH:/sbin:/usr/sbin\nalias ll="ls -la"' } },
+      },
     };
 
-    const st = { fase: 'local' as 'local' | 'remote', dirSSH: '/var/www/html', esRoot: false };
+    const st = {
+      fase: 'local' as 'local' | 'remote',
+      dirLocal: '/home/hacker',
+      dirSSH: '/var/www/html',
+      esRoot: false,
+      connecting: false,
+      history: [] as string[],
+      histIdx: 0,
+    };
 
-    const normPath = (raw: string): string => {
-      let full = raw.startsWith('/') ? raw : `${st.dirSSH === '/' ? '' : st.dirSSH}/${raw}`;
-      if (raw === '~') full = st.esRoot ? '/root' : '/home/invitado';
+    const normPath = (raw: string, fsMap: Record<string, FsNode>, curDir: string): string => {
+      if (!raw || raw === '.') return curDir;
+      let full = raw.startsWith('/') ? raw : `${curDir === '/' ? '' : curDir}/${raw}`;
+      if (raw === '~') full = st.fase === 'local' ? '/home/hacker' : st.esRoot ? '/root' : '/home/invitado';
       const parts: string[] = [];
       for (const seg of full.split('/')) {
         if (!seg || seg === '.') continue;
         if (seg === '..') parts.pop();
         else parts.push(seg);
       }
-      return `/${parts.join('/')}`;
+      const normalized = `/${parts.join('/')}`;
+      return fsMap[normalized] || parts.length === 0 ? normalized : normalized;
+    };
+
+    const collectItems = (fsMap: Record<string, FsNode>, startPath: string, allowRoot: boolean, suppressErrors: boolean) => {
+      const items: Array<{ path: string; name: string; type: 'dir' | 'file'; content: string }> = [];
+      const errors: string[] = [];
+      const walk = (curr: string) => {
+        const dirObj = fsMap[curr];
+        if (!dirObj) return;
+        if (dirObj.restricted && !allowRoot && !st.esRoot) {
+          if (!suppressErrors) errors.push(`find: '${curr}': Permiso denegado`);
+          return;
+        }
+        const children = dirObj.children ?? {};
+        for (const [name, child] of Object.entries(children)) {
+          const fullPath = `${curr === '/' ? '' : curr}/${name}`;
+          if (fsMap[fullPath]) {
+            const subDir = fsMap[fullPath]!;
+            items.push({ path: fullPath, name, type: 'dir', content: '' });
+            if (subDir.restricted && !allowRoot && !st.esRoot) {
+              if (!suppressErrors) errors.push(`find: '${fullPath}': Permiso denegado`);
+            } else {
+              walk(fullPath);
+            }
+          } else {
+            const restr = Boolean(child.restricted && !allowRoot && !st.esRoot);
+            if (restr) {
+              if (!suppressErrors) errors.push(`find: '${fullPath}': Permiso denegado`);
+            } else {
+              items.push({ path: fullPath, name, type: child.type, content: child.content || '' });
+            }
+          }
+        }
+      };
+      if (!fsMap[startPath]) {
+        if (!suppressErrors) errors.push(`find: '${startPath}': No existe el directorio`);
+      } else {
+        walk(startPath);
+      }
+      return { items, errors };
     };
 
     container.innerHTML = `
       <div class="p-3 rounded bg-dark text-light border border-success font-monospace">
         <div class="small text-info mb-2">
-          Conéctate por SSH: <code>ssh invitado@server-hackaton.uptpc.edu.ve</code> • Comandos: <code>help</code>, <code>ls</code>, <code>ls -la</code>, <code>cd</code>, <code>cat</code>, <code>sudo su</code>, <code>pwd</code>, <code>exit</code>.
+          Conéctate por SSH: <code>ssh invitado@server-hackaton.uptpc.edu.ve</code> • Soporta <code>help</code>, <code>screenfetch</code>, <code>ls -la</code>, <code>cd</code>, <code>cat</code>, <code>find</code>, <code>grep</code>, <code>sudo su</code>, <code>base64 -d</code>, ↑/↓ y Tab.
         </div>
-        <div id="lab-kali-screen" class="p-3 rounded bg-black border border-secondary small mb-2" style="height:260px;overflow-y:auto;">
+        <div id="lab-kali-screen" class="p-3 rounded bg-black border border-secondary small mb-2" style="height:275px;overflow-y:auto;">
           <div class="text-success">🐉 Kali GNU/Linux Rolling — Hackathon UPTPC 2026 (Terminal aislada)</div>
-          <div class="text-secondary">Escribe <code>help</code> o <code>ssh invitado@server-hackaton.uptpc.edu.ve</code></div>
+          <div class="text-secondary">Escribe <code>help</code>, <code>screenfetch</code> o <code>ssh invitado@server-hackaton.uptpc.edu.ve</code></div>
         </div>
         <div class="input-group input-group-sm mb-3">
           <span id="lab-kali-prompt" class="input-group-text bg-black text-success border-success">hacker@kali:~$</span>
@@ -304,120 +495,327 @@ export async function renderChallengeLabModal(
     };
 
     const refreshPrompt = () => {
-      if (st.fase === 'local') promptEl.textContent = 'hacker@kali:~$';
-      else promptEl.textContent = st.esRoot ? `root@server-hackaton:${st.dirSSH}#` : `invitado@server-hackaton:${st.dirSSH}$`;
+      if (st.fase === 'local') {
+        promptEl.textContent = `hacker@kali:${st.dirLocal === '/home/hacker' ? '~' : st.dirLocal}$`;
+      } else {
+        const shortDir = st.dirSSH === '/home/invitado' || st.dirSSH === '/root' ? '~' : st.dirSSH;
+        promptEl.textContent = st.esRoot ? `root@server-hackaton:${shortDir}#` : `invitado@server-hackaton:${shortDir}$`;
+      }
+    };
+
+    const applyPipeTail = (lines: string[], pipeSeg: string | undefined): string[] => {
+      if (!pipeSeg) return lines;
+      const p = pipeSeg.trim();
+      if (p.startsWith('sort')) return [...lines].sort();
+      if (p.startsWith('wc')) return [String(lines.length)];
+      if (p.startsWith('head')) {
+        const n = Number(p.match(/-n\s*(\d+)/)?.[1] || 5);
+        return lines.slice(0, n);
+      }
+      if (p.startsWith('tail')) {
+        const n = Number(p.match(/-n\s*(\d+)/)?.[1] || 5);
+        return lines.slice(-n);
+      }
+      if (p.startsWith('grep')) {
+        const pat = p.replace(/^grep\s+(-[iv]+\s+)?/, '').replace(/['"]/g, '').toLowerCase();
+        return lines.filter((l) => l.toLowerCase().includes(pat));
+      }
+      return lines;
     };
 
     cmdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (st.histIdx > 0) {
+          st.histIdx -= 1;
+          cmdInput.value = st.history[st.histIdx] || '';
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (st.histIdx < st.history.length - 1) {
+          st.histIdx += 1;
+          cmdInput.value = st.history[st.histIdx] || '';
+        } else {
+          st.histIdx = st.history.length;
+          cmdInput.value = '';
+        }
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const val = cmdInput.value;
+        const parts = val.split(/\s+/);
+        const last = parts[parts.length - 1] || '';
+        const fsMap = st.fase === 'local' ? localFS : serverFS;
+        const curDir = st.fase === 'local' ? st.dirLocal : st.dirSSH;
+        const candidates = [
+          'help', 'screenfetch', 'neofetch', 'whoami', 'pwd', 'id', 'uname', 'hostname', 'ifconfig', 'ps',
+          'ls', 'cd', 'cat', 'find', 'locate', 'grep', 'base64', 'sudo su', 'sudo cat', 'sudo find', 'history', 'clear', 'exit',
+          ...Object.keys(fsMap[curDir]?.children ?? {}),
+        ];
+        const match = candidates.find((c) => last && c.startsWith(last));
+        if (match) {
+          parts[parts.length - 1] = match;
+          cmdInput.value = parts.join(' ');
+        }
+        return;
+      }
+
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      const raw = cmdInput.value.trim();
+      if (st.connecting) return;
+      const rawInput = cmdInput.value.trim();
       cmdInput.value = '';
-      if (!raw) return;
-      appendOut(`${promptEl.textContent} ${raw}`, 'text-secondary');
+      if (!rawInput) return;
 
-      const [cmd, ...rest] = raw.split(/\s+/);
+      st.history.push(rawInput);
+      st.histIdx = st.history.length;
+      appendOut(`${promptEl.textContent} ${rawInput}`, 'text-secondary');
+
+      const suppressErr = rawInput.includes('2>/dev/null');
+      const cleanedRaw = rawInput.replace(/2>\/dev\/null/g, '').trim();
+      const [mainRaw, pipeRaw] = cleanedRaw.split(/\s*\|\s*/);
+      let raw = (mainRaw || '').trim();
+
+      let viaSudo = false;
+      if (/^sudo\s+/i.test(raw) && !/^sudo\s+(su|-s|-i)$/i.test(raw)) {
+        viaSudo = true;
+        raw = raw.replace(/^sudo\s+/i, '').trim();
+      }
+
+      const [cmdRaw = '', ...rest] = raw.split(/\s+/);
+      const cmd = cmdRaw.toLowerCase();
       const arg = rest.join(' ');
 
-      if (cmd === 'clear') {
+      if (cmd === 'clear' || cmd === 'cls') {
         screen.innerHTML = '';
         return;
       }
-      if (cmd === 'help') {
-        appendOut('Comandos: ssh invitado@server-hackaton.uptpc.edu.ve, ls, ls -la, cd <dir>, cat <archivo>, pwd, sudo su, whoami, clear, exit', 'text-info');
+      if (cmd === 'history') {
+        appendOut(st.history.slice(-15).map((h, i) => `${String(i + 1).padStart(4)}  ${h}`).join('\n'), 'text-secondary');
         return;
       }
-      if (st.fase === 'local') {
-        if (cmd === 'ssh' && arg.includes('server-hackaton.uptpc.edu.ve')) {
-          st.fase = 'remote';
-          st.dirSSH = '/var/www/html';
-          st.esRoot = false;
-          appendOut('Conectado por SSH a invitado@server-hackaton.uptpc.edu.ve', 'text-success');
-          refreshPrompt();
-        } else if (cmd === 'whoami') {
-          appendOut('hacker');
-        } else if (cmd === 'ls') {
-          appendOut('wordlists/  exploits/  notes.txt');
-        } else {
-          appendOut(`Conéctate primero con: ssh invitado@server-hackaton.uptpc.edu.ve`, 'text-warning');
-        }
+      if (cmd === 'help') {
+        appendOut(
+          st.fase === 'local'
+            ? 'Local (Kali): ssh invitado@server-hackaton.uptpc.edu.ve, ls [-la], cd, cat, find, screenfetch, whoami, id, pwd, clear'
+            : 'SSH Remoto: ls [-la], cd, cat <archivo>, sudo su, sudo cat <archivo>, find [ruta] [-name pat], locate, grep, base64 -d, screenfetch, id, ps [aux], uname -a, ifconfig, history, exit, clear',
+          'text-info'
+        );
         return;
       }
 
-      // Remote SSH phase
-      if (cmd === 'exit') {
-        if (st.esRoot) {
-          st.esRoot = false;
-          appendOut('Cerrada sesión root.', 'text-warning');
-        } else {
-          st.fase = 'local';
-          appendOut('Conexión SSH cerrada.', 'text-warning');
+      const activeFS = st.fase === 'local' ? localFS : serverFS;
+      const curDir = st.fase === 'local' ? st.dirLocal : st.dirSSH;
+
+      if (st.fase === 'local') {
+        if (cmd === 'ssh' && arg.includes('server-hackaton.uptpc.edu.ve')) {
+          st.connecting = true;
+          appendOut('SSH: Resolviendo server-hackaton.uptpc.edu.ve:22 ...', 'text-secondary');
+          const t1 = window.setTimeout(() => {
+            appendOut('Warning: Permanently added server-hackaton.uptpc.edu.ve (ECDSA).', 'text-warning');
+          }, 350);
+          const t2 = window.setTimeout(() => {
+            st.connecting = false;
+            st.fase = 'remote';
+            st.dirSSH = '/var/www/html';
+            st.esRoot = false;
+            appendOut('╔══════════════════════════════════════════════════════╗', 'text-success');
+            appendOut('║ SERVIDOR UPTPC — Debian GNU/Linux 12 (bookworm)     ║', 'text-success');
+            appendOut('╚══════════════════════════════════════════════════════╝', 'text-success');
+            refreshPrompt();
+          }, 750);
+          registerCleanup(() => {
+            window.clearTimeout(t1);
+            window.clearTimeout(t2);
+          });
+          return;
         }
-        refreshPrompt();
-        return;
+        if (cmd === 'screenfetch' || cmd === 'neofetch') {
+          appendOut('Kali GNU/Linux Rolling • Host: kali-ctf • Usuario: hacker • IP: 192.168.1.42', 'text-info');
+          return;
+        }
+        if (cmd === 'whoami') { appendOut('hacker'); return; }
+        if (cmd === 'id') { appendOut('uid=1000(hacker) gid=1000(hacker) grupos=1000(hacker)'); return; }
+        if (cmd === 'pwd') { appendOut(st.dirLocal); return; }
+        if (cmd === 'uname') { appendOut('Linux kali 6.1.0-kali9-amd64 x86_64 GNU/Linux'); return; }
       }
-      if (cmd === 'whoami') {
-        appendOut(st.esRoot ? 'root' : 'invitado');
-        return;
+
+      if (st.fase === 'remote') {
+        if (cmd === 'exit' || cmd === 'logout') {
+          if (st.esRoot) {
+            st.esRoot = false;
+            st.dirSSH = '/var/www/html';
+            appendOut('Cerrada sesión root.', 'text-warning');
+          } else {
+            st.fase = 'local';
+            appendOut('Conexión SSH a server-hackaton.uptpc.edu.ve cerrada.', 'text-warning');
+          }
+          refreshPrompt();
+          return;
+        }
+        if (cmd === 'whoami') { appendOut(viaSudo || st.esRoot ? 'root' : 'invitado', 'text-success'); return; }
+        if (cmd === 'id') {
+          appendOut(
+            viaSudo || st.esRoot
+              ? 'uid=0(root) gid=0(root) grupos=0(root)'
+              : 'uid=1001(invitado) gid=1001(invitado) grupos=1001(invitado),27(sudo)',
+            'text-success'
+          );
+          return;
+        }
+        if (cmd === 'pwd') { appendOut(st.dirSSH); return; }
+        if (cmd === 'hostname') { appendOut('server-hackaton.uptpc.edu.ve'); return; }
+        if (cmd === 'uname') {
+          appendOut(
+            arg.includes('-a') || arg.includes('-r')
+              ? 'Linux server-hackaton 6.1.0-kali9-amd64 #1 SMP Debian 12 x86_64 GNU/Linux'
+              : 'Linux'
+          );
+          return;
+        }
+        if (cmd === 'ifconfig' || cmd === 'ip') {
+          appendOut('eth0: inet 10.10.0.1 netmask 255.255.255.0\nlo:   inet 127.0.0.1 netmask 255.0.0.0', 'text-info');
+          return;
+        }
+        if (cmd === 'ps') {
+          const basePs = ['  PID TTY          TIME CMD', ' 1024 pts/0    00:00:00 sshd', ' 1105 pts/0    00:00:00 bash'];
+          if (st.esRoot || arg.includes('aux')) {
+            basePs.push('    1 ?        00:00:01 systemd', '  612 ?        00:00:02 apache2');
+          }
+          appendOut(applyPipeTail(basePs, pipeRaw).join('\n'));
+          return;
+        }
+        if (cmd === 'screenfetch' || cmd === 'neofetch') {
+          appendOut('invitado@server-hackaton • Debian GNU/Linux 12 • Kernel 6.1.0-kali9-amd64 • IP: 10.10.0.1', 'text-info');
+          return;
+        }
+        if (cmd === 'rm' || cmd === 'cp' || cmd === 'mv' || cmd === 'dd') {
+          appendOut(`Permiso denegado: ${cmd} deshabilitado por política del Hackatón.`, 'text-danger');
+          return;
+        }
+        if (cleanedRaw === 'sudo su' || cleanedRaw === 'sudo -s' || cleanedRaw === 'sudo -i' || cleanedRaw === 'su root' || cmd === 'su') {
+          st.esRoot = true;
+          st.dirSSH = '/root';
+          appendOut('🔓 Privilegios elevados a ROOT. Pista: explora /etc/secret_vault/', 'text-success');
+          refreshPrompt();
+          return;
+        }
+        if (cmd === 'echo') {
+          if (pipeRaw && pipeRaw.includes('base64')) {
+            const b64 = arg.match(/([A-Za-z0-9+/=]{8,})/)?.[1] || '';
+            try { appendOut(window.atob(b64), 'text-success'); return; } catch {}
+          }
+          appendOut(arg.replace(/^["']|["']$/g, ''));
+          return;
+        }
+        if (cmd === 'base64') {
+          const b64 = arg.replace(/-d|--decode/gi, '').trim() || 'RkxBR3tTRVJWRVJfVEVSTUlOQUxfTUFTVEVSXzIwMjZ9';
+          try { appendOut(window.atob(b64), 'text-success'); } catch { appendOut('base64: formato inválido', 'text-danger'); }
+          return;
+        }
       }
-      if (cmd === 'pwd') {
-        appendOut(st.dirSSH);
-        return;
-      }
-      if (cmd === 'rm' || cmd === 'cp') {
-        appendOut(`Permiso denegado: ${cmd} deshabilitado por política del Hackatón.`, 'text-danger');
-        return;
-      }
-      if (raw === 'sudo su' || raw === 'sudo -s' || raw === 'su root') {
-        st.esRoot = true;
-        appendOut('🔓 Privilegios elevados a root.', 'text-success');
-        refreshPrompt();
-        return;
-      }
+
+      // Shared FS commands: cd, ls, cat, find, locate, grep, or shorthand *.txt
       if (cmd === 'cd') {
-        const target = normPath(arg || '~');
-        const node = serverFS[target];
+        const target = normPath(arg || '~', activeFS, curDir);
+        const node = activeFS[target];
         if (!node || node.type !== 'dir') {
           appendOut(`bash: cd: ${arg}: No existe el directorio`, 'text-danger');
           return;
         }
-        if (node.restricted && !st.esRoot) {
+        if (node.restricted && !st.esRoot && !viaSudo) {
           appendOut(`bash: cd: ${target}: Permiso denegado (requiere root: sudo su)`, 'text-danger');
           return;
         }
-        st.dirSSH = target;
+        if (st.fase === 'local') st.dirLocal = target;
+        else st.dirSSH = target;
         refreshPrompt();
         return;
       }
+
       if (cmd === 'ls') {
-        const showHidden = raw.includes('-a') || raw.includes('-la');
-        const dirNode = serverFS[st.dirSSH];
-        const items = Object.keys(dirNode?.children ?? {}).filter((k) => showHidden || !k.startsWith('.'));
-        appendOut(items.join('   ') || '(vacío)', 'text-info');
-        return;
-      }
-      if (cmd === 'cat') {
-        if (!arg) {
-          appendOut('Uso: cat <archivo>', 'text-warning');
+        const flags = rest.filter((r) => r.startsWith('-')).join('');
+        const pathArg = rest.find((r) => !r.startsWith('-')) || '.';
+        const showHidden = flags.includes('a');
+        const longFmt = flags.includes('l');
+        const targetDir = normPath(pathArg, activeFS, curDir);
+        const dirNode = activeFS[targetDir];
+        if (!dirNode) { appendOut(`ls: no se puede acceder a '${pathArg}': No existe`, 'text-danger'); return; }
+        if (dirNode.restricted && !st.esRoot && !viaSudo) {
+          appendOut(`ls: '${targetDir}': Permiso denegado (usa sudo su)`, 'text-danger');
           return;
         }
-        const full = normPath(arg);
+        const entries = Object.entries(dirNode.children ?? {}).filter(([k]) => showHidden || !k.startsWith('.'));
+        const lines = entries.map(([name, ch]) =>
+          longFmt
+            ? `${ch.type === 'dir' ? (ch.restricted ? 'drwx------' : 'drwxr-xr-x') : ch.restricted ? '-rw-------' : '-rw-r--r--'}  ${(ch.owner || 'root').padEnd(8)} ${(ch.size || '100B').padStart(6)} ${name}`
+            : name
+        );
+        appendOut(applyPipeTail(lines, pipeRaw).join(longFmt ? '\n' : '   ') || '(vacío)', 'text-info');
+        return;
+      }
+
+      if (cmd === 'cat' || (cmd.endsWith('.txt') && rest.length === 0)) {
+        const targetRaw = cmd === 'cat' ? arg : cmdRaw;
+        if (!targetRaw) { appendOut('Uso: cat <archivo>', 'text-warning'); return; }
+        const full = normPath(targetRaw, activeFS, curDir);
         const lastSlash = full.lastIndexOf('/');
         const parent = full.slice(0, lastSlash) || '/';
         const fileName = full.slice(lastSlash + 1);
-        const dirNode = serverFS[parent];
+        const dirNode = activeFS[parent];
         const fileNode = dirNode?.children?.[fileName];
         if (!fileNode || fileNode.type !== 'file') {
-          appendOut(`cat: ${arg}: Archivo no encontrado`, 'text-danger');
+          appendOut(`cat: ${targetRaw}: Archivo no encontrado`, 'text-danger');
           return;
         }
-        if ((fileNode.restricted || dirNode?.restricted) && !st.esRoot) {
-          appendOut(`cat: ${arg}: Permiso denegado (usa sudo su)`, 'text-danger');
+        if ((fileNode.restricted || dirNode?.restricted) && !st.esRoot && !viaSudo) {
+          appendOut(`cat: ${targetRaw}: Permiso denegado (usa sudo su o sudo cat)`, 'text-danger');
           return;
         }
-        appendOut(fileNode.content || '', 'text-warning');
+        const outLines = applyPipeTail((fileNode.content || '').split('\n'), pipeRaw);
+        appendOut(outLines.join('\n'), 'text-warning');
         return;
       }
+
+      if (cmd === 'find') {
+        const searchStart = rest[0] && !rest[0].startsWith('-') ? normPath(rest[0], activeFS, curDir) : curDir;
+        const nameIdx = rest.indexOf('-name');
+        const nameFilter = nameIdx >= 0 && rest[nameIdx + 1] ? rest[nameIdx + 1]!.replace(/['"*]/g, '').toLowerCase() : '';
+        const { items, errors } = collectItems(activeFS, searchStart, viaSudo, suppressErr);
+        const matched = items.filter((it) => !nameFilter || it.name.toLowerCase().includes(nameFilter)).map((it) => it.path);
+        const allOut = [...applyPipeTail(matched, pipeRaw), ...(suppressErr ? [] : errors)];
+        appendOut(allOut.join('\n') || '(sin resultados)', 'text-info');
+        return;
+      }
+
+      if (cmd === 'locate') {
+        if (!arg) { appendOut('Uso: locate <patron>', 'text-warning'); return; }
+        const pat = arg.toLowerCase();
+        const { items } = collectItems(activeFS, '/', st.esRoot || viaSudo, true);
+        const paths = items.filter((it) => it.path.toLowerCase().includes(pat)).map((it) => it.path);
+        appendOut(applyPipeTail(paths, pipeRaw).join('\n') || '(sin coincidencias)', 'text-info');
+        return;
+      }
+
+      if (cmd === 'grep') {
+        const parts = rest.filter((r) => !r.startsWith('-'));
+        const pat = (parts[0] || '').replace(/['"]/g, '').toLowerCase();
+        if (!pat) { appendOut('Uso: grep <patron> [archivo]', 'text-warning'); return; }
+        const { items } = collectItems(activeFS, parts[1] ? normPath(parts[1], activeFS, curDir) : curDir, st.esRoot || viaSudo, true);
+        const hits: string[] = [];
+        for (const it of items) {
+          if (it.type !== 'file') continue;
+          for (const line of it.content.split('\n')) {
+            if (line.toLowerCase().includes(pat)) hits.push(`${it.path}:${line}`);
+          }
+        }
+        appendOut(applyPipeTail(hits, pipeRaw).join('\n') || '(sin coincidencias)', 'text-info');
+        return;
+      }
+
       appendOut(`bash: ${cmd}: comando no encontrado (prueba help)`, 'text-danger');
     });
 
@@ -446,7 +844,10 @@ export async function renderChallengeLabModal(
     const endpointBase = `${window.location.origin}/olimpiadas/api${apiLabBase}/api-vulnerable`;
     container.innerHTML = `
       <div class="p-3 rounded bg-dark text-success border border-success font-monospace">
-        <div class="small mb-2 text-info">Base URL: <code>${esc(endpointBase)}?ruta=</code></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div class="small text-info">Base URL: <code>${esc(endpointBase)}?ruta=</code></div>
+          <button type="button" id="lab-api-reset-btn" class="btn btn-xs btn-outline-danger">🔄 Restablecer Usuarios</button>
+        </div>
         <div class="row g-2 mb-3">
           <div class="col-md-6">
             <div class="p-2 rounded bg-black border border-secondary h-100">
@@ -468,10 +869,36 @@ export async function renderChallengeLabModal(
               <pre id="lab-api-login-out" class="small text-info mt-2 mb-0" style="max-height:110px;overflow:auto;"></pre>
             </div>
           </div>
+          <div class="col-md-6">
+            <div class="p-2 rounded bg-black border border-secondary h-100">
+              <div class="small fw-bold mb-2"><span class="badge bg-info text-dark">PUT</span> /usuario?id= (Modificar Rol)</div>
+              <div class="d-flex gap-1 mb-2">
+                <input type="number" id="lab-api-put-id" class="form-control form-control-sm bg-dark text-success border-secondary" placeholder="ID" value="2" style="max-width:75px;">
+                <input type="text" id="lab-api-put-rol" class="form-control form-control-sm bg-dark text-success border-secondary" placeholder="nuevo rol (ej: admin)" value="admin">
+                <button type="button" id="lab-api-put-btn" class="btn btn-xs btn-outline-info">PUT</button>
+              </div>
+              <pre id="lab-api-put-out" class="small text-light mb-0" style="max-height:90px;overflow:auto;"></pre>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="p-2 rounded bg-black border border-secondary h-100">
+              <div class="small fw-bold mb-2"><span class="badge bg-danger">DELETE</span> /usuario?id= (Eliminar)</div>
+              <div class="d-flex gap-1 mb-2">
+                <input type="number" id="lab-api-del-id" class="form-control form-control-sm bg-dark text-success border-secondary" placeholder="ID a eliminar" value="4">
+                <button type="button" id="lab-api-del-btn" class="btn btn-xs btn-outline-danger">DELETE</button>
+              </div>
+              <pre id="lab-api-del-out" class="small text-light mb-0" style="max-height:90px;overflow:auto;"></pre>
+            </div>
+          </div>
         </div>
-        <div class="small text-secondary">
-          Pista: El parámetro JSON <code>nombre</code> en <code>POST /login</code> no filtra comillas simples ni condiciones lógicas booleanas.
-        </div>
+        <details class="small text-secondary border border-secondary rounded p-2 bg-black">
+          <summary class="text-info fw-bold" style="cursor:pointer;">💡 Pistas de laboratorio API REST</summary>
+          <ul class="mt-2 mb-0 ps-3">
+            <li>Enumera usuarios con <code>GET ?ruta=usuarios</code> y examina credenciales expuestas.</li>
+            <li><code>POST ?ruta=login</code> evalúa condiciones booleanas o comillas sin sanitizar en <code>nombre</code> (ej. payloads clásicos con <code>'</code> u <code>OR</code>).</li>
+            <li>También puedes modificar roles sin autenticación usando <code>PUT ?ruta=usuario&amp;id=2</code> o borrar registros con <code>DELETE</code>.</li>
+          </ul>
+        </details>
       </div>
     `;
     const runApi = async (method: string, ruta: string, body?: unknown, id?: string) => {
@@ -485,6 +912,21 @@ export async function renderChallengeLabModal(
     document.getElementById('lab-api-get-one')?.addEventListener('click', async () => {
       const id = (document.getElementById('lab-api-get-id') as HTMLInputElement).value || '1';
       const data = await runApi('GET', 'usuario', undefined, id);
+      document.getElementById('lab-api-get-out')!.textContent = JSON.stringify(data, null, 2);
+    });
+    document.getElementById('lab-api-put-btn')?.addEventListener('click', async () => {
+      const id = (document.getElementById('lab-api-put-id') as HTMLInputElement).value || '1';
+      const rol = (document.getElementById('lab-api-put-rol') as HTMLInputElement).value.trim();
+      const data = await runApi('PUT', 'usuario', { rol }, id);
+      document.getElementById('lab-api-put-out')!.textContent = JSON.stringify(data, null, 2);
+    });
+    document.getElementById('lab-api-del-btn')?.addEventListener('click', async () => {
+      const id = (document.getElementById('lab-api-del-id') as HTMLInputElement).value || '1';
+      const data = await runApi('DELETE', 'usuario', undefined, id);
+      document.getElementById('lab-api-del-out')!.textContent = JSON.stringify(data, null, 2);
+    });
+    document.getElementById('lab-api-reset-btn')?.addEventListener('click', async () => {
+      const data = await runApi('POST', 'reset');
       document.getElementById('lab-api-get-out')!.textContent = JSON.stringify(data, null, 2);
     });
     document.getElementById('lab-api-login-btn')?.addEventListener('click', async () => {
@@ -541,15 +983,21 @@ export async function renderChallengeLabModal(
   // -----------------------------------------------------------------------
   if (slug === 'biometrico') {
     const seq: number[] = [];
+    let localLockSeconds = 0;
+    let lockTickHandle: number | null = null;
     container.innerHTML = `
       <div class="p-3 rounded bg-dark text-light border border-info text-center font-monospace">
+        <div class="small text-secondary mb-2">🕵️ Nota del Espía: El código Morse oculta 9 dígitos con repeticiones válidas. Teclas: <code>1-9</code>, <code>Backspace</code>, <code>C/Esc</code>, <code>Enter</code>.</div>
         <div class="small p-2 rounded bg-black border border-warning text-warning mb-3" style="letter-spacing:3px;">
           ..... ..--- .---- ....- ..... -.... ----. ---.. .....
         </div>
         <div class="d-grid gap-2 mx-auto mb-3" style="grid-template-columns: repeat(3, 1fr); max-width: 240px;">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9]
             .map(
-              (n) => `<button type="button" class="btn btn-outline-info fw-bold py-3 js-bio-node" data-n="${n}">${n}</button>`
+              (n) => `<button type="button" class="btn btn-outline-info fw-bold py-3 position-relative js-bio-node" data-n="${n}">
+                        ${n}
+                        <span class="badge bg-warning text-dark position-absolute top-0 end-0 m-1 d-none js-bio-order" style="font-size:0.65rem;"></span>
+                      </button>`
             )
             .join('')}
         </div>
@@ -560,6 +1008,9 @@ export async function renderChallengeLabModal(
           <button type="button" id="lab-bio-submit" class="btn btn-sm btn-info fw-bold">Verificar Patrón</button>
         </div>
         <div id="lab-bio-status" class="small text-secondary mb-2"></div>
+        <div class="progress bg-black d-none mb-2" id="lab-bio-lock-bar-wrap" style="height: 8px;">
+          <div id="lab-bio-lock-bar" class="progress-bar bg-danger" style="width: 100%;"></div>
+        </div>
         <div id="lab-bio-result"></div>
       </div>
     `;
@@ -567,10 +1018,43 @@ export async function renderChallengeLabModal(
     const seqEl = document.getElementById('lab-bio-seq')!;
     const statusEl = document.getElementById('lab-bio-status')!;
     const resEl = document.getElementById('lab-bio-result')!;
+    const lockBarWrap = document.getElementById('lab-bio-lock-bar-wrap')!;
+    const lockBar = document.getElementById('lab-bio-lock-bar')!;
     const submitBtn = document.getElementById('lab-bio-submit') as HTMLButtonElement;
+    const nodeBtns = Array.from(container.querySelectorAll<HTMLButtonElement>('.js-bio-node'));
 
     const renderSeq = () => {
       seqEl.textContent = seq.length > 0 ? seq.join(' → ') : 'Toca los nodos en orden (1-9)';
+      for (const b of nodeBtns) {
+        const val = Number(b.dataset.n);
+        const orders: number[] = [];
+        seq.forEach((sVal, i) => {
+          if (sVal === val) orders.push(i + 1);
+        });
+        const orderBadge = b.querySelector('.js-bio-order') as HTMLElement | null;
+        const selected = orders.length > 0;
+        b.classList.toggle('btn-info', selected);
+        b.classList.toggle('text-dark', selected);
+        b.classList.toggle('btn-outline-info', !selected);
+        b.style.boxShadow = selected ? '0 0 12px rgba(13,202,240,0.7)' : '';
+        if (orderBadge) {
+          orderBadge.classList.toggle('d-none', !selected);
+          orderBadge.textContent = orders.join(',');
+        }
+      }
+    };
+
+    const updateLockUI = (intentosText?: string) => {
+      if (localLockSeconds > 0) {
+        submitBtn.disabled = true;
+        lockBarWrap.classList.remove('d-none');
+        lockBar.style.width = `${Math.min(100, Math.round((localLockSeconds / 15) * 100))}%`;
+        statusEl.textContent = `🔒 Sistema bloqueado (${localLockSeconds}s restantes)`;
+      } else {
+        submitBtn.disabled = false;
+        lockBarWrap.classList.add('d-none');
+        if (intentosText) statusEl.textContent = intentosText;
+      }
     };
 
     const syncLockStatus = async () => {
@@ -578,20 +1062,19 @@ export async function renderChallengeLabModal(
         const st = await apiRequest<{ intentos: number; bloqueado: boolean; tiempoRestante: number }>(
           `${apiLabBase}/biometrico/estado`
         );
-        submitBtn.disabled = st.bloqueado;
-        statusEl.textContent = st.bloqueado
-          ? `🔒 Sistema bloqueado (${st.tiempoRestante}s restantes)`
-          : `Intentos fallidos: ${st.intentos}/3`;
+        localLockSeconds = st.bloqueado ? Math.max(1, st.tiempoRestante) : 0;
+        updateLockUI(`Intentos fallidos: ${st.intentos}/3`);
       } catch {}
     };
 
-    container.querySelectorAll<HTMLButtonElement>('.js-bio-node').forEach((b) => {
-      b.addEventListener('click', () => {
-        if (seq.length < 20) {
-          seq.push(Number(b.dataset.n));
-          renderSeq();
-        }
-      });
+    const pushDigit = (digit: number) => {
+      if (localLockSeconds > 0 || seq.length >= 20) return;
+      seq.push(digit);
+      renderSeq();
+    };
+
+    nodeBtns.forEach((b) => {
+      b.addEventListener('click', () => pushDigit(Number(b.dataset.n)));
     });
     document.getElementById('lab-bio-undo')?.addEventListener('click', () => {
       seq.pop();
@@ -601,7 +1084,9 @@ export async function renderChallengeLabModal(
       seq.length = 0;
       renderSeq();
     });
-    submitBtn.addEventListener('click', async () => {
+
+    const submitPattern = async () => {
+      if (localLockSeconds > 0 || seq.length === 0) return;
       try {
         const res = await apiRequest<{
           exito: boolean;
@@ -620,11 +1105,42 @@ export async function renderChallengeLabModal(
       } catch (err) {
         resEl.innerHTML = `<div class="alert alert-danger small mb-0">${esc(err instanceof Error ? err.message : 'Error')}</div>`;
       }
-    });
+    };
+    submitBtn.addEventListener('click', () => void submitPattern());
+
+    const keyHandler = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        pushDigit(Number(e.key));
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        seq.pop();
+        renderSeq();
+      } else if (e.key === 'Escape' || e.key.toLowerCase() === 'c') {
+        seq.length = 0;
+        renderSeq();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        void submitPattern();
+      }
+    };
+    document.addEventListener('keydown', keyHandler);
+    registerCleanup(() => document.removeEventListener('keydown', keyHandler));
 
     void syncLockStatus();
-    const lockPoll = window.setInterval(() => void syncLockStatus(), 3000);
-    registerCleanup(() => window.clearInterval(lockPoll));
+    lockTickHandle = window.setInterval(() => {
+      if (localLockSeconds > 0) {
+        localLockSeconds -= 1;
+        updateLockUI();
+        if (localLockSeconds === 0) void syncLockStatus();
+      }
+    }, 1000);
+    const lockPoll = window.setInterval(() => void syncLockStatus(), 5000);
+    registerCleanup(() => {
+      if (lockTickHandle !== null) window.clearInterval(lockTickHandle);
+      window.clearInterval(lockPoll);
+    });
     return () => cleanupCallbacks.forEach((f) => f());
   }
 
@@ -632,6 +1148,20 @@ export async function renderChallengeLabModal(
   // #9 BANCO HACK CSRF (2026)
   // -----------------------------------------------------------------------
   if (slug === 'xxe') {
+    let bankTimerHandle: number | null = null;
+    let resetCountdownHandle: number | null = null;
+    const clearBankTimers = () => {
+      if (bankTimerHandle !== null) {
+        window.clearInterval(bankTimerHandle);
+        bankTimerHandle = null;
+      }
+      if (resetCountdownHandle !== null) {
+        window.clearInterval(resetCountdownHandle);
+        resetCountdownHandle = null;
+      }
+    };
+    registerCleanup(clearBankTimers);
+
     const renderBankView = (payload: {
       state: {
         usuarioActual: string | null;
@@ -648,7 +1178,10 @@ export async function renderChallengeLabModal(
       tipoMensaje: string;
       confirmationUrl?: string;
     }) => {
+      clearBankTimers();
       const s = payload.state;
+      let penSec = payload.penalizado ? Math.max(0, payload.tiempoPenalizacion) : 0;
+      const pct = Math.min(100, Math.round((s.totalVulnerado / 800000) * 100));
       const msgCls =
         payload.tipoMensaje === 'error'
           ? 'danger'
@@ -666,19 +1199,47 @@ export async function renderChallengeLabModal(
            </div>`
         : '';
 
+      const destOptions =
+        s.usuarioActual === 'mrbeast'
+          ? '<option value="hacker">Hacker (@hacker)</option>'
+          : '<option value="mrbeast">Mr. Beast (@mrbeast)</option>';
+
+      const historyRows = s.transferencias
+        .slice()
+        .reverse()
+        .slice(0, 12)
+        .map(
+          (t) => `
+            <tr>
+              <td class="small font-monospace">${esc(t.origen)} → ${esc(t.destino)}</td>
+              <td class="small text-end fw-semibold">$${Number(t.monto).toLocaleString()}</td>
+              <td class="small"><span class="badge text-bg-${t.estado === 'VULNERADO' ? 'info' : t.estado === 'PENALIZADO' ? 'danger' : 'secondary'}">${esc(t.estado)}</span></td>
+            </tr>
+          `
+        )
+        .join('');
+
       container.innerHTML = `
         <div class="p-3 rounded bg-white text-dark border">
           <div class="d-flex justify-content-between align-items-center p-2 rounded text-white mb-3" style="background:#002147;">
             <strong>🏦 BANCO HACK</strong>
             <span class="small">Progreso vulnerado: <strong>$${s.totalVulnerado.toLocaleString()} / $800,000</strong> (${payload.partesObtenidas}/5)</span>
           </div>
+          <div class="mb-3">
+            <div class="d-flex justify-content-between small text-muted mb-1">
+              ${[1, 2, 3, 4, 5].map((et) => `<span class="${payload.partesObtenidas >= et ? 'text-primary fw-bold' : ''}">Etapa ${et}</span>`).join('')}
+            </div>
+            <div class="progress" style="height: 10px;">
+              <div class="progress-bar bg-primary" style="width:${pct}%"></div>
+            </div>
+          </div>
           <div class="alert alert-dark font-monospace small text-center mb-3">
             Bandera progresiva: <strong>${esc(payload.flagParcial)}</strong>
           </div>
           ${payload.mensaje ? `<div class="alert alert-${msgCls} small mb-3">${esc(payload.mensaje)}</div>` : ''}
           ${
-            payload.penalizado
-              ? `<div class="alert alert-danger fw-bold text-center mb-3">⛔ CUENTA BLOQUEADA POR ${payload.tiempoPenalizacion}s</div>`
+            penSec > 0
+              ? `<div id="lab-bank-penalty-banner" class="alert alert-danger fw-bold text-center mb-3">⛔ CUENTA BLOQUEADA POR <span id="lab-bank-pen-sec">${penSec}</span>s</div>`
               : ''
           }
           ${confirmBlock}
@@ -701,14 +1262,29 @@ export async function renderChallengeLabModal(
                    <div class="row g-2">
                      <div class="col-sm-5">
                        <select id="lab-bank-dest" class="form-select form-select-sm" required>
-                         <option value="mrbeast">Mr. Beast (@mrbeast)</option>
+                         <option value="">Selecciona destinatario...</option>
+                         ${destOptions}
                        </select>
                      </div>
                      <div class="col-sm-4"><input type="number" id="lab-bank-monto" class="form-control form-control-sm" min="1" value="160000" required></div>
-                     <div class="col-sm-3"><button type="submit" class="btn btn-sm btn-primary w-100" ${payload.penalizado ? 'disabled' : ''}>Preparar GET</button></div>
+                     <div class="col-sm-3"><button type="submit" id="lab-bank-transfer-btn" class="btn btn-sm btn-primary w-100" ${penSec > 0 ? 'disabled' : ''}>Preparar GET</button></div>
                    </div>
                  </form>`
           }
+          ${
+            historyRows
+              ? `<div class="mb-3">
+                   <div class="small fw-bold text-secondary mb-1">📜 Historial de transferencias</div>
+                   <div class="table-responsive" style="max-height:140px;">
+                     <table class="table table-sm table-striped mb-0">
+                       <thead><tr><th>Ruta</th><th class="text-end">Monto</th><th>Estado</th></tr></thead>
+                       <tbody>${historyRows}</tbody>
+                     </table>
+                   </div>
+                 </div>`
+              : ''
+          }
+          <div id="lab-bank-reset-countdown" class="small text-warning fw-bold d-none mb-2"></div>
           <div class="d-flex justify-content-between">
             ${s.usuarioActual ? `<button type="button" id="lab-bank-logout" class="btn btn-xs btn-outline-secondary">Cerrar sesión banco</button>` : '<span></span>'}
             <button type="button" id="lab-bank-reset" class="btn btn-xs btn-outline-danger">Reiniciar Desafío (-15s)</button>
@@ -718,6 +1294,21 @@ export async function renderChallengeLabModal(
 
       if (s.flagRevelada && payload.flagParcial.startsWith('FLAG{')) {
         ctx.onFlagSolvedOrFound?.(payload.flagParcial);
+      }
+
+      if (penSec > 0) {
+        bankTimerHandle = window.setInterval(() => {
+          penSec -= 1;
+          const span = document.getElementById('lab-bank-pen-sec');
+          if (span) span.textContent = String(Math.max(0, penSec));
+          if (penSec <= 0) {
+            clearBankTimers();
+            const ban = document.getElementById('lab-bank-penalty-banner');
+            ban?.remove();
+            const btn = document.getElementById('lab-bank-transfer-btn') as HTMLButtonElement | null;
+            if (btn) btn.disabled = false;
+          }
+        }, 1000);
       }
 
       document.getElementById('lab-bank-login')?.addEventListener('submit', async (e) => {
@@ -740,8 +1331,26 @@ export async function renderChallengeLabModal(
       document.getElementById('lab-bank-logout')?.addEventListener('click', async () => {
         renderBankView(await apiRequest(`${apiLabBase}/robo-banco`, { method: 'POST', body: { action: 'logout' } }));
       });
-      document.getElementById('lab-bank-reset')?.addEventListener('click', async () => {
-        renderBankView(await apiRequest(`${apiLabBase}/robo-banco`, { method: 'POST', body: { action: 'reset' } }));
+      document.getElementById('lab-bank-reset')?.addEventListener('click', () => {
+        const resetBtn = document.getElementById('lab-bank-reset') as HTMLButtonElement | null;
+        const cdEl = document.getElementById('lab-bank-reset-countdown');
+        if (!resetBtn || resetCountdownHandle !== null) return;
+        let waitSec = 15;
+        resetBtn.disabled = true;
+        if (cdEl) {
+          cdEl.classList.remove('d-none');
+          cdEl.textContent = `⏳ Reiniciando Banco HACK en ${waitSec}s...`;
+        }
+        resetCountdownHandle = window.setInterval(() => {
+          waitSec -= 1;
+          if (cdEl) cdEl.textContent = `⏳ Reiniciando Banco HACK en ${Math.max(0, waitSec)}s...`;
+          if (waitSec <= 0) {
+            clearBankTimers();
+            void apiRequest(`${apiLabBase}/robo-banco`, { method: 'POST', body: { action: 'reset' } }).then((d) =>
+              renderBankView(d as Parameters<typeof renderBankView>[0])
+            );
+          }
+        }, 1000);
       });
     };
 
@@ -765,11 +1374,20 @@ export async function renderChallengeLabModal(
       flagObtenida: boolean;
       flag?: string;
       tiempoRestante: number;
+      historialCodigos?: Array<{ codigo: string; hora: string }>;
       mensaje: string;
       tipoMensaje: string;
     }) => {
       if (timerHandle !== null) window.clearInterval(timerHandle);
       let rem = data.tiempoRestante;
+      const done = Boolean(data.flagObtenida);
+      const historyList = (data.historialCodigos ?? [])
+        .map(
+          (h) =>
+            `<li class="d-flex justify-content-between font-monospace small border-bottom border-secondary-subtle py-1"><span>${esc(h.codigo)}</span><span class="text-muted">${esc(h.hora.slice(11, 19))} UTC</span></li>`
+        )
+        .join('');
+
       container.innerHTML = `
         <div class="p-3 rounded bg-dark text-light border border-info font-monospace">
           <div class="d-flex justify-content-between align-items-center mb-3">
@@ -778,25 +1396,40 @@ export async function renderChallengeLabModal(
           </div>
           <div class="small text-secondary mb-3">
             Intentos: <strong>${data.intentos}/3</strong> • Pistas: <strong>${data.pistaActual}/5</strong> •
-            Endpoint directo: <code>/olimpiadas/api${esc(apiLabBase)}/dynamic?api_gateway=v2_token_endpoint&amp;auth=...</code>
+            Inspecciona las cabeceras HTTP en DevTools (F12 → Red) para descubrir el Gateway secreto.
           </div>
           ${data.mensaje ? `<div class="alert alert-${data.tipoMensaje === 'error' ? 'danger' : data.tipoMensaje === 'warning' ? 'warning' : 'success'} small mb-3">${esc(data.mensaje)}</div>` : ''}
-          ${data.flag ? `<div class="alert alert-success text-center fw-bold mb-3">🏆 ${esc(data.flag)}</div>` : ''}
+          ${
+            data.flag
+              ? `<div class="p-3 rounded bg-success bg-opacity-25 border border-success text-center mb-3">
+                   <div class="fw-bold text-success fs-6 mb-1">💥 ¡NÚCLEO FINAL DESBLOQUEADO!</div>
+                   <div class="fw-bold text-warning">🏆 ${esc(data.flag)}</div>
+                 </div>`
+              : ''
+          }
           <form id="lab-dyn-form" class="mb-3">
             <div class="input-group input-group-sm">
-              <input type="text" id="lab-dyn-code" class="form-control bg-black text-info border-info" placeholder="Código hex de 16 caracteres..." required>
-              <button type="submit" class="btn btn-info fw-bold">Desbloquear Núcleo</button>
+              <input type="text" id="lab-dyn-code" class="form-control bg-black text-info border-info" placeholder="Código hex de 16 caracteres..." ${done ? 'disabled' : 'required'}>
+              <button type="submit" class="btn btn-info fw-bold" ${done ? 'disabled' : ''}>Desbloquear Núcleo</button>
             </div>
           </form>
           <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" id="lab-dyn-hint" class="btn btn-xs btn-outline-warning" ${data.pistaActual >= 5 ? 'disabled' : ''}>💡 Solicitar Pista (${data.pistaActual}/5)</button>
-            <button type="button" id="lab-dyn-gw" class="btn btn-xs btn-outline-info">📡 Probar Gateway HTTP</button>
+            <button type="button" id="lab-dyn-hint" class="btn btn-xs btn-outline-warning" ${done || data.pistaActual >= 5 ? 'disabled' : ''}>💡 Solicitar Pista (${data.pistaActual}/5)</button>
+            <button type="button" id="lab-dyn-gw" class="btn btn-xs btn-outline-info" ${done ? 'disabled' : ''}>📡 Probar Gateway HTTP</button>
             <button type="button" id="lab-dyn-reset" class="btn btn-xs btn-outline-secondary">🔄 Reiniciar</button>
           </div>
           <div id="lab-dyn-gw-out"></div>
           ${
             data.pistasDesbloqueadas.length > 0
-              ? `<div class="p-2 rounded bg-black border border-warning-subtle small text-warning">${data.pistasDesbloqueadas.map((p) => `<div class="mb-1">${esc(p)}</div>`).join('')}</div>`
+              ? `<div class="p-2 rounded bg-black border border-warning-subtle small text-warning mb-2">${data.pistasDesbloqueadas.map((p) => `<div class="mb-1">${esc(p)}</div>`).join('')}</div>`
+              : ''
+          }
+          ${
+            historyList
+              ? `<div class="p-2 rounded bg-black border border-secondary-subtle small mt-2">
+                   <div class="text-muted fw-bold mb-1">🕒 Códigos Expirados (Solo referencia)</div>
+                   <ul class="list-unstyled mb-0">${historyList}</ul>
+                 </div>`
               : ''
           }
         </div>
@@ -808,6 +1441,15 @@ export async function renderChallengeLabModal(
         rem = Math.max(0, rem - 1);
         const clk = document.getElementById('lab-dyn-clock');
         if (clk) clk.textContent = formatClockSeconds(rem);
+        if (rem === 0 && !done) {
+          if (timerHandle !== null) {
+            window.clearInterval(timerHandle);
+            timerHandle = null;
+          }
+          void apiRequest(`${apiLabBase}/dynamic`).then((fresh) =>
+            renderDynamic(fresh as Parameters<typeof renderDynamic>[0])
+          );
+        }
       }, 1000);
       registerCleanup(() => {
         if (timerHandle !== null) window.clearInterval(timerHandle);

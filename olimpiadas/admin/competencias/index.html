@@ -105,6 +105,10 @@
           </div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="badge bg-dark border border-info text-info fs-6 font-monospace px-3 py-2" id="admin-ctf-clock">--:--</span>
+            <div class="input-group input-group-sm" style="width: 145px;">
+              <input type="number" id="admin-ctf-quick-dur" class="form-control bg-dark text-light border-secondary" min="1" max="480" value="80" title="Duración (min)">
+              <button type="button" id="btn-ctf-save-dur" class="btn btn-outline-info" title="Actualizar duración (1-480 min)">Min</button>
+            </div>
             <button type="button" id="btn-ctf-iniciar" class="btn btn-sm btn-success">
               <i class="bi bi-play-fill me-1"></i>Iniciar Reloj
             </button>
@@ -134,7 +138,10 @@
       <div id="admin-pane-ranking" class="uptpc-card p-3 p-md-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <h4 class="h6 fw-bold mb-0 text-neon-cyan">Ranking en Tiempo Real (Actualización cada 12 s)</h4>
-          <div class="d-flex gap-2">
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="btn-ctf-ver-podio" class="btn btn-sm btn-outline-warning">
+              <i class="bi bi-trophy-fill me-1"></i>Podio Final
+            </button>
             <button type="button" id="btn-ctf-auditorio-audio" class="btn btn-sm btn-outline-secondary">
               <i class="bi bi-volume-mute me-1"></i>Audio Auditorio OFF
             </button>
@@ -152,6 +159,7 @@
                 <th>Puntos</th>
                 <th>Banderas</th>
                 <th>Tiempo</th>
+                <th>Estado</th>
                 <th>Despliegue</th>
               </tr>
             </thead>
@@ -387,6 +395,22 @@
             <button type="submit" class="btn btn-sm btn-uptpc">Guardar Desafío</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PODIO Y RESULTADOS FINALES (PARIDAD CON equipos.php) -->
+  <div class="modal fade" id="admin-ctf-podium-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content border-warning bg-dark text-light">
+        <div class="modal-header bg-warning text-dark">
+          <h2 class="modal-title h5 fw-bold mb-0" id="admin-ctf-podium-title">🏆 Resultados Oficiales</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body p-4" id="admin-ctf-podium-body"></div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-sm btn-outline-warning" data-bs-dismiss="modal">Cerrar</button>
+        </div>
       </div>
     </div>
   </div>

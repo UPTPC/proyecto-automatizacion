@@ -290,7 +290,7 @@ export async function handleApiLabRequest(
   if (ruta === 'login' && m === 'POST') {
     const nombre = typeof body.nombre === 'string' ? body.nombre : '';
     const password = typeof body.password === 'string' ? body.password : '';
-    if (nombre.includes("'") || /\bOR\b/i.test(nombre)) {
+    if (nombre.includes("'") || /or/i.test(nombre)) {
       const { flag, isHash } = await resolveChallengeFlagFromDb(
         client,
         eventoId,
@@ -572,13 +572,18 @@ export async function handleBankAction(
     state.pendingTransfer = null;
     mensaje = 'Sesión del banco cerrada.';
   } else if (params.action === 'reset') {
+    const prevLock = state.bloqueadoHastaMs > nowMs ? state.bloqueadoHastaMs : 0;
+    const prevReason = prevLock > 0 ? state.penalizacionRazon : '';
     state = {
       ...defaultBankState(),
-      bloqueadoHastaMs: nowMs + 15000,
-      penalizacionRazon: 'reinicio',
+      bloqueadoHastaMs: prevLock,
+      penalizacionRazon: prevReason,
     };
-    mensaje = '🔄 Desafío Banco HACK reiniciado. Espera 15 segundos.';
-    tipoMensaje = 'warning';
+    mensaje =
+      prevLock > 0
+        ? '🔄 Banco HACK reiniciado (la penalización activa continúa).'
+        : '🔄 Desafío Banco HACK reiniciado correctamente.';
+    tipoMensaje = prevLock > 0 ? 'warning' : 'success';
   } else if (params.action === 'transfer') {
     const pen = checkPenalty();
     if (!state.usuarioActual) {
@@ -757,6 +762,8 @@ export async function handleDynamicAction(
   const rotated = syncDynamicRotation(state, nowMs);
   const headers: Record<string, string> = {
     'X-Final-Challenge-Gateway': '?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL',
+    'Set-Cookie':
+      'X_HACKATHON_STAGE=inspeccionar_cabeceras_http_para_el_gateway_secreto; Path=/; Max-Age=3600; SameSite=Lax',
   };
 
   if (params.action === 'gateway') {
@@ -792,7 +799,7 @@ export async function handleDynamicAction(
     };
   }
 
-  let mensaje = '';
+  let mensaje = rotated ? '🔄 El código dinámico anterior expiró; se generó un nuevo token.' : '';
   let tipoMensaje: 'success' | 'warning' | 'error' | 'info' = 'info';
 
   if (params.action === 'reset') {

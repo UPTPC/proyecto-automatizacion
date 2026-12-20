@@ -8,7 +8,9 @@ import type {
 } from '../shared/competenciasTypes.js';
 import {
   computeGlobalRemainingSeconds,
+  formatClockOrEmpty,
   formatClockSeconds,
+  getCtfTeamStatusMeta,
 } from '../shared/competenciasUtils.js';
 import type { AuthUser as CoreAuthUser } from '../shared/types.js';
 import { apiRequest } from './shared/api.js';
@@ -201,6 +203,13 @@ function renderEventsBarAndTable(): void {
     (byId('btn-ctf-iniciar') as HTMLButtonElement).disabled = readOnly || sel.estado === 'archivado';
     (byId('btn-ctf-detener') as HTMLButtonElement).disabled = readOnly || !sel.iniciado;
     (byId('btn-ctf-reiniciar') as HTMLButtonElement).disabled = readOnly;
+    const durInput = document.getElementById('admin-ctf-quick-dur') as HTMLInputElement | null;
+    const durBtn = document.getElementById('btn-ctf-save-dur') as HTMLButtonElement | null;
+    if (durInput) {
+      durInput.value = String(sel.duracionMinutos);
+      durInput.disabled = readOnly;
+    }
+    if (durBtn) durBtn.disabled = readOnly;
     updateAdminClock();
   }
 }
@@ -245,20 +254,146 @@ function openChallengeModal(existing?: CtfDesafioAdmin): void {
   openBootstrapModal(byId('admin-ctf-challenge-modal'));
 }
 
+let lastAutoPodiumKey = '';
+
+function launchAdminConfetti(): void {
+  const colors = ['#facc15', '#22d3ee', '#4ade80', '#f472b6', '#ffffff'];
+  const container = document.createElement('div');
+  container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden;';
+  for (let i = 0; i < 45; i++) {
+    const piece = document.createElement('span');
+    const left = Math.random() * 100;
+    const delay = Math.random() * 0.6;
+    const dur = 1.6 + Math.random() * 1.4;
+    const color = colors[i % colors.length]!;
+    piece.style.cssText = `position:absolute;top:-12px;left:${left}%;width:9px;height:14px;background:${color};opacity:0.9;border-radius:2px;transition:transform ${dur}s ease-in ${delay}s, opacity ${dur}s ease-in ${delay}s;`;
+    container.appendChild(piece);
+    window.requestAnimationFrame(() => {
+      piece.style.transform = `translateY(105vh) rotate(${Math.round(360 + Math.random() * 540)}deg)`;
+      piece.style.opacity = '0';
+    });
+  }
+  document.body.appendChild(container);
+  window.setTimeout(() => container.remove(), 3500);
+}
+
+function showAdminPodiumModal(force = false): void {
+  const ev = getSelectedEvento();
+  if (!ev) return;
+  const completedTeams = state.ranking.filter((t) => t.completado);
+  const rem = computeGlobalRemainingSeconds(ev);
+  const timeExpired = (ev.iniciado && rem <= 0) || ev.estado === 'finalizado';
+
+  if (!force) {
+    const doneEnough = completedTeams.length >= 3 || (timeExpired && state.ranking.length > 0);
+    if (!doneEnough) return;
+    const autoKey = `${ev.slug}:${ev.tiempoInicioGlobal || ''}:${completedTeams.length}:${timeExpired ? 'end' : 'run'}`;
+    if (lastAutoPodiumKey === autoKey) return;
+    lastAutoPodiumKey = autoKey;
+  }
+
+  const titleEl = document.getElementById('admin-ctf-podium-title');
+  const bodyEl = document.getElementById('admin-ctf-podium-body');
+  if (!titleEl || !bodyEl) return;
+
+  if (state.ranking.length === 0) {
+    titleEl.textContent = '📊 Resultados del Evento';
+    bodyEl.innerHTML = '<div class="alert alert-secondary mb-0">No hay equipos registrados aún para mostrar resultados.</div>';
+    openBootstrapModal(byId('admin-ctf-podium-modal'));
+    return;
+  }
+
+  const top3 = completedTeams.length > 0 ? completedTeams.slice(0, 3) : state.ranking.slice(0, 3);
+  const hasAnyScore = state.ranking.some((t) => t.puntuacionTotal > 0);
+  const top1 = state.ranking[0]!;
+  const tiedFirst = state.ranking.filter(
+    (t) =>
+      t.puntuacionTotal > 0 &&
+      t.puntuacionTotal === top1.puntuacionTotal &&
+      t.tiempoAcumulado === top1.tiempoAcumulado &&
+      t.completado === top1.completado
+  );
+
+  if (timeExpired && !hasAnyScore) {
+    titleEl.textContent = '⏰ Tiempo Agotado — Sin Puntuación';
+    bodyEl.innerHTML = `
+      <div class="text-center py-3">
+        <i class="bi bi-hourglass-bottom text-warning d-block mb-3" style="font-size: 3rem;"></i>
+        <h3 class="h5 fw-bold text-warning">Ningún equipo logró capturar banderas</h3>
+        <p class="small text-muted mb-0">El tiempo reglamentario finalizó con 0 puntos registrados en todos los equipos.</p>
+      </div>
+    `;
+  } else if (tiedFirst.length > 1 && completedTeams.length === 0) {
+    titleEl.textContent = '🤝 Empate Exacto en la Cima';
+    bodyEl.innerHTML = `
+      <div class="text-center mb-3">
+        <h3 class="h5 fw-bold text-info">Empate en Puntos y Tiempo Acumulado</h3>
+        <p class="small text-muted">Los siguientes equipos comparten exactamente ${top1.puntuacionTotal} pts en ${formatClockOrEmpty(top1.tiempoAcumulado)}:</p>
+      </div>
+      <div class="list-group">
+        ${tiedFirst
+          .map(
+            (t) => `<div class="list-group-item bg-black text-light border-info d-flex justify-content-between align-items-center">
+                      <span class="fw-bold">${esc(t.nombreEquipo)}</span>
+                      <span class="badge bg-info text-dark">${t.puntuacionTotal} pts • ${formatClockOrEmpty(t.tiempoAcumulado)}</span>
+                    </div>`
+          )
+          .join('')}
+      </div>
+    `;
+  } else if (completedTeams.length === 0) {
+    titleEl.textContent = '🏅 Ganador por Puntuación y Tiempo';
+    bodyEl.innerHTML = `
+      <div class="text-center py-2">
+        <div class="fs-1 mb-2">🥇</div>
+        <h3 class="h4 fw-bold text-warning mb-1">${esc(top1.nombreEquipo)}</h3>
+        <div class="text-info fw-semibold mb-3">${top1.puntuacionTotal} puntos • ${top1.desafiosCompletados} banderas • Tiempo ${formatClockOrEmpty(top1.tiempoAcumulado)}</div>
+        <div class="small text-muted">${(top1.miembros || []).map((m) => esc(m.nombre)).join(', ')}</div>
+      </div>
+    `;
+    launchAdminConfetti();
+  } else {
+    const labels = ['🥇 ORO (1° Lugar)', '🥈 PLATA (2° Lugar)', '🥉 BRONCE (3° Lugar)'];
+    const borders = ['border-warning', 'border-light', 'border-info'];
+    titleEl.textContent = '🏆 Podio Oficial de Ganadores CTF';
+    bodyEl.innerHTML = `
+      <div class="row g-3">
+        ${top3
+          .map(
+            (t, idx) => `
+              <div class="col-md-4">
+                <div class="p-3 rounded bg-black border ${borders[idx] || 'border-secondary'} h-100 text-center">
+                  <div class="small fw-bold text-warning mb-1">${labels[idx] || `${idx + 1}° Lugar`}</div>
+                  <div class="h6 fw-bold text-light mb-1">${esc(t.nombreEquipo)}</div>
+                  <div class="small text-success fw-bold">${t.puntuacionTotal} pts • ${t.desafiosCompletados} 🚩</div>
+                  <div class="small text-info font-monospace">${formatClockOrEmpty(t.tiempoAcumulado)}</div>
+                </div>
+              </div>
+            `
+          )
+          .join('')}
+      </div>
+    `;
+    launchAdminConfetti();
+  }
+
+  openBootstrapModal(byId('admin-ctf-podium-modal'));
+}
+
 function renderRankingAdmin(): void {
   const tbody = byId('admin-ctf-ranking-tbody');
   if (state.ranking.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Sin equipos registrados aún.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Sin equipos registrados aún.</td></tr>`;
     return;
   }
   tbody.innerHTML = state.ranking
     .map((eq, idx) => {
       const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}°`;
-      const mins = Math.floor(eq.tiempoAcumulado / 60);
-      const secs = eq.tiempoAcumulado % 60;
-      const tStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const tStr = formatClockOrEmpty(eq.tiempoAcumulado);
+      const statusMeta = getCtfTeamStatusMeta(eq);
+      const rowTier = eq.puntuacionTotal > 0 && idx < 3 ? (idx === 0 ? 'table-warning' : '') : '';
       return `
-        <tr>
+        <tr class="${rowTier}">
           <td class="fw-bold">${medal}</td>
           <td>
             <div class="fw-bold">${esc(eq.nombreEquipo)} <span class="badge bg-secondary font-monospace ms-1">${esc(eq.codigoEquipo)}</span></div>
@@ -267,6 +402,10 @@ function renderRankingAdmin(): void {
           <td class="fw-bold text-success">${eq.puntuacionTotal}</td>
           <td>${eq.desafiosCompletados}</td>
           <td class="font-monospace small">${tStr}</td>
+          <td>
+            <span class="badge text-bg-${statusMeta.variant}">${statusMeta.label}</span>
+            ${statusMeta.isLate ? '<span class="badge bg-warning text-dark ms-1">TARDÍO</span>' : ''}
+          </td>
           <td>${renderCtfDeployButton(eq)}</td>
         </tr>
       `;
@@ -496,6 +635,7 @@ async function loadSelectedEventDetails(): Promise<void> {
     renderChallengesAdmin();
     renderTeamsAdmin();
     renderAttemptsAdmin();
+    showAdminPodiumModal(false);
 
     if (state.auditorioAudioOn && rankRes.hackathonActivo) {
       iaAvatar.setContext({
@@ -655,10 +795,33 @@ async function initAdminCompetencias(): Promise<void> {
     const ev = getSelectedEvento();
     if (!ev) return;
     if (!window.confirm('¿Reiniciar puntajes, banderas completadas y reloj del evento seleccionado?')) return;
+    lastAutoPodiumKey = '';
     await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}/reiniciar`, { method: 'POST', body: {} });
     await loadAllEvents();
     showAlert('admin-ctf-alert', 'Evento reiniciado.', 'info');
   });
+
+  byId('btn-ctf-save-dur').addEventListener('click', async () => {
+    const ev = getSelectedEvento();
+    if (!ev) return;
+    const dur = Math.trunc(Number((byId('admin-ctf-quick-dur') as HTMLInputElement).value));
+    if (!Number.isFinite(dur) || dur < 1 || dur > 480) {
+      showAlert('admin-ctf-alert', 'La duración debe estar entre 1 y 480 minutos.', 'danger');
+      return;
+    }
+    try {
+      await apiRequest(`/competencias/${encodeURIComponent(ev.slug)}`, {
+        method: 'PATCH',
+        body: { duracionMinutos: dur },
+      });
+      await loadAllEvents();
+      showAlert('admin-ctf-alert', `Duración de ${ev.nombre} actualizada a ${dur} minutos.`, 'success');
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error actualizando duración', 'danger');
+    }
+  });
+
+  byId('btn-ctf-ver-podio').addEventListener('click', () => showAdminPodiumModal(true));
 
   byId('btn-ctf-auditorio-audio').addEventListener('click', () => {
     state.auditorioAudioOn = !state.auditorioAudioOn;
