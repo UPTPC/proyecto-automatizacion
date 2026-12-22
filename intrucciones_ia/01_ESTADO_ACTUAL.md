@@ -32,6 +32,7 @@
   - `/olimpiadas/admin/`: `/olimpiadas/admin/{monitoreo|olimpiadas|evaluacion|usuarios}` y atajos `/monitoreo`, `/evaluacion`, `/rubricas`, `/usuarios`.
   - `/olimpiadas/`: `/olimpiadas/{registro|reglas|avances|clasificacion}` (y atajos `/registro`, `/reglas`, `/avances`, `/clasificacion`), preservando `?next=` en GitHub OAuth (`sanitizeOAuthNextPath`).
 - [x] **Sincronización verificada en Turso remoto (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`):** Ejecutado `init-turso` (`db:init`), confirmando `olimpiada-ia-2026` con todos sus **20 retos (`ia_01`–`ia_20`)** y datasets duales/PNG cargados (`hackathon-2025: 6`, `hackathon-2026: 10`, `olimpiada-ia-2026: 20`).
+- [x] **Descarga administrativa de adjuntos/imágenes en ejercicios inactivos (`router.ts`, `handler.ts`):** Corregido el endpoint `GET /competencias/:slug/retos/:id/dataset/{input|input2|expected}` para que el personal autorizado (`SUPER_ADMIN`/`ADMIN`/`EVALUADOR`) pueda descargar imágenes PNG y datasets de ejercicios desactivados (`activo = 0`) sin error `404`, devolviendo `403` claro a participantes externos y añadiendo cabecera `Content-Length` en descargas binarias.
 - [x] `npm test` (**62 pruebas en 12 suites**: `core.test.ts`, `competencias.test.ts` y `contrast.test.ts` sobre libSQL en memoria), `npm run typecheck` (`tsc --noEmit`) y `npm run build` (`esbuild` + `build:static` -> `dist/`) aprobados sin errores.
 
 ## Variables de Entorno Requeridas en Vercel (Producción)

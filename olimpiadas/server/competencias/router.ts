@@ -1501,10 +1501,10 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         throw new HttpError(404, 'Tipo de dataset no válido.');
       }
 
+      const staff = await resolveSessionUser(client, cookieHeader);
       if (kind === 'expected') {
         await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
       } else {
-        const staff = await resolveSessionUser(client, cookieHeader);
         if (!evento.habilitado && !staff) {
           throw new HttpError(404, 'Este evento aún no está habilitado.');
         }
@@ -1516,17 +1516,24 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       }
 
       const dsRes = await client.execute({
-        sql: `SELECT ds.*
-              FROM ctf_desafio_datasets ds
-              JOIN ctf_desafios d ON d.id = ds.desafio_id
-              WHERE d.id = ? AND d.evento_id = ? ${kind !== 'expected' ? 'AND d.activo = 1' : ''}
+        sql: `SELECT d.activo, ds.desafio_id as ds_id, ds.input_filename, ds.input_csv,
+                     ds.input2_filename, ds.input2_csv, ds.expected_filename, ds.expected_csv
+              FROM ctf_desafios d
+              LEFT JOIN ctf_desafio_datasets ds ON ds.desafio_id = d.id
+              WHERE d.id = ? AND d.evento_id = ?
               LIMIT 1`,
         args: [desafioId, evento.id],
       });
       if (dsRes.rows.length === 0) {
-        throw new HttpError(404, 'No hay archivo adjunto para este ejercicio.');
+        throw new HttpError(404, 'Desafío no encontrado en este evento.');
       }
       const row = dsRes.rows[0]!;
+      if (kind !== 'expected' && Number(row.activo ?? 0) !== 1 && !staff) {
+        throw new HttpError(403, 'Este ejercicio está desactivado actualmente.');
+      }
+      if (row.ds_id === null || row.ds_id === undefined) {
+        throw new HttpError(404, 'No hay archivo adjunto para este ejercicio.');
+      }
       const rawContent =
         kind === 'input'
           ? String(row.input_csv ?? '')

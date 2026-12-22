@@ -89,6 +89,9 @@ export async function handleOlimpiadasHttp(
     return;
   }
   if (result.rawBuffer) {
+    if (!result.headers['Content-Length']) {
+      res.setHeader('Content-Length', String(result.rawBuffer.length));
+    }
     res.end(result.rawBuffer);
     return;
   }

@@ -1556,6 +1556,48 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     });
     assert.equal((pubAfterBulkOff.body as { data: { retos: unknown[] } }).data.retos.length, 15);
 
+    // Regression: when an exercise with PNG image (or dataset) is deactivated (activo = 0),
+    // Admin/Staff can still download it in the CRUD modal, while students get 403.
+    await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ ids: [ex13.id], activo: false }),
+      isHttps: false,
+    });
+    const adminDlInactiveImg = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex13.id}/dataset/input`,
+      query: { download: '1' },
+      headers: { cookie: adminCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(adminDlInactiveImg.status, 200);
+    assert.equal(adminDlInactiveImg.headers['Content-Type'], 'image/png');
+    assert.deepEqual(
+      Array.from(adminDlInactiveImg.rawBuffer!.subarray(0, 8)),
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    );
+    const studentDlInactiveImg = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex13.id}/dataset/input`,
+      query: { download: '1' },
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(studentDlInactiveImg.status, 403);
+    await routeRequest({
+      method: 'PATCH',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex13.id}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ activo: true }),
+      isHttps: false,
+    });
+
     // 1-by-1 PATCH restores the first deactivated item
     const singleOn = await routeRequest({
       method: 'PATCH',
