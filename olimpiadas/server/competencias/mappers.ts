@@ -45,6 +45,8 @@ export function mapCtfEventoRow(row: Row): CtfEvento {
 export interface DesafioDatasetSummary {
   hasInputDataset: boolean;
   inputFilename: string;
+  hasInput2Dataset?: boolean;
+  input2Filename?: string;
   expectedFilename?: string;
   inputRowCount?: number;
   expectedRowCount?: number;
@@ -76,6 +78,8 @@ export function mapCtfDesafioPublicRow(
     validationRules: rules,
     hasInputDataset: Boolean(datasetSummary?.hasInputDataset),
     inputFilename: datasetSummary?.inputFilename || `${String(row.slug || 'datos')}.csv`,
+    hasInput2Dataset: Boolean(datasetSummary?.hasInput2Dataset),
+    input2Filename: datasetSummary?.input2Filename || '',
     pistas,
     puntaje: Number(row.puntaje ?? 1),
     orden: Number(row.orden ?? 0),

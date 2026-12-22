@@ -185,6 +185,8 @@ async function runSchemaAndSeed(): Promise<void> {
       desafio_id INTEGER PRIMARY KEY REFERENCES ctf_desafios(id) ON DELETE CASCADE,
       input_filename TEXT NOT NULL DEFAULT 'datos_entrada.csv',
       input_csv TEXT NOT NULL DEFAULT '',
+      input2_filename TEXT NOT NULL DEFAULT '',
+      input2_csv TEXT NOT NULL DEFAULT '',
       expected_filename TEXT NOT NULL DEFAULT 'datos_esperados.csv',
       expected_csv TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -279,6 +281,8 @@ async function runSchemaAndSeed(): Promise<void> {
   await ensureColumn(client, 'institutional_repositories', 'main_protected', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(client, 'ctf_desafios', 'modo_validacion', "TEXT NOT NULL DEFAULT 'flag'");
   await ensureColumn(client, 'ctf_desafios', 'validation_rules_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(client, 'ctf_desafio_datasets', 'input2_filename', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(client, 'ctf_desafio_datasets', 'input2_csv', "TEXT NOT NULL DEFAULT ''");
 
   // Seed mandatory SUPER_ADMIN if not yet present
   const existing = await client.execute({

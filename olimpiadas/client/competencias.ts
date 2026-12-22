@@ -578,15 +578,16 @@ function renderChallengesGrid(): void {
         const done = reto.completado === true;
         const isCsvMode = reto.modoValidacion === 'dataset_csv';
         const isShortMode = reto.modoValidacion === 'respuesta_corta';
-        const inputDatasetUrl = `/olimpiadas/api/competencias/${encodeURIComponent(evento.slug)}/retos/${reto.id}/dataset/input`;
+        const inputDatasetUrl = `/olimpiadas/api/competencias/${encodeURIComponent(evento.slug)}/retos/${reto.id}/dataset/input?download=1`;
+        const input2DatasetUrl = `/olimpiadas/api/competencias/${encodeURIComponent(evento.slug)}/retos/${reto.id}/dataset/input2?download=1`;
         const openBtnLabel = isCsvMode
           ? done
             ? 'Ver Entrega CSV'
             : 'Subir y Validar CSV'
-          : isShortMode && reto.hasInputDataset
-            ? 'Datos e Instrucciones IA'
+          : isShortMode && (reto.hasInputDataset || reto.hasInput2Dataset)
+            ? 'Archivo e Instrucciones IA'
             : 'Abrir Laboratorio';
-        const openBtnIcon = isCsvMode || (isShortMode && reto.hasInputDataset) ? 'bi-file-earmark-spreadsheet' : 'bi-terminal';
+        const openBtnIcon = isCsvMode || (isShortMode && (reto.hasInputDataset || reto.hasInput2Dataset)) ? 'bi-file-earmark-spreadsheet' : 'bi-terminal';
 
         return `
           <div class="col-md-6 col-xl-4">
@@ -607,13 +608,20 @@ function renderChallengesGrid(): void {
                   ${
                     reto.hasInputDataset
                       ? `<a href="${esc(inputDatasetUrl)}" download="${esc(reto.inputFilename)}" class="btn btn-sm btn-outline-info">
-                           <i class="bi bi-download me-1"></i>Descargar Datos (.csv)
+                           <i class="bi bi-download me-1"></i>${esc(reto.inputFilename)}
                          </a>`
                       : reto.requiereArchivo
                         ? `<a href="${esc(reto.requiereArchivo)}" target="_blank" rel="noopener" download class="btn btn-sm btn-outline-info">
                              <i class="bi bi-download me-1"></i>Archivo
                            </a>`
                         : ''
+                  }
+                  ${
+                    reto.hasInput2Dataset
+                      ? `<a href="${esc(input2DatasetUrl)}" download="${esc(reto.input2Filename)}" class="btn btn-sm btn-outline-info">
+                           <i class="bi bi-download me-1"></i>${esc(reto.input2Filename)}
+                         </a>`
+                      : ''
                   }
                 </div>
                 ${

@@ -134,7 +134,82 @@ function sanitizeCsvFilename(raw: unknown, fallback: string): string {
     .trim()
     .replace(/[^a-zA-Z0-9._-]/g, '_');
   if (!clean) return fallback;
-  return clean.toLowerCase().endsWith('.csv') ? clean.slice(0, 120) : `${clean.slice(0, 115)}.csv`;
+  if (/\.(csv|txt|json|md|png|jpg|jpeg|webp|pdf)$/i.test(clean)) {
+    return clean.slice(0, 120);
+  }
+  return `${clean.slice(0, 115)}.csv`;
+}
+
+function countDatasetEntries(rawContent: string, filename: string): number {
+  const trimmed = rawContent.trim();
+  if (!trimmed) return 0;
+  if (trimmed.startsWith('base64:')) return 1;
+  if (/\.(txt|json|md)$/i.test(filename)) {
+    return trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0).length;
+  }
+  return parseDelimitedCsv(trimmed).rows.length;
+}
+
+function buildDatasetFileResponse(
+  filename: string,
+  rawContent: string,
+  asAttachment: boolean
+): InternalResponse {
+  const disposition = asAttachment ? 'attachment' : 'inline';
+  const trimmed = rawContent.trim();
+  if (trimmed.startsWith('base64:')) {
+    const semiIdx = trimmed.indexOf(';');
+    if (semiIdx > 7) {
+      const mime = trimmed.slice(7, semiIdx).trim() || 'application/octet-stream';
+      const b64 = trimmed.slice(semiIdx + 1).trim();
+      return {
+        status: 200,
+        headers: {
+          'Content-Type': mime,
+          'Content-Disposition': `${disposition}; filename="${filename}"`,
+          'Cache-Control': 'no-store',
+        },
+        body: null,
+        rawBuffer: Buffer.from(b64, 'base64'),
+      };
+    }
+  }
+
+  const lowerName = filename.toLowerCase();
+  if (lowerName.endsWith('.json')) {
+    return {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `${disposition}; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+      },
+      body: null,
+      rawBuffer: Buffer.from(rawContent, 'utf8'),
+    };
+  }
+  if (lowerName.endsWith('.txt') || lowerName.endsWith('.md')) {
+    return {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': `${disposition}; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+      },
+      body: null,
+      rawBuffer: Buffer.from(rawContent, 'utf8'),
+    };
+  }
+  return {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `${disposition}; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    },
+    body: null,
+    rawBuffer: Buffer.from(`\uFEFF${rawContent}`, 'utf8'),
+  };
 }
 
 async function fetchDatasetSummariesMapForEvent(
@@ -142,8 +217,8 @@ async function fetchDatasetSummariesMapForEvent(
   eventoId: number
 ): Promise<Map<number, DesafioDatasetSummary>> {
   const res = await client.execute({
-    sql: `SELECT ds.desafio_id, ds.input_filename, ds.expected_filename,
-                 ds.input_csv, ds.expected_csv
+    sql: `SELECT ds.desafio_id, ds.input_filename, ds.input2_filename, ds.expected_filename,
+                 ds.input_csv, ds.input2_csv, ds.expected_csv
           FROM ctf_desafio_datasets ds
           JOIN ctf_desafios d ON d.id = ds.desafio_id
           WHERE d.evento_id = ?`,
@@ -152,15 +227,19 @@ async function fetchDatasetSummariesMapForEvent(
   const map = new Map<number, DesafioDatasetSummary>();
   for (const r of res.rows) {
     const inCsv = String(r.input_csv ?? '');
+    const in2Csv = String(r.input2_csv ?? '');
     const expCsv = String(r.expected_csv ?? '');
-    const inRows = inCsv.trim() ? parseDelimitedCsv(inCsv).rows.length : 0;
-    const expRows = expCsv.trim() ? parseDelimitedCsv(expCsv).rows.length : 0;
+    const inName = String(r.input_filename || 'datos_entrada.csv');
+    const in2Name = String(r.input2_filename || '');
+    const expName = String(r.expected_filename || 'datos_esperados.csv');
     map.set(Number(r.desafio_id), {
       hasInputDataset: inCsv.trim().length > 0,
-      inputFilename: String(r.input_filename || 'datos_entrada.csv'),
-      expectedFilename: String(r.expected_filename || 'datos_esperados.csv'),
-      inputRowCount: inRows,
-      expectedRowCount: expRows,
+      inputFilename: inName,
+      hasInput2Dataset: in2Csv.trim().length > 0,
+      input2Filename: in2Name,
+      expectedFilename: expName,
+      inputRowCount: countDatasetEntries(inCsv, inName),
+      expectedRowCount: countDatasetEntries(expCsv, expName),
     });
   }
   return map;
@@ -1056,6 +1135,34 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       });
     }
 
+    // POST /competencias/:slug/retos/estado-masivo -> activar o desactivar múltiples ejercicios seleccionados
+    if (tail.length === 2 && tail[1] === 'estado-masivo' && method === 'POST') {
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
+      const body = parseBody(req.rawBody);
+      if (typeof body.activo !== 'boolean') {
+        throw new HttpError(400, 'Debes indicar "activo" (true o false).');
+      }
+      const rawIds = Array.isArray(body.ids) ? body.ids : [];
+      const ids = Array.from(
+        new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))
+      ).slice(0, 200);
+      if (ids.length === 0) {
+        throw new HttpError(400, 'Selecciona al menos un ejercicio válido para actualizar.');
+      }
+      const placeholders = ids.map(() => '?').join(', ');
+      const upd = await client.execute({
+        sql: `UPDATE ctf_desafios
+              SET activo = ?
+              WHERE evento_id = ? AND id IN (${placeholders})`,
+        args: [body.activo ? 1 : 0, evento.id, ...ids],
+      });
+      return ok({
+        updatedCount: Number(upd.rowsAffected ?? ids.length),
+        activo: body.activo,
+        ids,
+      });
+    }
+
     if (tail.length === 1 && method === 'POST') {
       const staff = await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
       const body = parseBody(req.rawBody);
@@ -1114,9 +1221,14 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       const requiereArchivo = optionalString(body.requiereArchivo, 400);
 
       const inputCsvRaw = typeof body.inputCsv === 'string' ? body.inputCsv : '';
+      const input2CsvRaw = typeof body.input2Csv === 'string' ? body.input2Csv : '';
       const expectedCsvRaw = typeof body.expectedCsv === 'string' ? body.expectedCsv : '';
-      if (inputCsvRaw.length > MAX_DATASET_CSV_CHARS || expectedCsvRaw.length > MAX_DATASET_CSV_CHARS) {
-        throw new HttpError(413, 'El tamaño del CSV supera el límite permitido (1.8 MB).');
+      if (
+        inputCsvRaw.length > MAX_DATASET_CSV_CHARS ||
+        input2CsvRaw.length > MAX_DATASET_CSV_CHARS ||
+        expectedCsvRaw.length > MAX_DATASET_CSV_CHARS
+      ) {
+        throw new HttpError(413, 'El tamaño de los archivos supera el límite permitido (1.8 MB).');
       }
 
       const ins = await client.execute({
@@ -1146,15 +1258,17 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       });
       const desafioId = Number(ins.lastInsertRowid);
 
-      if (inputCsvRaw.trim() || expectedCsvRaw.trim()) {
+      if (inputCsvRaw.trim() || input2CsvRaw.trim() || expectedCsvRaw.trim()) {
         await client.execute({
           sql: `INSERT INTO ctf_desafio_datasets
-                (desafio_id, input_filename, input_csv, expected_filename, expected_csv, updated_at)
-                VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+                (desafio_id, input_filename, input_csv, input2_filename, input2_csv, expected_filename, expected_csv, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
           args: [
             desafioId,
             sanitizeCsvFilename(body.inputFilename, `${slugVal}_entrada.csv`),
             inputCsvRaw,
+            input2CsvRaw.trim() || body.input2Filename ? sanitizeCsvFilename(body.input2Filename, `${slugVal}_entrada_2.csv`) : '',
+            input2CsvRaw,
             sanitizeCsvFilename(body.expectedFilename, `${slugVal}_esperado.csv`),
             expectedCsvRaw,
           ],
@@ -1245,8 +1359,10 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
 
         const hasDatasetUpdate =
           body.inputCsv !== undefined ||
+          body.input2Csv !== undefined ||
           body.expectedCsv !== undefined ||
           body.inputFilename !== undefined ||
+          body.input2Filename !== undefined ||
           body.expectedFilename !== undefined;
 
         if (hasDatasetUpdate || modoValidacion === 'dataset_csv') {
@@ -1256,9 +1372,14 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
           });
           const curDs = curDsRes.rows[0];
           const nextInputCsv = typeof body.inputCsv === 'string' ? body.inputCsv : String(curDs?.input_csv ?? '');
+          const nextInput2Csv = typeof body.input2Csv === 'string' ? body.input2Csv : String(curDs?.input2_csv ?? '');
           const nextExpectedCsv = typeof body.expectedCsv === 'string' ? body.expectedCsv : String(curDs?.expected_csv ?? '');
-          if (nextInputCsv.length > MAX_DATASET_CSV_CHARS || nextExpectedCsv.length > MAX_DATASET_CSV_CHARS) {
-            throw new HttpError(413, 'El tamaño del CSV supera el límite permitido (1.8 MB).');
+          if (
+            nextInputCsv.length > MAX_DATASET_CSV_CHARS ||
+            nextInput2Csv.length > MAX_DATASET_CSV_CHARS ||
+            nextExpectedCsv.length > MAX_DATASET_CSV_CHARS
+          ) {
+            throw new HttpError(413, 'El tamaño del archivo supera el límite permitido (1.8 MB).');
           }
           if (modoValidacion === 'dataset_csv') {
             const parsedExp = parseDelimitedCsv(nextExpectedCsv, { acceptSemicolon: true });
@@ -1267,14 +1388,22 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
             }
           }
           if (hasDatasetUpdate) {
-            if (nextInputCsv.trim() || nextExpectedCsv.trim()) {
+            if (nextInputCsv.trim() || nextInput2Csv.trim() || nextExpectedCsv.trim()) {
+              const nextIn2Filename =
+                body.input2Filename !== undefined
+                  ? String(body.input2Filename || '').trim()
+                    ? sanitizeCsvFilename(body.input2Filename, `${String(existing.slug)}_entrada_2.csv`)
+                    : ''
+                  : String(curDs?.input2_filename ?? '');
               await client.execute({
                 sql: `INSERT INTO ctf_desafio_datasets
-                      (desafio_id, input_filename, input_csv, expected_filename, expected_csv, updated_at)
-                      VALUES (?, ?, ?, ?, ?, datetime('now'))
+                      (desafio_id, input_filename, input_csv, input2_filename, input2_csv, expected_filename, expected_csv, updated_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
                       ON CONFLICT(desafio_id) DO UPDATE SET
                         input_filename = excluded.input_filename,
                         input_csv = excluded.input_csv,
+                        input2_filename = excluded.input2_filename,
+                        input2_csv = excluded.input2_csv,
                         expected_filename = excluded.expected_filename,
                         expected_csv = excluded.expected_csv,
                         updated_at = datetime('now')`,
@@ -1284,6 +1413,8 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
                     ? sanitizeCsvFilename(body.inputFilename, `${String(existing.slug)}_entrada.csv`)
                     : String(curDs?.input_filename ?? `${String(existing.slug)}_entrada.csv`),
                   nextInputCsv,
+                  nextIn2Filename,
+                  nextInput2Csv,
                   body.expectedFilename !== undefined
                     ? sanitizeCsvFilename(body.expectedFilename, `${String(existing.slug)}_esperado.csv`)
                     : String(curDs?.expected_filename ?? `${String(existing.slug)}_esperado.csv`),
@@ -1334,7 +1465,7 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       }
     }
 
-    // GET /competencias/:slug/retos/:id/dataset -> Admin-only full input + expected CSVs for CRUD editing
+    // GET /competencias/:slug/retos/:id/dataset -> Admin-only full inputs + expected CSVs for CRUD editing
     if (tail.length === 3 && tail[2] === 'dataset' && method === 'GET') {
       await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
       const desafioId = parsePositiveInt(tail[1], 'desafioId');
@@ -1355,16 +1486,18 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         desafioId,
         inputFilename: String(ds?.input_filename ?? `${slugFallback}_entrada.csv`),
         inputCsv: String(ds?.input_csv ?? ''),
+        input2Filename: String(ds?.input2_filename ?? ''),
+        input2Csv: String(ds?.input2_csv ?? ''),
         expectedFilename: String(ds?.expected_filename ?? `${slugFallback}_esperado.csv`),
         expectedCsv: String(ds?.expected_csv ?? ''),
       });
     }
 
-    // GET /competencias/:slug/retos/:id/dataset/input | expected
+    // GET /competencias/:slug/retos/:id/dataset/input | input2 | expected
     if (tail.length === 4 && tail[2] === 'dataset' && method === 'GET') {
       const desafioId = parsePositiveInt(tail[1], 'desafioId');
       const kind = tail[3];
-      if (kind !== 'input' && kind !== 'expected') {
+      if (kind !== 'input' && kind !== 'input2' && kind !== 'expected') {
         throw new HttpError(404, 'Tipo de dataset no válido.');
       }
 
@@ -1386,33 +1519,32 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         sql: `SELECT ds.*
               FROM ctf_desafio_datasets ds
               JOIN ctf_desafios d ON d.id = ds.desafio_id
-              WHERE d.id = ? AND d.evento_id = ? ${kind === 'input' ? 'AND d.activo = 1' : ''}
+              WHERE d.id = ? AND d.evento_id = ? ${kind !== 'expected' ? 'AND d.activo = 1' : ''}
               LIMIT 1`,
         args: [desafioId, evento.id],
       });
       if (dsRes.rows.length === 0) {
-        throw new HttpError(404, 'No hay archivo CSV adjunto para este ejercicio.');
+        throw new HttpError(404, 'No hay archivo adjunto para este ejercicio.');
       }
       const row = dsRes.rows[0]!;
-      const csvText = kind === 'input' ? String(row.input_csv ?? '') : String(row.expected_csv ?? '');
-      if (!csvText.trim()) {
-        throw new HttpError(404, 'El archivo CSV solicitado está vacío.');
+      const rawContent =
+        kind === 'input'
+          ? String(row.input_csv ?? '')
+          : kind === 'input2'
+            ? String(row.input2_csv ?? '')
+            : String(row.expected_csv ?? '');
+      if (!rawContent.trim()) {
+        throw new HttpError(404, 'El archivo solicitado está vacío.');
       }
       const filename =
         kind === 'input'
           ? String(row.input_filename || 'datos_entrada.csv')
-          : String(row.expected_filename || 'datos_esperados.csv');
+          : kind === 'input2'
+            ? String(row.input2_filename || 'datos_entrada_2.csv')
+            : String(row.expected_filename || 'datos_esperados.csv');
 
-      return {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="${filename}"`,
-          'Cache-Control': 'no-store',
-        },
-        body: null,
-        rawBuffer: Buffer.from(`\uFEFF${csvText}`, 'utf8'),
-      };
+      const asAttachment = req.query.download === '1' || (!/\.(png|jpg|jpeg|webp)$/i.test(filename) && !rawContent.startsWith('base64:image/'));
+      return buildDatasetFileResponse(filename, rawContent, asAttachment);
     }
 
     // POST /competencias/:slug/retos/:id/flag -> submit & verify flag, CSV dataset, or short answer

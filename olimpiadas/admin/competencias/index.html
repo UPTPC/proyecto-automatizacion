@@ -170,20 +170,45 @@
 
       <!-- PANE RETOS -->
       <div id="admin-pane-retos" class="uptpc-card p-3 p-md-4 d-none">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <h4 class="h6 fw-bold mb-0 text-neon-cyan">Desafíos CTF Configurados</h4>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <h4 class="h6 fw-bold mb-0 text-neon-cyan">Desafíos Configurados</h4>
+            <span id="admin-retos-summary" class="badge bg-dark border border-secondary text-light">0 activos / 0 total</span>
+          </div>
           <button type="button" id="btn-new-ctf-challenge" class="btn btn-sm btn-uptpc">
             <i class="bi bi-plus-lg me-1"></i>Nuevo Reto
           </button>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-2 rounded border border-secondary bg-dark-subtle">
+          <span class="small text-muted me-1">
+            Seleccionados: <strong id="admin-retos-selected-count" class="text-info">0</strong>
+          </span>
+          <button type="button" id="btn-retos-select-all" class="btn btn-xs btn-outline-light">
+            Seleccionar todos
+          </button>
+          <button type="button" id="btn-retos-clear-sel" class="btn btn-xs btn-outline-secondary" disabled>
+            Limpiar selección
+          </button>
+          <div class="ms-auto d-flex flex-wrap gap-2">
+            <button type="button" id="btn-retos-bulk-activate" class="btn btn-xs btn-success" disabled>
+              <i class="bi bi-check2-circle me-1"></i>Activar seleccionados
+            </button>
+            <button type="button" id="btn-retos-bulk-deactivate" class="btn btn-xs btn-outline-warning" disabled>
+              <i class="bi bi-pause-circle me-1"></i>Desactivar seleccionados
+            </button>
+          </div>
         </div>
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
             <thead>
               <tr>
+                <th style="width: 36px;">
+                  <input type="checkbox" id="admin-retos-select-all" class="form-check-input" title="Seleccionar o deseleccionar todos">
+                </th>
                 <th>#</th>
                 <th>Nombre y Tipo</th>
                 <th>Pts</th>
-                <th>Flag / Hash</th>
+                <th>Flag / Validación</th>
                 <th>Estado</th>
                 <th class="text-end">Acciones</th>
               </tr>
@@ -340,6 +365,11 @@
                   <option value="limpieza_datos">limpieza_datos (IA / Datos)</option>
                   <option value="cruce_datos">cruce_datos (IA / Datos)</option>
                   <option value="datos_ia">datos_ia (IA / Datos)</option>
+                  <option value="multimodal_ia">multimodal_ia (IA / Visión Imagen)</option>
+                  <option value="texto_ia">texto_ia (IA / Texto - Manual)</option>
+                  <option value="auditoria_ia">auditoria_ia (IA / Auditoría - Fact-Check)</option>
+                  <option value="razonamiento_ia">razonamiento_ia (IA / Lógica - Deducción)</option>
+                  <option value="analisis_ia">analisis_ia (IA / Integrador Multi-archivo)</option>
                   <option value="web">web</option>
                   <option value="crypto">crypto</option>
                   <option value="buffer">buffer</option>
@@ -392,16 +422,17 @@
               <label class="form-check-label small" for="ch-modal-flag-hash">Almacenar Flag cifrada con SHA-256 irreversible (recomendado para producción)</label>
             </div>
             <div class="border border-secondary rounded p-2 mb-2 bg-dark-subtle" id="ch-modal-datasets-wrap">
-              <div class="small fw-bold mb-2">📊 Archivos CSV del Ejercicio (Entrada y Esperado)</div>
+              <div class="small fw-bold mb-2">📊 Archivos del Ejercicio (Entrada Pública #1/#2 y Salida Esperada)</div>
               <div class="row g-2">
                 <div class="col-md-6">
                   <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="form-label small fw-semibold mb-0">CSV Entrada (Público)</label>
+                    <label class="form-label small fw-semibold mb-0">Archivo Entrada #1 (Público)</label>
                     <a id="ch-modal-input-dl" href="#" class="btn btn-xs btn-outline-info d-none">⬇️ Descargar</a>
                   </div>
                   <input type="text" id="ch-modal-input-filename" class="form-control form-control-sm font-monospace mb-1" placeholder="datos_entrada.csv">
-                  <input type="file" id="ch-modal-input-file" accept=".csv,.txt,text/csv" class="form-control form-control-sm mb-1">
-                  <textarea id="ch-modal-input-csv" class="form-control form-control-sm font-monospace" rows="3" placeholder="Pega aquí CSV de entrada o súbelo arriba..."></textarea>
+                  <input type="file" id="ch-modal-input-file" accept=".csv,.txt,.json,.md,.png,.jpg,.jpeg,.webp,.pdf" class="form-control form-control-sm mb-1">
+                  <img id="ch-modal-input-preview" src="" alt="Vista previa" class="img-fluid rounded border border-secondary mb-1 d-none" style="max-height: 110px; background: #fff;">
+                  <textarea id="ch-modal-input-csv" class="form-control form-control-sm font-monospace" rows="3" placeholder="Pega aquí CSV/TXT/JSON de entrada o sube archivo (incl. PNG/PDF) arriba..."></textarea>
                   <div class="small text-muted mt-1" id="ch-modal-input-stats">0 filas</div>
                 </div>
                 <div class="col-md-6" id="ch-modal-expected-col">
@@ -413,6 +444,22 @@
                   <input type="file" id="ch-modal-expected-file" accept=".csv,.txt,text/csv" class="form-control form-control-sm mb-1">
                   <textarea id="ch-modal-expected-csv" class="form-control form-control-sm font-monospace" rows="3" placeholder="Pega aquí CSV esperado o súbelo arriba..."></textarea>
                   <div class="small text-muted mt-1" id="ch-modal-expected-stats">0 filas</div>
+                </div>
+              </div>
+              <div class="border-top border-secondary mt-2 pt-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <label class="form-label small fw-semibold mb-0">Archivo Entrada #2 (Opcional — para cruces de 2 archivos)</label>
+                  <a id="ch-modal-input2-dl" href="#" class="btn btn-xs btn-outline-info d-none">⬇️ Descargar #2</a>
+                </div>
+                <div class="row g-2">
+                  <div class="col-md-5">
+                    <input type="text" id="ch-modal-input2-filename" class="form-control form-control-sm font-monospace mb-1" placeholder="segundo_archivo.csv (opcional)">
+                    <input type="file" id="ch-modal-input2-file" accept=".csv,.txt,.json,.md,.png,.jpg,.jpeg,.webp,.pdf" class="form-control form-control-sm mb-1">
+                    <div class="small text-muted" id="ch-modal-input2-stats">Opcional (vacío)</div>
+                  </div>
+                  <div class="col-md-7">
+                    <textarea id="ch-modal-input2-csv" class="form-control form-control-sm font-monospace" rows="2" placeholder="Pega aquí el contenido del 2do archivo público si el reto cruza dos fuentes..."></textarea>
+                  </div>
                 </div>
               </div>
               <div class="mt-2 pt-2 border-top" id="ch-modal-rules-wrap">

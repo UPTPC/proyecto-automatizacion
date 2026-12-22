@@ -14,10 +14,11 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 6. `olympiad_activity_logs`: `id, team_id, github_username, activity_type ('COMMIT'|'BRANCH'|'MERGE'), event_subtype ('COMMIT'|'MERGE'|'CREATED'|'UPDATED'|'DELETED'|'MEMBER_CHANGE'), ref_name, summary, external_id, recorded_at`
 7. `institutional_repositories`: `id, repo_name, repo_url, github_username, rol, programa, tipo_titulo, areas_json, authors_json, tutor_metodologico, tutor_empresarial, project_name, project_description, license_key ('gpl-3.0'), files_count, readme_committed, invitation_accepted, edition_branch ('edicion'), main_protected, created_at`
 8. `ctf_eventos`: `id, slug, nombre, anio, descripcion, duracion_minutos, habilitado, iniciado, estado ('archivado'|'borrador'|'activo'|'finalizado'), tiempo_inicio_global, audios_manifest_json, created_at, updated_at`
-9. `ctf_desafios`: `id, evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash, solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo, created_at, updated_at`
-10. `ctf_equipos`: `id, evento_id, nombre_equipo, codigo_equipo, repo_url, deployment_url, puntuacion_total, tiempo_inicio, inicio_tardio, estado, tiempo_acumulado, tiempo_finalizacion, desafios_completados, completado, created_at, updated_at`
-11. `ctf_participantes`: `id, evento_id, equipo_id, nombre, cedula, created_at` (`UNIQUE(evento_id, cedula)`)
-12. `ctf_desafios_completados`, `ctf_intentos_flag`, `ctf_estado_retos`, `ctf_desafios_log`: Progreso de banderas, auditoría/rate-limit, estado por equipo/reto (reemplazo serverless de `$_SESSION`) y bitácora.
+9. `ctf_desafios`: `id, evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash, solucion_admin, pistas_json, puntaje, orden, activo, requiere_archivo, modo_validacion ('flag'|'dataset_csv'|'respuesta_corta'), validation_rules_json, created_at, updated_at`
+10. `ctf_desafio_datasets`: `desafio_id (PK FK), input_filename, input_csv, input2_filename, input2_csv, expected_filename, expected_csv, updated_at` (almacena CSV/TXT/JSON y tokens `base64:<mime>;...` para imágenes PNG generadas/subidas sin depender de binarios nativos en Vercel).
+11. `ctf_equipos`: `id, evento_id, nombre_equipo, codigo_equipo, repo_url, deployment_url, puntuacion_total, tiempo_inicio, inicio_tardio, estado, tiempo_acumulado, tiempo_finalizacion, desafios_completados, completado, created_at, updated_at`
+12. `ctf_participantes`: `id, evento_id, equipo_id, nombre, cedula, created_at` (`UNIQUE(evento_id, cedula)`)
+13. `ctf_desafios_completados`, `ctf_intentos_flag`, `ctf_estado_retos`, `ctf_desafios_log`: Progreso de banderas, auditoría/rate-limit, estado por equipo/reto (reemplazo serverless de `$_SESSION`) y bitácora.
 
 ## Endpoints `/olimpiadas/api/*` (y `/api/repo-stats`)
 - `GET /api/repo-stats?repo=<nombre>&branch=<rama>`: Devuelve estadísticas de archivos, commits, ramas y visitas de los últimos 14 días (GitHub Traffic API) para `/lista`.
@@ -53,6 +54,7 @@ Ver SQL completo en `olimpiadas/sql/schema.sql`.
 - `GET /competencias` (`?scope=all` staff), `POST /competencias`, `GET /competencias/:slug`, `PATCH /competencias/:slug`: Gestión de hackatones CTF.
 - `POST /competencias/:slug/habilitar`, `iniciar`, `detener`, `reiniciar`, `GET /tiempo` (emite cabecera `X-Secret-Flag`), `GET /ranking` y `GET /ranking/csv`.
 - `GET/POST /competencias/:slug/equipos`, `POST /equipos/unirse`, `POST /equipos/acceso` (cédula), `PATCH/DELETE /equipos/:id`, `GET /mi-equipo`, `POST /logout` (`uptpc_ctf_session` HMAC cookie).
-- `GET /competencias/:slug/retos` (nunca expone flags), `GET /admin/retos` (`solucionAdmin` exclusivo `SUPER_ADMIN`), `POST/PATCH/DELETE /retos`, `POST /retos/:id/flag` (límite 429: 10/min), `GET /intentos`.
+- `GET /competencias/:slug/retos` (nunca expone flags ni respuestas esperadas), `GET /admin/retos` (`solucionAdmin` exclusivo `SUPER_ADMIN`), `POST/PATCH/DELETE /retos`, `POST /retos/estado-masivo` (`{ ids, activo }`, activación/desactivación por lote solo `ADMIN`/`SUPER_ADMIN`), `POST /retos/:id/flag` (valida banderas, CSV vía `csvValidation.ts` o respuesta corta; límite 429: 10/min), `GET /intentos`.
+- `GET /competencias/:slug/retos/:id/dataset` (`ADMIN`/`SUPER_ADMIN`, devuelve entradas y esperado para edición CRUD) y `GET /competencias/:slug/retos/:id/dataset/{input|input2|expected}` (`?download=1` opcional; `input`/`input2` accesibles a equipos inscritos y staff tras autenticación; `expected` exclusivo `ADMIN`/`SUPER_ADMIN`). Sirve PNG binarios (`base64:image/png;...`), JSON, TXT/MD o CSV con BOM según extensión.
 - `GET/POST /competencias/:slug/lab/*`: Laboratorios serverless (`login-inseguro`, `crypto`, `buffer-overflow`, `desafio4`, `api-vulnerable`, `estego`, `biometrico`, `robo-banco`, `dynamic`, `ctf-2025`).
 - `GET/POST /competencias/admin/solutions-backup`: Bóveda cifrada AES-256-GCM en Cloudflare R2 (`competencias/private/ctf-solutions-backup.enc.json`), exclusiva de `SUPER_ADMIN`.

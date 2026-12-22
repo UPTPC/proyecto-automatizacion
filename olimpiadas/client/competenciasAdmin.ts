@@ -40,6 +40,7 @@ interface AdminCompState {
   activeTab: 'ranking' | 'retos' | 'equipos' | 'intentos' | 'boveda';
   ranking: CtfEquipo[];
   retos: CtfDesafioAdmin[];
+  selectedChallengeIds: Set<number>;
   intentos: CtfIntentoFlag[];
   backupData: { source: string; backup: CtfSolutionsBackupPayload } | null;
   auditorioAudioOn: boolean;
@@ -54,6 +55,7 @@ const state: AdminCompState = {
   activeTab: 'ranking',
   ranking: [],
   retos: [],
+  selectedChallengeIds: new Set<number>(),
   intentos: [],
   backupData: null,
   auditorioAudioOn: false,
@@ -174,6 +176,7 @@ function renderEventsBarAndTable(): void {
   tbody.querySelectorAll<HTMLButtonElement>('.js-select-evento').forEach((b) => {
     b.addEventListener('click', () => {
       state.selectedSlug = b.dataset.slug || null;
+      state.selectedChallengeIds.clear();
       renderEventsBarAndTable();
       void loadSelectedEventDetails();
     });
@@ -232,17 +235,106 @@ function openEventModal(existing?: CtfEvento): void {
 }
 
 let challengeDatasetReady = true;
+let modalBinaryInput1: string | null = null;
+let modalBinaryInput2: string | null = null;
+const MAX_ADMIN_BINARY_FILE_BYTES = 1_200_000;
 
-function updateCsvStatsPreview(textareaId: string, statsId: string): void {
+function isBinaryDatasetToken(raw: string): boolean {
+  return raw.trim().startsWith('base64:');
+}
+
+function parseBinaryDatasetToken(token: string): { mime: string; base64: string } | null {
+  const trimmed = token.trim();
+  if (!trimmed.startsWith('base64:')) return null;
+  const semi = trimmed.indexOf(';');
+  if (semi <= 7) return null;
+  return {
+    mime: trimmed.slice(7, semi).trim() || 'application/octet-stream',
+    base64: trimmed.slice(semi + 1).trim(),
+  };
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo binario'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function updateDatasetSlotStats(
+  textareaId: string,
+  statsId: string,
+  filenameId: string,
+  binaryToken: string | null,
+  emptyLabel = '0 filas',
+  previewImgId?: string
+): void {
+  const statsEl = byId(statsId);
+  const previewImg = previewImgId ? (byId(previewImgId) as HTMLImageElement) : null;
+  if (binaryToken) {
+    const parsed = parseBinaryDatasetToken(binaryToken);
+    if (parsed) {
+      const kb = Math.max(1, Math.round((parsed.base64.length * 3) / 4 / 1024));
+      statsEl.textContent = `Archivo binario (${parsed.mime}, ~${kb} KB)`;
+      if (previewImg) {
+        if (parsed.mime.startsWith('image/')) {
+          previewImg.src = `data:${parsed.mime};base64,${parsed.base64}`;
+          previewImg.classList.remove('d-none');
+        } else {
+          previewImg.removeAttribute('src');
+          previewImg.classList.add('d-none');
+        }
+      }
+      return;
+    }
+  }
+  if (previewImg) {
+    previewImg.removeAttribute('src');
+    previewImg.classList.add('d-none');
+  }
   const txt = (byId(textareaId) as HTMLTextAreaElement).value;
-  const el = byId(statsId);
+  const filename = (byId(filenameId) as HTMLInputElement).value.trim();
   if (!txt.trim()) {
-    el.textContent = '0 filas';
+    statsEl.textContent = emptyLabel;
+    return;
+  }
+  if (/\.(txt|json|md)$/i.test(filename)) {
+    const lines = txt.split(/\r?\n/).filter((l) => l.trim().length > 0).length;
+    statsEl.textContent = `${lines} líneas • ${txt.length} caracteres`;
     return;
   }
   const parsed = parseDelimitedCsv(txt, { acceptSemicolon: true });
   const cols = parsed.rows[0]?.length ?? 0;
-  el.textContent = `${parsed.rows.length} filas × ${cols} col(s)`;
+  statsEl.textContent = `${parsed.rows.length} filas × ${cols} col(s)`;
+}
+
+function applyDatasetSlotFromServer(
+  rawContent: string,
+  filename: string,
+  textareaEl: HTMLTextAreaElement,
+  filenameEl: HTMLInputElement,
+  dlAnchor: HTMLAnchorElement,
+  dlUrl: string,
+  slot: 1 | 2 | 'expected'
+): void {
+  filenameEl.value = filename;
+  if (isBinaryDatasetToken(rawContent)) {
+    if (slot === 1) modalBinaryInput1 = rawContent;
+    else if (slot === 2) modalBinaryInput2 = rawContent;
+    textareaEl.value = `[ARCHIVO BINARIO CARGADO: ${filename} — descárgalo arriba o sube otro para reemplazarlo]`;
+  } else {
+    if (slot === 1) modalBinaryInput1 = null;
+    else if (slot === 2) modalBinaryInput2 = null;
+    textareaEl.value = rawContent;
+  }
+  if (rawContent.trim()) {
+    dlAnchor.href = dlUrl;
+    dlAnchor.classList.remove('d-none');
+  } else {
+    dlAnchor.classList.add('d-none');
+  }
 }
 
 function syncChallengeModalModeFields(): void {
@@ -293,22 +385,32 @@ function openChallengeModal(existing?: CtfDesafioAdmin): void {
   (byId('ch-rule-tolerance') as HTMLInputElement).value = String(r.numericTolerance ?? 0);
 
   const inCsvEl = byId('ch-modal-input-csv') as HTMLTextAreaElement;
+  const in2CsvEl = byId('ch-modal-input2-csv') as HTMLTextAreaElement;
   const expCsvEl = byId('ch-modal-expected-csv') as HTMLTextAreaElement;
   const inFileNameEl = byId('ch-modal-input-filename') as HTMLInputElement;
+  const in2FileNameEl = byId('ch-modal-input2-filename') as HTMLInputElement;
   const expFileNameEl = byId('ch-modal-expected-filename') as HTMLInputElement;
   const inDl = byId('ch-modal-input-dl') as HTMLAnchorElement;
+  const in2Dl = byId('ch-modal-input2-dl') as HTMLAnchorElement;
   const expDl = byId('ch-modal-expected-dl') as HTMLAnchorElement;
   (byId('ch-modal-input-file') as HTMLInputElement).value = '';
+  (byId('ch-modal-input2-file') as HTMLInputElement).value = '';
   (byId('ch-modal-expected-file') as HTMLInputElement).value = '';
 
+  modalBinaryInput1 = null;
+  modalBinaryInput2 = null;
   inCsvEl.value = '';
+  in2CsvEl.value = '';
   expCsvEl.value = '';
   inFileNameEl.value = existing?.inputFilename || 'datos_entrada.csv';
+  in2FileNameEl.value = existing?.input2Filename || '';
   expFileNameEl.value = existing?.expectedFilename || 'datos_esperados.csv';
   inDl.classList.add('d-none');
+  in2Dl.classList.add('d-none');
   expDl.classList.add('d-none');
-  updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
-  updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
+  updateDatasetSlotStats('ch-modal-input-csv', 'ch-modal-input-stats', 'ch-modal-input-filename', null, '0 filas', 'ch-modal-input-preview');
+  updateDatasetSlotStats('ch-modal-input2-csv', 'ch-modal-input2-stats', 'ch-modal-input2-filename', null, 'Opcional (vacío)');
+  updateDatasetSlotStats('ch-modal-expected-csv', 'ch-modal-expected-stats', 'ch-modal-expected-filename', null, '0 filas');
   syncChallengeModalModeFields();
 
   const solWrap = byId('ch-modal-solucion-wrap');
@@ -321,35 +423,31 @@ function openChallengeModal(existing?: CtfDesafioAdmin): void {
   openBootstrapModal(byId('admin-ctf-challenge-modal'));
 
   challengeDatasetReady = true;
-  if (existing && ev && (existing.hasInputDataset || existing.modoValidacion === 'dataset_csv')) {
+  if (existing && ev && (existing.hasInputDataset || existing.hasInput2Dataset || existing.modoValidacion === 'dataset_csv')) {
     challengeDatasetReady = false;
-    byId('ch-modal-input-stats').textContent = 'Cargando CSV desde Turso...';
+    byId('ch-modal-input-stats').textContent = 'Cargando archivo desde Turso...';
+    byId('ch-modal-input2-stats').textContent = 'Verificando archivo #2...';
     byId('ch-modal-expected-stats').textContent = 'Cargando CSV desde Turso...';
     void apiRequest<CtfDesafioDatasetAdminPayload>(
       `/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset`
     )
       .then((ds) => {
         if ((byId('ch-modal-id') as HTMLInputElement).value !== String(existing.id)) return;
-        inFileNameEl.value = ds.inputFilename;
-        inCsvEl.value = ds.inputCsv;
-        expFileNameEl.value = ds.expectedFilename;
-        expCsvEl.value = ds.expectedCsv;
-        updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
-        updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
-        if (ds.inputCsv.trim()) {
-          inDl.href = `/olimpiadas/api/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset/input`;
-          inDl.classList.remove('d-none');
-        }
-        if (ds.expectedCsv.trim()) {
-          expDl.href = `/olimpiadas/api/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset/expected`;
-          expDl.classList.remove('d-none');
-        }
+        const baseDsUrl = `/olimpiadas/api/competencias/${encodeURIComponent(ev.slug)}/retos/${existing.id}/dataset`;
+        applyDatasetSlotFromServer(ds.inputCsv, ds.inputFilename, inCsvEl, inFileNameEl, inDl, `${baseDsUrl}/input?download=1`, 1);
+        applyDatasetSlotFromServer(ds.input2Csv, ds.input2Filename, in2CsvEl, in2FileNameEl, in2Dl, `${baseDsUrl}/input2?download=1`, 2);
+        applyDatasetSlotFromServer(ds.expectedCsv, ds.expectedFilename, expCsvEl, expFileNameEl, expDl, `${baseDsUrl}/expected?download=1`, 'expected');
+
+        updateDatasetSlotStats('ch-modal-input-csv', 'ch-modal-input-stats', 'ch-modal-input-filename', modalBinaryInput1, '0 filas', 'ch-modal-input-preview');
+        updateDatasetSlotStats('ch-modal-input2-csv', 'ch-modal-input2-stats', 'ch-modal-input2-filename', modalBinaryInput2, 'Opcional (vacío)');
+        updateDatasetSlotStats('ch-modal-expected-csv', 'ch-modal-expected-stats', 'ch-modal-expected-filename', null, '0 filas');
         challengeDatasetReady = true;
       })
       .catch(() => {
         challengeDatasetReady = true;
-        updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats');
-        updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats');
+        updateDatasetSlotStats('ch-modal-input-csv', 'ch-modal-input-stats', 'ch-modal-input-filename', modalBinaryInput1, '0 filas', 'ch-modal-input-preview');
+        updateDatasetSlotStats('ch-modal-input2-csv', 'ch-modal-input2-stats', 'ch-modal-input2-filename', modalBinaryInput2, 'Opcional (vacío)');
+        updateDatasetSlotStats('ch-modal-expected-csv', 'ch-modal-expected-stats', 'ch-modal-expected-filename', null, '0 filas');
       });
   }
 }
@@ -513,17 +611,50 @@ function renderRankingAdmin(): void {
     .join('');
 }
 
+function syncBulkSelectionControls(): void {
+  const readOnly = !canEditConfig();
+  const total = state.retos.length;
+  const count = state.selectedChallengeIds.size;
+
+  byId('admin-retos-selected-count').textContent = String(count);
+
+  const masterCb = byId('admin-retos-select-all') as HTMLInputElement;
+  masterCb.checked = total > 0 && count === total;
+  masterCb.indeterminate = count > 0 && count < total;
+  masterCb.disabled = readOnly || total === 0;
+
+  (byId('btn-retos-select-all') as HTMLButtonElement).disabled = readOnly || total === 0;
+  (byId('btn-retos-clear-sel') as HTMLButtonElement).disabled = readOnly || count === 0;
+  (byId('btn-retos-bulk-activate') as HTMLButtonElement).disabled = readOnly || count === 0;
+  (byId('btn-retos-bulk-deactivate') as HTMLButtonElement).disabled = readOnly || count === 0;
+}
+
 function renderChallengesAdmin(): void {
   const tbody = byId('admin-ctf-retos-tbody');
   const readOnly = !canEditConfig();
+
+  const validIds = new Set(state.retos.map((r) => r.id));
+  for (const id of Array.from(state.selectedChallengeIds)) {
+    if (!validIds.has(id)) state.selectedChallengeIds.delete(id);
+  }
+  const activeCount = state.retos.filter((r) => r.activo).length;
+  byId('admin-retos-summary').textContent = `${activeCount} activos / ${state.retos.length} total`;
+
   if (state.retos.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Sin desafíos en este evento.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Sin desafíos en este evento.</td></tr>`;
+    syncBulkSelectionControls();
     return;
   }
   tbody.innerHTML = state.retos
-    .map(
-      (r) => `
+    .map((r) => {
+      const dualTag = r.hasInput2Dataset ? '+2do' : '';
+      return `
       <tr>
+        <td>
+          <input type="checkbox" class="form-check-input js-select-reto" data-id="${r.id}"
+            ${state.selectedChallengeIds.has(r.id) ? 'checked' : ''} ${readOnly ? 'disabled' : ''}
+            aria-label="Seleccionar ${esc(r.nombre)}">
+        </td>
         <td>${r.orden}</td>
         <td>
           <div class="fw-bold">${esc(r.nombre)}</div>
@@ -532,9 +663,9 @@ function renderChallengesAdmin(): void {
         <td>${r.puntaje} pt</td>
         <td class="font-monospace small text-break">${
           r.modoValidacion === 'dataset_csv'
-            ? `<span class="badge bg-info text-dark">📊 CSV IA</span> <span class="text-muted">(${r.inputRowCount ?? 0} in → ${r.expectedRowCount ?? 0} esp)</span>`
+            ? `<span class="badge bg-info text-dark">📊 CSV IA</span> <span class="text-muted">(${r.inputRowCount ?? 0}${dualTag} in → ${r.expectedRowCount ?? 0} esp)</span>`
             : r.modoValidacion === 'respuesta_corta'
-              ? `<span class="badge bg-warning text-dark">🔢 Resp. Corta</span> ${esc(r.flag)}`
+              ? `<span class="badge bg-warning text-dark">🔢 Resp. Corta</span> ${esc(r.flag)}${r.hasInputDataset ? ` <span class="text-muted">(${r.inputRowCount ?? 0}${dualTag} in)</span>` : ''}`
               : `${r.flagEsHash ? '<span class="badge bg-info text-dark">SHA-256</span> ' : ''}${esc(r.flag)}`
         }</td>
         <td>
@@ -552,9 +683,20 @@ function renderChallengesAdmin(): void {
           </button>
         </td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
+
+  syncBulkSelectionControls();
+
+  tbody.querySelectorAll<HTMLInputElement>('.js-select-reto').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.id);
+      if (cb.checked) state.selectedChallengeIds.add(id);
+      else state.selectedChallengeIds.delete(id);
+      syncBulkSelectionControls();
+    });
+  });
 
   const ev = getSelectedEvento();
   tbody.querySelectorAll<HTMLButtonElement>('.js-toggle-reto-activo').forEach((b) => {
@@ -832,6 +974,7 @@ async function initAdminCompetencias(): Promise<void> {
       } else {
         const res = await apiRequest<{ evento: CtfEvento }>('/competencias', { method: 'POST', body: payload });
         state.selectedSlug = res.evento.slug;
+        state.selectedChallengeIds.clear();
       }
       hideBootstrapModal(byId('admin-ctf-event-modal'));
       await loadAllEvents();
@@ -841,29 +984,124 @@ async function initAdminCompetencias(): Promise<void> {
     }
   });
 
-  byId('ch-modal-modo').addEventListener('change', syncChallengeModalModeFields);
-  byId('ch-modal-input-csv').addEventListener('input', () => updateCsvStatsPreview('ch-modal-input-csv', 'ch-modal-input-stats'));
-  byId('ch-modal-expected-csv').addEventListener('input', () => updateCsvStatsPreview('ch-modal-expected-csv', 'ch-modal-expected-stats'));
+  const applyBulkSelection = (selectAll: boolean) => {
+    if (selectAll) {
+      for (const r of state.retos) state.selectedChallengeIds.add(r.id);
+    } else {
+      state.selectedChallengeIds.clear();
+    }
+    byId('admin-ctf-retos-tbody')
+      .querySelectorAll<HTMLInputElement>('.js-select-reto')
+      .forEach((cb) => {
+        cb.checked = selectAll;
+      });
+    syncBulkSelectionControls();
+  };
 
-  const bindAdminCsvUpload = (fileInputId: string, filenameInputId: string, textareaId: string, statsId: string) => {
+  const runBulkChallengeStatusUpdate = async (activo: boolean) => {
+    const ev = getSelectedEvento();
+    if (!ev || !canEditConfig()) return;
+    const ids = Array.from(state.selectedChallengeIds);
+    if (ids.length === 0) return;
+    try {
+      const res = await apiRequest<{ updatedCount: number; activo: boolean }>(
+        `/competencias/${encodeURIComponent(ev.slug)}/retos/estado-masivo`,
+        { method: 'POST', body: { ids, activo } }
+      );
+      await loadSelectedEventDetails();
+      showAlert(
+        'admin-ctf-alert',
+        `${activo ? 'Activados' : 'Desactivados'} ${res.updatedCount} ejercicio(s) seleccionados.`,
+        'success'
+      );
+    } catch (err) {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error en actualización masiva', 'danger');
+    }
+  };
+
+  (byId('admin-retos-select-all') as HTMLInputElement).addEventListener('change', (e) => {
+    applyBulkSelection((e.currentTarget as HTMLInputElement).checked);
+  });
+  byId('btn-retos-select-all').addEventListener('click', () => applyBulkSelection(true));
+  byId('btn-retos-clear-sel').addEventListener('click', () => applyBulkSelection(false));
+  byId('btn-retos-bulk-activate').addEventListener('click', () => void runBulkChallengeStatusUpdate(true));
+  byId('btn-retos-bulk-deactivate').addEventListener('click', () => void runBulkChallengeStatusUpdate(false));
+
+  byId('ch-modal-modo').addEventListener('change', syncChallengeModalModeFields);
+  byId('ch-modal-input-csv').addEventListener('input', () => {
+    modalBinaryInput1 = null;
+    updateDatasetSlotStats('ch-modal-input-csv', 'ch-modal-input-stats', 'ch-modal-input-filename', null, '0 filas', 'ch-modal-input-preview');
+  });
+  byId('ch-modal-input2-csv').addEventListener('input', () => {
+    modalBinaryInput2 = null;
+    updateDatasetSlotStats('ch-modal-input2-csv', 'ch-modal-input2-stats', 'ch-modal-input2-filename', null, 'Opcional (vacío)');
+  });
+  byId('ch-modal-expected-csv').addEventListener('input', () => {
+    updateDatasetSlotStats('ch-modal-expected-csv', 'ch-modal-expected-stats', 'ch-modal-expected-filename', null, '0 filas');
+  });
+
+  const bindAdminDatasetUpload = (
+    fileInputId: string,
+    filenameInputId: string,
+    textareaId: string,
+    statsId: string,
+    slot: 1 | 2 | 'expected',
+    previewImgId?: string
+  ) => {
     byId(fileInputId).addEventListener('change', async () => {
       const input = byId(fileInputId) as HTMLInputElement;
       const file = input.files?.[0];
       if (!file) return;
+      const isBinary =
+        /\.(png|jpe?g|webp|pdf)$/i.test(file.name) ||
+        (!file.type.startsWith('text/') && !/\.(csv|txt|json|md)$/i.test(file.name));
+
+      if (isBinary && slot !== 'expected') {
+        if (file.size > MAX_ADMIN_BINARY_FILE_BYTES) {
+          showAlert('admin-ctf-alert', 'El archivo binario supera 1.2 MB (límite permitido).', 'warning');
+          input.value = '';
+          return;
+        }
+        const dataUrl = await readFileAsDataUrl(file);
+        const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
+        if (!match) {
+          showAlert('admin-ctf-alert', 'No se pudo codificar el archivo binario.', 'danger');
+          return;
+        }
+        const token = `base64:${match[1]};${match[2]}`;
+        if (slot === 1) modalBinaryInput1 = token;
+        else modalBinaryInput2 = token;
+        (byId(filenameInputId) as HTMLInputElement).value = file.name;
+        (byId(textareaId) as HTMLTextAreaElement).value =
+          `[ARCHIVO BINARIO CARGADO: ${file.name} (${match[1]})]`;
+        updateDatasetSlotStats(textareaId, statsId, filenameInputId, token, '0 filas', previewImgId);
+        return;
+      }
+
+      if (slot === 1) modalBinaryInput1 = null;
+      else if (slot === 2) modalBinaryInput2 = null;
       (byId(filenameInputId) as HTMLInputElement).value = file.name;
       (byId(textareaId) as HTMLTextAreaElement).value = await file.text();
-      updateCsvStatsPreview(textareaId, statsId);
+      updateDatasetSlotStats(
+        textareaId,
+        statsId,
+        filenameInputId,
+        null,
+        slot === 2 ? 'Opcional (vacío)' : '0 filas',
+        previewImgId
+      );
     });
   };
-  bindAdminCsvUpload('ch-modal-input-file', 'ch-modal-input-filename', 'ch-modal-input-csv', 'ch-modal-input-stats');
-  bindAdminCsvUpload('ch-modal-expected-file', 'ch-modal-expected-filename', 'ch-modal-expected-csv', 'ch-modal-expected-stats');
+  bindAdminDatasetUpload('ch-modal-input-file', 'ch-modal-input-filename', 'ch-modal-input-csv', 'ch-modal-input-stats', 1, 'ch-modal-input-preview');
+  bindAdminDatasetUpload('ch-modal-input2-file', 'ch-modal-input2-filename', 'ch-modal-input2-csv', 'ch-modal-input2-stats', 2);
+  bindAdminDatasetUpload('ch-modal-expected-file', 'ch-modal-expected-filename', 'ch-modal-expected-csv', 'ch-modal-expected-stats', 'expected');
 
   byId('admin-ctf-challenge-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const ev = getSelectedEvento();
     if (!ev) return;
     if (!challengeDatasetReady) {
-      showAlert('admin-ctf-alert', 'Espera un momento mientras terminan de cargar los CSV del ejercicio.', 'warning');
+      showAlert('admin-ctf-alert', 'Espera un momento mientras terminan de cargar los archivos del ejercicio.', 'warning');
       return;
     }
     const chId = (byId('ch-modal-id') as HTMLInputElement).value.trim();
@@ -900,7 +1138,9 @@ async function initAdminCompetencias(): Promise<void> {
         numericTolerance: Number((byId('ch-rule-tolerance') as HTMLInputElement).value || 0),
       },
       inputFilename: (byId('ch-modal-input-filename') as HTMLInputElement).value.trim(),
-      inputCsv: (byId('ch-modal-input-csv') as HTMLTextAreaElement).value,
+      inputCsv: modalBinaryInput1 ?? (byId('ch-modal-input-csv') as HTMLTextAreaElement).value,
+      input2Filename: (byId('ch-modal-input2-filename') as HTMLInputElement).value.trim(),
+      input2Csv: modalBinaryInput2 ?? (byId('ch-modal-input2-csv') as HTMLTextAreaElement).value,
       expectedFilename: (byId('ch-modal-expected-filename') as HTMLInputElement).value.trim(),
       expectedCsv: (byId('ch-modal-expected-csv') as HTMLTextAreaElement).value,
     };

@@ -26,6 +26,7 @@ import {
 } from '../shared/csvValidation.js';
 import { hashNormalizedFlagSha256, verifyFlagCandidate } from '../server/competencias/cryptoFlags.js';
 import { buildAiMaintenanceExercises } from '../server/competencias/aiExercisesSeed.js';
+import { seedCompetenciasIfEmpty } from '../server/competencias/seed.js';
 import { SEED_SUPER_ADMIN_PASS, SEED_SUPER_ADMIN_USER, setDbClientForTests } from '../server/db.js';
 import { routeRequest } from '../server/router.js';
 
@@ -1043,12 +1044,26 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       false
     );
 
-    // Every one of the 10 seeded AI exercises has 1000 data rows in inputCsv and validates cleanly
+    // Every one of the 20 seeded AI exercises validates cleanly and meets format invariants
     const exercises = buildAiMaintenanceExercises();
-    assert.equal(exercises.length, 10);
+    assert.equal(exercises.length, 20);
     for (const ex of exercises) {
-      const inParsed = parseDelimitedCsv(ex.inputCsv);
-      assert.equal(inParsed.rows.length, 1001, `${ex.slug} should have 1 header + 1000 rows`);
+      if (ex.orden <= 10) {
+        const inParsed = parseDelimitedCsv(ex.inputCsv);
+        assert.equal(inParsed.rows.length, 1001, `${ex.slug} should have 1 header + 1000 rows`);
+      } else {
+        assert.ok(ex.inputCsv.trim().length > 50, `${ex.slug} inputCsv must be non-empty`);
+      }
+      if (ex.inputFilename.endsWith('.png')) {
+        assert.ok(ex.inputCsv.startsWith('base64:image/png;'), `${ex.slug} should store base64:image/png`);
+        const b64 = ex.inputCsv.slice('base64:image/png;'.length);
+        const pngBuf = Buffer.from(b64, 'base64');
+        assert.deepEqual(Array.from(pngBuf.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert.ok(pngBuf.length > 500, `${ex.slug} PNG buffer should be > 500 bytes`);
+      }
+      if (['ia_11_cruce_inventario', 'ia_17_cazador_alucinaciones', 'ia_20_integrador_multiformato'].includes(ex.slug)) {
+        assert.ok(ex.input2Filename && ex.input2Csv && ex.input2Csv.trim().length > 20, `${ex.slug} needs input2`);
+      }
       if (ex.modoValidacion === 'dataset_csv') {
         const expParsed = parseDelimitedCsv(ex.expectedCsv);
         assert.ok(expParsed.rows.length >= 2, `${ex.slug} expectedCsv must have >=2 rows`);
@@ -1066,9 +1081,30 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
         assert.equal(evaluateShortAnswer({ submitted: ex.flag, expected: ex.flag, rules: ex.validationRules }), true);
       }
     }
+
+    // Verify Exercise 19 deductive workshop puzzle has a UNIQUE solution among all 120 permutations
+    const techs = ['ANA', 'CARLOS', 'ELENA', 'LUIS', 'ROSA'];
+    const permute = (arr: string[]): string[][] => {
+      if (arr.length <= 1) return [arr];
+      const out: string[][] = [];
+      for (let i = 0; i < arr.length; i++) {
+        const rest = arr.filter((_, idx) => idx !== i);
+        for (const p of permute(rest)) out.push([arr[i]!, ...p]);
+      }
+      return out;
+    };
+    const validPerms = permute(techs).filter((p) => {
+      const m = (name: string) => p.indexOf(name) + 1; // 1..5 for M1..M5
+      const rule1 = m('ROSA') === m('ANA') + 1;
+      const rule2 = (m('CARLOS') === 1 || m('CARLOS') === 3 || m('CARLOS') === 5) && m('CARLOS') !== 5;
+      const rule3 = m('ELENA') > m('ROSA') && m('ELENA') !== 5;
+      const rule4 = (m('ANA') === 2 || m('ANA') === 4) && m('ANA') !== 4;
+      return rule1 && rule2 && rule3 && rule4;
+    });
+    assert.deepEqual(validPerms.map((p) => p.join('-')), ['CARLOS-ANA-ROSA-ELENA-LUIS']);
   });
 
-  it('seeds 10-exercise olimpiada-ia-2026 event, validates 1000-row Exercise 1 CSV & full Admin CRUD', async () => {
+  it('seeds 20-exercise olimpiada-ia-2026 event, validates multimodal/dual-file AI exercises, bulk toggle & CRUD', async () => {
     const allEvRes = await routeRequest({
       method: 'GET',
       route: '/competencias',
@@ -1109,19 +1145,38 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal(pubRetosRes.status, 200);
     const iaRetos = (
       pubRetosRes.body as {
-        data: { retos: Array<{ id: number; slug: string; modoValidacion: string; hasInputDataset: boolean }> };
+        data: {
+          retos: Array<{
+            id: number;
+            slug: string;
+            modoValidacion: string;
+            hasInputDataset: boolean;
+            hasInput2Dataset: boolean;
+            inputFilename: string;
+            input2Filename: string;
+          }>;
+        };
       }
     ).data.retos;
-    assert.equal(iaRetos.length, 10);
+    assert.equal(iaRetos.length, 20);
 
     const ex1 = iaRetos.find((r) => r.slug === 'ia_01_padron_cedulas')!;
     const ex9 = iaRetos.find((r) => r.slug === 'ia_09_auditoria_anomalia')!;
+    const ex11 = iaRetos.find((r) => r.slug === 'ia_11_cruce_inventario')!;
+    const ex12 = iaRetos.find((r) => r.slug === 'ia_12_json_anidado_csv')!;
+    const ex13 = iaRetos.find((r) => r.slug === 'ia_13_vision_placa_motor')!;
+    const ex15 = iaRetos.find((r) => r.slug === 'ia_15_bitacora_narrativa_txt')!;
+    const ex19 = iaRetos.find((r) => r.slug === 'ia_19_planificacion_turnos_logica')!;
+    const ex20 = iaRetos.find((r) => r.slug === 'ia_20_integrador_multiformato')!;
+
     assert.equal(ex1.modoValidacion, 'dataset_csv');
     assert.equal(ex1.hasInputDataset, true);
     assert.equal(ex9.modoValidacion, 'respuesta_corta');
-    assert.equal(ex9.hasInputDataset, true);
+    assert.equal(ex11.hasInput2Dataset, true);
+    assert.equal(ex13.inputFilename, 'placa_motor_m204.png');
+    assert.equal(ex20.hasInput2Dataset, true);
 
-    // Public/non-staff cannot access expected dataset (401/403) nor input dataset before team login (401)
+    // Public/non-staff cannot access expected dataset (401) nor input dataset before team login (401)
     const expDenied = await routeRequest({
       method: 'GET',
       route: `/competencias/olimpiada-ia-2026/retos/${ex1.id}/dataset/expected`,
@@ -1262,24 +1317,293 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       rawBody: JSON.stringify({ flag: criticalRow![0]!.toLowerCase() }),
       isHttps: false,
     });
-    assert.equal((sub9.body as { data: { correct: boolean; puntuacionTotal: number } }).data.puntuacionTotal, 2);
+    assert.equal((sub9.body as { data: { puntuacionTotal: number } }).data.puntuacionTotal, 2);
 
-    // Admin CRUD for a custom AI CSV exercise: CREATE -> READ dataset -> PATCH -> DELETE
+    // Download binary PNG nameplate for Exercise 13 (ia_13_vision_placa_motor) and solve
+    const dl13 = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex13.id}/dataset/input`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(dl13.status, 200);
+    assert.equal(dl13.headers['Content-Type'], 'image/png');
+    assert.deepEqual(Array.from(dl13.rawBuffer!.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const sub13 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex13.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ flag: '25hp-1765-6309-2z' }),
+      isHttps: false,
+    });
+    assert.equal((sub13.body as { data: { correct: boolean; puntuacionTotal: number } }).data.correct, true);
+
+    // Solve Exercise 11 (2-file cross join: catalogo_stock_minimo.csv + movimientos_almacen_1000.csv)
+    const dl11a = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex11.id}/dataset/input`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    const dl11b = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex11.id}/dataset/input2`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(dl11a.status, 200);
+    assert.equal(dl11b.status, 200);
+    const catRows11 = parseDelimitedCsv(dl11a.rawBuffer!.toString('utf8')).rows.slice(1);
+    const movRows11 = parseDelimitedCsv(dl11b.rawBuffer!.toString('utf8')).rows.slice(1);
+    const stock11 = new Map<string, { stock: number; min: number }>();
+    for (const r of catRows11) stock11.set(r[0]!, { stock: Number(r[2]), min: Number(r[3]) });
+    for (const m of movRows11) {
+      const item = stock11.get(m[1]!)!;
+      item.stock += m[2] === 'SALIDA' ? -Number(m[3]) : Number(m[3]);
+    }
+    const solved11 = Array.from(stock11.keys())
+      .sort()
+      .filter((k) => stock11.get(k)!.stock < stock11.get(k)!.min)
+      .map((k) => `${k};${stock11.get(k)!.stock};${stock11.get(k)!.min - stock11.get(k)!.stock}`)
+      .join('\n');
+    const sub11 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex11.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ csvText: `Codigo_Repuesto;Stock_Final;Faltante_Para_Minimo\n${solved11}` }),
+      isHttps: false,
+    });
+    assert.equal((sub11.body as { data: { correct: boolean } }).data.correct, true);
+
+    // Solve Exercise 12 (nested JSON -> flat CSV)
+    const dl12 = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex12.id}/dataset/input`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.ok(String(dl12.headers['Content-Type']).startsWith('application/json'));
+    const json12 = JSON.parse(dl12.rawBuffer!.toString('utf8')) as {
+      areas: Array<{
+        nombre_area: string;
+        equipos: Array<{ tag: string; nombre: string; fabricante: string | null; critico: boolean }>;
+      }>;
+    };
+    const flat12: Array<{ area: string; tag: string; nombre: string; fab: string }> = [];
+    for (const ar of json12.areas) {
+      for (const eq of ar.equipos) {
+        if (eq.critico) {
+          flat12.push({ area: ar.nombre_area, tag: eq.tag, nombre: eq.nombre, fab: eq.fabricante || 'SIN DATO' });
+        }
+      }
+    }
+    flat12.sort((a, b) => a.tag.localeCompare(b.tag, 'en'));
+    const sub12 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex12.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ csvText: flat12.map((r) => `${r.area},${r.tag},${r.nombre},${r.fab}`).join('\n') }),
+      isHttps: false,
+    });
+    assert.equal((sub12.body as { data: { correct: boolean } }).data.correct, true);
+
+    // Solve Exercise 15 (.txt narrative mining -> CSV)
+    const dl15 = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex15.id}/dataset/input`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.ok(String(dl15.headers['Content-Type']).startsWith('text/plain'));
+    const txt15 = dl15.rawBuffer!.toString('utf8');
+    const re15 = /el equipo ([A-Z]+-\d+) presento una novedad clasificada como: ([^.]+)\. La atencion en sitio fue realizada por el tecnico ([^,]+), dejando el equipo con estado final: ([A-Z ]+)\./g;
+    const rows15: Array<[string, string, string]> = [];
+    for (const m of txt15.matchAll(re15)) {
+      if (m[4]!.trim() === 'DETENIDO') rows15.push([m[1]!, m[2]!.trim(), m[3]!.trim()]);
+    }
+    rows15.sort((a, b) => a[0].localeCompare(b[0], 'en'));
+    const sub15 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex15.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ csvText: rows15.map((r) => r.join(',')).join('\n') }),
+      isHttps: false,
+    });
+    assert.equal((sub15.body as { data: { correct: boolean } }).data.correct, true);
+
+    // Solve Exercise 19 (logic puzzle) — reject wrong sequence first, accept unique sequence second
+    const rej19 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex19.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ flag: 'LUIS-ANA-ROSA-ELENA-CARLOS' }),
+      isHttps: false,
+    });
+    assert.equal((rej19.body as { data: { correct: boolean } }).data.correct, false);
+    const acc19 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex19.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ flag: 'carlos-ana-rosa-elena-luis' }),
+      isHttps: false,
+    });
+    assert.equal((acc19.body as { data: { correct: boolean } }).data.correct, true);
+
+    // Solve Exercise 20 (integrated .csv + .txt directive)
+    const dl20a = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex20.id}/dataset/input`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    const rows20 = parseDelimitedCsv(dl20a.rawBuffer!.toString('utf8')).rows.slice(1);
+    const solved20 = rows20
+      .filter((r) => r[4] !== 'Sur' && r[3] !== 'BLOQUEADO' && r[3] !== 'CANCELADO')
+      .filter((r) => r[1]!.startsWith('CAL-') || r[1]!.startsWith('TUR-') || r[2] === 'CRITICA')
+      .map((r) => [r[0]!, r[1]!, r[4]!])
+      .sort((a, b) => a[0]!.localeCompare(b[0]!, 'en'))
+      .map((r) => r.join(';'))
+      .join('\n');
+    const sub20 = await routeRequest({
+      method: 'POST',
+      route: `/competencias/olimpiada-ia-2026/retos/${ex20.id}/flag`,
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ csvText: `Orden_ID;Equipo;Zona\n${solved20}` }),
+      isHttps: false,
+    });
+    assert.equal((sub20.body as { data: { correct: boolean } }).data.correct, true);
+
+    // Bulk Activate / Deactivate endpoint (POST /retos/estado-masivo) + 1-by-1 PATCH toggle
+    const bulkUnauth = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: iaTeamCookie },
+      rawBody: JSON.stringify({ ids: [ex1.id], activo: false }),
+      isHttps: false,
+    });
+    assert.equal(bulkUnauth.status, 401);
+
+    const bulkForbidden = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: evalCookie },
+      rawBody: JSON.stringify({ ids: [ex1.id], activo: false }),
+      isHttps: false,
+    });
+    assert.equal(bulkForbidden.status, 403);
+
+    const bulkEmpty = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ ids: [], activo: false }),
+      isHttps: false,
+    });
+    assert.equal(bulkEmpty.status, 400);
+
+    const selected5Ids = iaRetos.slice(15, 20).map((r) => r.id);
+    const bulkOff = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ ids: selected5Ids, activo: false }),
+      isHttps: false,
+    });
+    assert.equal(bulkOff.status, 200);
+    assert.equal((bulkOff.body as { data: { updatedCount: number } }).data.updatedCount, 5);
+
+    const pubAfterBulkOff = await routeRequest({
+      method: 'GET',
+      route: '/competencias/olimpiada-ia-2026/retos',
+      query: {},
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((pubAfterBulkOff.body as { data: { retos: unknown[] } }).data.retos.length, 15);
+
+    // 1-by-1 PATCH restores the first deactivated item
+    const singleOn = await routeRequest({
+      method: 'PATCH',
+      route: `/competencias/olimpiada-ia-2026/retos/${selected5Ids[0]}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ activo: true }),
+      isHttps: false,
+    });
+    assert.equal(singleOn.status, 200);
+
+    const pubAfterSingle = await routeRequest({
+      method: 'GET',
+      route: '/competencias/olimpiada-ia-2026/retos',
+      query: {},
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((pubAfterSingle.body as { data: { retos: unknown[] } }).data.retos.length, 16);
+
+    // Bulk reactivate remaining 4
+    const bulkOn = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/retos/estado-masivo',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ ids: selected5Ids.slice(1), activo: true }),
+      isHttps: false,
+    });
+    assert.equal(bulkOn.status, 200);
+    const pubRestored = await routeRequest({
+      method: 'GET',
+      route: '/competencias/olimpiada-ia-2026/retos',
+      query: {},
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((pubRestored.body as { data: { retos: unknown[] } }).data.retos.length, 20);
+
+    // Admin CRUD for a custom dual-file AI exercise: CREATE -> READ dataset & input2 -> PATCH -> DELETE
     const createCustom = await routeRequest({
       method: 'POST',
       route: '/competencias/olimpiada-ia-2026/retos',
       query: {},
       headers: { cookie: adminCookie },
       rawBody: JSON.stringify({
-        nombre: '11. Ejercicio Extra CRUD IA',
+        nombre: '21. Ejercicio Extra CRUD Dual IA',
         tipo: 'limpieza_datos',
         modoValidacion: 'dataset_csv',
         puntaje: 2,
-        orden: 11,
+        orden: 21,
         descripcion: 'Limpiar inventario de prueba',
         pistas: ['Primera pista CRUD'],
         inputFilename: 'custom_in.csv',
         inputCsv: 'ID,Nombre\n1,  motor electrico  \n2,BOMBA CENTRIFUGA\n',
+        input2Filename: 'notas_crud.txt',
+        input2Csv: 'Regla extra: mantener los dos registros.',
         expectedFilename: 'custom_exp.csv',
         expectedCsv: 'ID,Nombre\n1,Motor Electrico\n2,Bomba Centrifuga\n',
         validationRules: { strictOrder: false, ignoreAccents: true, acceptSemicolon: true },
@@ -1299,19 +1623,52 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(dsGet.status, 200);
-    assert.ok((dsGet.body as { data: CtfDesafioDatasetAdminPayload }).data.expectedCsv.includes('Motor Electrico'));
+    const dsBody = (dsGet.body as { data: CtfDesafioDatasetAdminPayload }).data;
+    assert.ok(dsBody.expectedCsv.includes('Motor Electrico'));
+    assert.equal(dsBody.input2Filename, 'notas_crud.txt');
+    assert.ok(dsBody.input2Csv.includes('mantener los dos registros'));
+
+    // Register second Mechanical Maintenance team to avoid the 10/min anti-bruteforce cap on team #1
+    const iaTeam2Res = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'Mecánica IA Equipo 2',
+        participantes: [
+          { nombre: 'Carlos Mendez', cedula: '27100300' },
+          { nombre: 'Ana Bravo', cedula: '27100301' },
+          { nombre: 'Lucia Gomez', cedula: '27100302' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(iaTeam2Res.status, 201);
+    const iaTeamCookie2 = (iaTeam2Res.headers['Set-Cookie'] || '').split(';')[0] || '';
+
+    const dlCustomIn2 = await routeRequest({
+      method: 'GET',
+      route: `/competencias/olimpiada-ia-2026/retos/${customId}/dataset/input2`,
+      query: {},
+      headers: { cookie: iaTeamCookie2 },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(dlCustomIn2.status, 200);
+    assert.ok(dlCustomIn2.rawBuffer!.toString('utf8').includes('mantener los dos registros'));
 
     // Student submits reversed rows -> accepted while strictOrder=false
     const subCustom = await routeRequest({
       method: 'POST',
       route: `/competencias/olimpiada-ia-2026/retos/${customId}/flag`,
       query: {},
-      headers: { cookie: iaTeamCookie },
+      headers: { cookie: iaTeamCookie2 },
       rawBody: JSON.stringify({ csvText: '2;bomba centrifuga\n1;motor eléctrico' }),
       isHttps: false,
     });
-    assert.equal((subCustom.body as { data: { correct: boolean; puntuacionTotal: number } }).data.correct, true);
-    assert.equal((subCustom.body as { data: { puntuacionTotal: number } }).data.puntuacionTotal, 4);
+    assert.equal(subCustom.status, 200);
+    assert.equal((subCustom.body as { data: { correct: boolean } }).data.correct, true);
 
     // Admin updates rules & title via PATCH
     const patchCustom = await routeRequest({
@@ -1320,7 +1677,7 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       query: {},
       headers: { cookie: adminCookie },
       rawBody: JSON.stringify({
-        nombre: '11. Ejercicio CRUD Editado',
+        nombre: '21. Ejercicio CRUD Editado',
         validationRules: { strictOrder: true },
       }),
       isHttps: false,
@@ -1350,5 +1707,31 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       isHttps: false,
     });
     assert.equal(getDeletedDs.status, 404);
+  });
+
+  it('automatically backfills v2 exercises ia_11..ia_20 on an existing v1-seeded DB', async () => {
+    const evRow = await memClient.execute({
+      sql: "SELECT id FROM ctf_eventos WHERE slug = 'olimpiada-ia-2026' LIMIT 1",
+      args: [],
+    });
+    const iaEventId = Number(evRow.rows[0]!.id);
+    // Simulate legacy v1 DB having only ia_01..ia_10
+    await memClient.execute({
+      sql: "DELETE FROM ctf_desafios WHERE evento_id = ? AND orden > 10",
+      args: [iaEventId],
+    });
+    const beforeCount = await memClient.execute({
+      sql: 'SELECT COUNT(*) as c FROM ctf_desafios WHERE evento_id = ?',
+      args: [iaEventId],
+    });
+    assert.equal(Number(beforeCount.rows[0]!.c), 10);
+
+    await seedCompetenciasIfEmpty(memClient);
+
+    const afterCount = await memClient.execute({
+      sql: 'SELECT COUNT(*) as c FROM ctf_desafios WHERE evento_id = ?',
+      args: [iaEventId],
+    });
+    assert.equal(Number(afterCount.rows[0]!.c), 20);
   });
 });

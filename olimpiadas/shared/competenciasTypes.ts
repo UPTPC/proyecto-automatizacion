@@ -18,7 +18,12 @@ export type CtfDesafioTipo =
   | 'datos_ia'
   | 'limpieza_datos'
   | 'cruce_datos'
-  | 'formato_ia';
+  | 'formato_ia'
+  | 'multimodal_ia'
+  | 'texto_ia'
+  | 'auditoria_ia'
+  | 'razonamiento_ia'
+  | 'analisis_ia';
 
 export type CtfValidationMode = 'flag' | 'dataset_csv' | 'respuesta_corta';
 
@@ -72,6 +77,8 @@ export interface CtfDesafioPublic {
   validationRules: CtfValidationRules;
   hasInputDataset: boolean;
   inputFilename: string;
+  hasInput2Dataset: boolean;
+  input2Filename: string;
   pistas: string[];
   puntaje: number;
   orden: number;
@@ -94,6 +101,8 @@ export interface CtfDesafioDatasetAdminPayload {
   desafioId: number;
   inputFilename: string;
   inputCsv: string;
+  input2Filename: string;
+  input2Csv: string;
   expectedFilename: string;
   expectedCsv: string;
 }

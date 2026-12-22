@@ -49,9 +49,11 @@ export async function renderChallengeLabModal(
   // -----------------------------------------------------------------------
   // EJERCICIOS IA & VALIDACIÓN DE DATOS CSV / RESPUESTA CORTA
   // -----------------------------------------------------------------------
-  if (reto.modoValidacion === 'dataset_csv' || (reto.modoValidacion === 'respuesta_corta' && reto.hasInputDataset)) {
+  if (reto.modoValidacion === 'dataset_csv' || (reto.modoValidacion === 'respuesta_corta' && (reto.hasInputDataset || reto.hasInput2Dataset))) {
     const canSubmit = ctx.canSubmit !== false && !reto.completado;
     const inputUrl = `/olimpiadas/api/competencias/${encodeURIComponent(eventoSlug)}/retos/${reto.id}/dataset/input`;
+    const input2Url = `/olimpiadas/api/competencias/${encodeURIComponent(eventoSlug)}/retos/${reto.id}/dataset/input2`;
+    const isImageFile = (name: string) => /\.(png|jpg|jpeg|webp)$/i.test(name);
     const rules = reto.validationRules || {};
     const delimHint = rules.acceptSemicolon !== false ? 'Coma (,) o Punto y coma (;)' : 'Solo coma (,)';
     const orderHint = rules.strictOrder !== false ? 'Orden exacto requerido' : 'Orden libre';
@@ -65,12 +67,33 @@ export async function renderChallengeLabModal(
         <p class="small mb-3">${esc(reto.descripcion)}</p>
 
         <div class="p-2 rounded bg-black border border-secondary-subtle mb-3">
-          <div class="small fw-bold text-info mb-2">Paso 1 — Descarga los datos y apóyate en tu herramienta de IA</div>
+          <div class="small fw-bold text-info mb-2">Paso 1 — Descarga los archivos del reto y apóyate en tu herramienta de IA</div>
+          ${
+            reto.hasInputDataset && isImageFile(reto.inputFilename)
+              ? `<div class="text-center mb-2">
+                   <img src="${esc(inputUrl)}" alt="${esc(reto.inputFilename)}" class="img-fluid rounded border border-info" style="max-height:360px;">
+                 </div>`
+              : ''
+          }
+          ${
+            reto.hasInput2Dataset && isImageFile(reto.input2Filename)
+              ? `<div class="text-center mb-2">
+                   <img src="${esc(input2Url)}" alt="${esc(reto.input2Filename)}" class="img-fluid rounded border border-info" style="max-height:360px;">
+                 </div>`
+              : ''
+          }
           <div class="d-flex flex-wrap gap-2 align-items-center">
             ${
               reto.hasInputDataset
-                ? `<a href="${esc(inputUrl)}" download="${esc(reto.inputFilename)}" class="btn btn-sm btn-outline-info">
-                     <i class="bi bi-file-earmark-spreadsheet me-1"></i>Descargar ${esc(reto.inputFilename)}
+                ? `<a href="${esc(inputUrl)}?download=1" download="${esc(reto.inputFilename)}" class="btn btn-sm btn-outline-info">
+                     <i class="bi bi-file-earmark-arrow-down me-1"></i>Descargar ${esc(reto.inputFilename)}
+                   </a>`
+                : ''
+            }
+            ${
+              reto.hasInput2Dataset
+                ? `<a href="${esc(input2Url)}?download=1" download="${esc(reto.input2Filename)}" class="btn btn-sm btn-outline-info">
+                     <i class="bi bi-file-earmark-plus me-1"></i>Descargar ${esc(reto.input2Filename)}
                    </a>`
                 : ''
             }
@@ -123,7 +146,10 @@ export async function renderChallengeLabModal(
     `;
 
     document.getElementById('lab-ia-copy-prompt')?.addEventListener('click', async () => {
-      const text = `Analiza el archivo "${reto.inputFilename}" y resuelve exactamente la siguiente consigna:\n\n${reto.descripcion}`;
+      const filesDesc = reto.hasInput2Dataset
+        ? `los archivos "${reto.inputFilename}" y "${reto.input2Filename}"`
+        : `el archivo "${reto.inputFilename}"`;
+      const text = `Analiza ${filesDesc} y resuelve exactamente la siguiente consigna:\n\n${reto.descripcion}`;
       try {
         await navigator.clipboard.writeText(text);
         const okTag = document.getElementById('lab-ia-copy-ok');

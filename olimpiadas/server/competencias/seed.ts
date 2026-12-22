@@ -82,6 +82,8 @@ interface SeedChallengeSpec {
   requiereArchivo?: string;
   inputFilename?: string;
   inputCsv?: string;
+  input2Filename?: string;
+  input2Csv?: string;
   expectedFilename?: string;
   expectedCsv?: string;
 }
@@ -340,7 +342,7 @@ export function buildSeedEvents(r2PublicUrl?: string): SeedEventSpec[] {
       nombre: 'Olimpiada IA — Mantenimiento y Resolución con Datos 2026',
       anio: 2026,
       descripcion:
-        'Competencia práctica de 10 retos de limpieza, normalización, filtrado, deduplicación, cruce y análisis de archivos CSV (~1,000 registros cada uno) diseñada para estudiantes de Ingeniería en Mantenimiento Mecánico apoyados por herramientas de IA.',
+        'Competencia práctica de 20 retos variados de IA (limpieza CSV de 1,000 filas, cruce de 2 archivos, conversión JSON, visión multimodal en imágenes PNG, minería de bitácoras, comprensión de manuales, auditoría de alucinaciones, traducción técnica y lógica de taller) para Ingeniería en Mantenimiento Mecánico.',
       duracionMinutos: 90,
       habilitado: 0,
       iniciado: 0,
@@ -385,12 +387,19 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
       eventoId = Number(existingRes.rows[0]!.id);
     }
 
-    const chCountRes = await client.execute({
-      sql: 'SELECT COUNT(*) as total FROM ctf_desafios WHERE evento_id = ?',
+    const existingChallengesRes = await client.execute({
+      sql: 'SELECT slug FROM ctf_desafios WHERE evento_id = ?',
       args: [eventoId],
     });
-    if (Number(chCountRes.rows[0]?.total ?? 0) === 0) {
+    const existingSlugs = new Set(existingChallengesRes.rows.map((r) => String(r.slug)));
+    const needsV2AiBackfill =
+      ev.slug === 'olimpiada-ia-2026' &&
+      existingSlugs.size > 0 &&
+      !Array.from(existingSlugs).some((s) => /^ia_(1[1-9]|20)_/.test(s));
+
+    if (existingSlugs.size === 0 || needsV2AiBackfill) {
       for (const ch of ev.challenges) {
+        if (existingSlugs.has(ch.slug)) continue;
         const chIns = await client.execute({
           sql: `INSERT INTO ctf_desafios
                 (evento_id, slug, nombre, descripcion, tipo, flag, flag_alternativa, flag_es_hash,
@@ -414,15 +423,17 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
             JSON.stringify(ch.validationRules || {}),
           ],
         });
-        if (ch.inputCsv || ch.expectedCsv) {
+        if (ch.inputCsv || ch.input2Csv || ch.expectedCsv) {
           await client.execute({
             sql: `INSERT OR REPLACE INTO ctf_desafio_datasets
-                  (desafio_id, input_filename, input_csv, expected_filename, expected_csv, updated_at)
-                  VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+                  (desafio_id, input_filename, input_csv, input2_filename, input2_csv, expected_filename, expected_csv, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
             args: [
               Number(chIns.lastInsertRowid),
               ch.inputFilename || `${ch.slug}_entrada.csv`,
               ch.inputCsv || '',
+              ch.input2Filename || '',
+              ch.input2Csv || '',
               ch.expectedFilename || `${ch.slug}_esperado.csv`,
               ch.expectedCsv || '',
             ],
