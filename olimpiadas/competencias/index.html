@@ -58,15 +58,18 @@
     <section id="ctf-room-section" class="d-none">
       <div class="uptpc-card p-3 p-md-4 mb-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-          <div>
-            <button type="button" id="ctf-back-hub-btn" class="btn btn-xs btn-outline-secondary mb-2">
-              <i class="bi bi-arrow-left me-1"></i>Todos los eventos
-            </button>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-              <h2 class="h4 fw-bold mb-0 text-neon-cyan" id="ctf-room-title">Cargando...</h2>
-              <span id="ctf-room-status"></span>
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <img id="ctf-room-flyer" src="" alt="Flyer del evento" class="rounded border d-none" style="max-height:92px;max-width:160px;object-fit:cover;cursor:zoom-in;" title="Ver flyer en grande">
+            <div>
+              <button type="button" id="ctf-back-hub-btn" class="btn btn-xs btn-outline-secondary mb-2">
+                <i class="bi bi-arrow-left me-1"></i>Todos los eventos
+              </button>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h2 class="h4 fw-bold mb-0 text-neon-cyan" id="ctf-room-title">Cargando...</h2>
+                <span id="ctf-room-status"></span>
+              </div>
+              <p class="small text-muted mb-0 mt-1" id="ctf-room-desc"></p>
             </div>
-            <p class="small text-muted mb-0 mt-1" id="ctf-room-desc"></p>
           </div>
           <div class="text-center px-4 py-2 rounded border border-info-subtle bg-dark text-info">
             <div class="small text-secondary text-uppercase" style="font-size:0.7rem;">Cronómetro Global</div>

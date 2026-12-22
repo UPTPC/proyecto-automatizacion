@@ -62,6 +62,7 @@ export interface CtfEvento {
   tiempoInicioGlobal: string | null;
   estado: CtfEventoEstado;
   audiosManifest: CtfAudiosManifest;
+  flyerUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS ctf_eventos (
   tiempo_inicio_global TEXT,
   estado TEXT NOT NULL DEFAULT 'borrador' CHECK (estado IN ('archivado', 'borrador', 'activo', 'finalizado')),
   audios_manifest_json TEXT NOT NULL DEFAULT '{}',
+  flyer_url TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

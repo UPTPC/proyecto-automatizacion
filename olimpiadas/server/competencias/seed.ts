@@ -447,15 +447,31 @@ export async function seedCompetenciasIfEmpty(client: Client): Promise<void> {
 export async function buildSolutionsBackupPayload(
   client: Client,
   updatedBy: string,
-  extraDocs?: { legacyDocumentationHtml?: string; legacySkillsSummary?: string }
+  extraDocs?: { legacyDocumentationHtml?: string; legacySkillsSummary?: string },
+  eventoSlug?: string
 ): Promise<CtfSolutionsBackupPayload> {
+  const cleanFilter = (eventoSlug || '').trim();
   const res = await client.execute(
-    `SELECT e.slug as evento_slug, e.anio as evento_anio,
-            d.slug as desafio_slug, d.nombre as desafio_nombre, d.tipo,
-            d.flag, d.flag_alternativa, d.flag_es_hash, d.solucion_admin
-     FROM ctf_desafios d
-     JOIN ctf_eventos e ON e.id = d.evento_id
-     ORDER BY e.anio ASC, d.orden ASC, d.id ASC`
+    cleanFilter
+      ? {
+          sql: `SELECT e.slug as evento_slug, e.anio as evento_anio,
+                       d.slug as desafio_slug, d.nombre as desafio_nombre, d.tipo,
+                       d.flag, d.flag_alternativa, d.flag_es_hash, d.solucion_admin
+                FROM ctf_desafios d
+                JOIN ctf_eventos e ON e.id = d.evento_id
+                WHERE LOWER(e.slug) = LOWER(?)
+                ORDER BY e.anio ASC, d.orden ASC, d.id ASC`,
+          args: [cleanFilter],
+        }
+      : {
+          sql: `SELECT e.slug as evento_slug, e.anio as evento_anio,
+                       d.slug as desafio_slug, d.nombre as desafio_nombre, d.tipo,
+                       d.flag, d.flag_alternativa, d.flag_es_hash, d.solucion_admin
+                FROM ctf_desafios d
+                JOIN ctf_eventos e ON e.id = d.evento_id
+                ORDER BY e.anio ASC, d.orden ASC, d.id ASC`,
+          args: [],
+        }
   );
 
   const entries: CtfSolutionsBackupEntry[] = res.rows.map((r) => ({

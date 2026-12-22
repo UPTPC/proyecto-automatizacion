@@ -158,6 +158,7 @@ async function runSchemaAndSeed(): Promise<void> {
       tiempo_inicio_global TEXT,
       estado TEXT NOT NULL DEFAULT 'borrador' CHECK (estado IN ('archivado', 'borrador', 'activo', 'finalizado')),
       audios_manifest_json TEXT NOT NULL DEFAULT '{}',
+      flyer_url TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
@@ -283,6 +284,7 @@ async function runSchemaAndSeed(): Promise<void> {
   await ensureColumn(client, 'ctf_desafios', 'validation_rules_json', "TEXT NOT NULL DEFAULT '{}'");
   await ensureColumn(client, 'ctf_desafio_datasets', 'input2_filename', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(client, 'ctf_desafio_datasets', 'input2_csv', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(client, 'ctf_eventos', 'flyer_url', 'TEXT');
 
   // Seed mandatory SUPER_ADMIN if not yet present
   const existing = await client.execute({

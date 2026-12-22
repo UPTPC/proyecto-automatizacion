@@ -917,7 +917,7 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     // MEDIA UPLOADS (Cloudflare R2)
     // ------------------------------------------------------------------
     if (method === 'POST' && route === '/uploads/olympiad-image') {
-      await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
+      await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
       const cfg = getServerConfig();
       if (!cfg.r2) {
         throw new HttpError(

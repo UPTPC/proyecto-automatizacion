@@ -37,6 +37,7 @@ export function mapCtfEventoRow(row: Row): CtfEvento {
     tiempoInicioGlobal: row.tiempo_inicio_global ? String(row.tiempo_inicio_global) : null,
     estado: String(row.estado ?? 'borrador') as CtfEventoEstado,
     audiosManifest: safeJson<CtfAudiosManifest>(row.audios_manifest_json, {}),
+    flyerUrl: row.flyer_url ? String(row.flyer_url) : null,
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? ''),
   };

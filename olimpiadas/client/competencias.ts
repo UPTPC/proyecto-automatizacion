@@ -25,6 +25,7 @@ import {
   openBootstrapModal,
   showAlert,
   showFeedbackModal,
+  showImageModal,
 } from './shared/dom.js';
 import { mountInstitutionalChrome } from './shared/layout.js';
 import { renderChallengeLabModal } from './competencias/challengeLabs.js';
@@ -185,7 +186,16 @@ function renderHub(): void {
                   <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${ev.anio} • ${ev.duracionMinutos} min</span>
                 </div>
                 <h2 class="h5 fw-bold mb-2 text-neon-cyan">${esc(ev.nombre)}</h2>
-                <p class="small text-muted mb-3">${esc(ev.descripcion || 'Competencia CTF de ciberseguridad UPTPC.')}</p>
+                ${
+                  ev.flyerUrl
+                    ? `<div class="mb-2 text-center">
+                         <img src="${esc(ev.flyerUrl)}" alt="Flyer ${esc(ev.nombre)}" class="img-fluid rounded border js-hub-flyer"
+                           data-title="${esc(ev.nombre)}" data-url="${esc(ev.flyerUrl)}"
+                           style="max-height:190px;width:100%;object-fit:cover;cursor:zoom-in;" title="Clic para ampliar flyer">
+                       </div>`
+                    : ''
+                }
+                <p class="small text-muted mb-3">${esc(ev.descripcion || 'Competencia UPTPC.')}</p>
               </div>
               <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-sm btn-uptpc js-enter-event" data-slug="${esc(ev.slug)}">
@@ -201,6 +211,13 @@ function renderHub(): void {
       `;
     })
     .join('');
+
+  grid.querySelectorAll<HTMLImageElement>('.js-hub-flyer').forEach((img) => {
+    img.addEventListener('click', () => {
+      const url = img.dataset.url;
+      if (url) showImageModal({ title: img.dataset.title || 'Flyer del Evento', imageUrl: url });
+    });
+  });
 
   grid.querySelectorAll<HTMLButtonElement>('.js-enter-event').forEach((btn) => {
     btn.addEventListener('click', () => void openEventRoom(btn.dataset.slug!, 'retos'));
@@ -334,10 +351,6 @@ function bindTeamAuthForms(): void {
               <label class="form-label small fw-semibold">Nombre del Equipo *</label>
               <input type="text" id="ctf-new-team-name" class="form-control form-control-sm" required maxlength="100" placeholder="Ej: CyberLobos UPTPC">
             </div>
-            <div class="mb-2">
-              <label class="form-label small">URL Despliegue (GitHub Pages / Vercel - Opcional)</label>
-              <input type="url" id="ctf-new-deploy-url" class="form-control form-control-sm" placeholder="https://equipo.vercel.app">
-            </div>
             <div class="small text-muted fw-semibold mt-2 mb-1">Miembros del Equipo (Mínimo 3, máximo 4)</div>
             <div id="ctf-members-rows" class="d-flex flex-column gap-2 my-2"></div>
             <button type="submit" class="btn btn-sm btn-uptpc w-100 fw-bold mt-2">Crear Equipo y Registrar Miembros</button>
@@ -419,7 +432,6 @@ function bindTeamAuthForms(): void {
     e.preventDefault();
     clearAlert('ctf-room-alert');
     const nombreEquipo = (document.getElementById('ctf-new-team-name') as HTMLInputElement).value.trim();
-    const deploymentUrl = (document.getElementById('ctf-new-deploy-url') as HTMLInputElement).value.trim();
     if (!nombreEquipo) {
       showAlert('ctf-room-alert', 'El nombre del equipo es obligatorio.', 'danger');
       return;
@@ -461,7 +473,7 @@ function bindTeamAuthForms(): void {
     try {
       await apiRequest(`/competencias/${encodeURIComponent(evento.slug)}/equipos`, {
         method: 'POST',
-        body: { nombreEquipo, deploymentUrl: deploymentUrl || undefined, participantes },
+        body: { nombreEquipo, participantes },
       });
       authFormsRenderedForSlug = '';
       await refreshEventRoomData();
@@ -861,6 +873,19 @@ async function refreshEventRoomData(): Promise<void> {
 
     byId('ctf-room-title').textContent = data.evento.nombre;
     byId('ctf-room-desc').textContent = data.evento.descripcion || '';
+    const roomFlyer = document.getElementById('ctf-room-flyer') as HTMLImageElement | null;
+    if (roomFlyer) {
+      if (data.evento.flyerUrl) {
+        roomFlyer.src = data.evento.flyerUrl;
+        roomFlyer.classList.remove('d-none');
+        roomFlyer.onclick = () =>
+          showImageModal({ title: data.evento.nombre, imageUrl: data.evento.flyerUrl! });
+      } else {
+        roomFlyer.removeAttribute('src');
+        roomFlyer.onclick = null;
+        roomFlyer.classList.add('d-none');
+      }
+    }
 
     updateGlobalClockDisplay();
     renderTeamHeaderAndForms();

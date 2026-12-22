@@ -49,7 +49,7 @@
   - `olimpiadas/shared/competenciasTypes.ts`, `olimpiadas/shared/competenciasUtils.ts`, `olimpiadas/shared/csvValidation.ts`, `olimpiadas/shared/routeSections.ts`: Contratos TS, cálculo de podio/CSV ranking, motor de validación CSV y enrutamiento independiente por sección con `pushState`/`popstate`.
   - `olimpiadas/server/competencias/{router,seed,aiExercisesSeed,pngGenerator,challenges,mappers,cryptoFlags}.ts`: API CTF + semilla `olimpiada-ia-2026` (20 ejercicios `ia_01..ia_20` con backfill v1→v2), generador PNG puro en `node:zlib` sin dependencias nativas y bóveda AES-256-GCM en R2.
   - `olimpiadas/competencias/index.html`, `olimpiadas/admin/competencias/index.html`, `olimpiadas/client/competencias.ts`, `olimpiadas/client/competenciasAdmin.ts`, `olimpiadas/client/competencias/{challengeLabs,iaAvatar,deployBadge}.ts`.
-  - `olimpiadas/sql/migrations/{0001_init_competencias,0002_ia_dataset_challenges,0003_ia_dataset_v2}.sql`: Migraciones DDL para competencias y datasets duales/multimodales.
+  - `olimpiadas/sql/migrations/{0001_init_competencias,0002_ia_dataset_challenges,0003_ia_dataset_v2,0004_ctf_evento_flyer}.sql`: Migraciones DDL para competencias, datasets duales/multimodales y flyers de evento.
 - `olimpiadas/tests/{core,competencias,contrast}.test.ts`: Suite de pruebas unitarias, integración (libSQL en memoria) y regresión visual WCAG AA.
 
 ## Comandos Útiles

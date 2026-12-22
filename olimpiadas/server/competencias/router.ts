@@ -128,6 +128,35 @@ async function fetchCompletedIdsForTeam(client: Client, equipoId: number): Promi
 }
 
 const MAX_DATASET_CSV_CHARS = 1_800_000;
+const MAX_FLYER_DATA_URL_CHARS = 1_400_000;
+
+function sanitizeEventoFlyerUrl(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'string') {
+    throw new HttpError(400, 'La URL del flyer debe ser texto.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    if (trimmed.length > MAX_FLYER_DATA_URL_CHARS) {
+      throw new HttpError(413, 'El flyer supera el tamaño máximo permitido sin almacenamiento R2 (~1 MB).');
+    }
+    return trimmed;
+  }
+  if (trimmed.length > 1000) {
+    throw new HttpError(400, 'La URL del flyer es demasiado larga.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new HttpError(400, 'La URL del flyer no es válida (usa https://... o sube una imagen).');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new HttpError(400, 'La URL del flyer debe comenzar por https:// o http://.');
+  }
+  return trimmed;
+}
 
 function sanitizeCsvFilename(raw: unknown, fallback: string): string {
   const clean = String(raw ?? '')
@@ -334,6 +363,7 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         throw new HttpError(400, 'Estado inválido.');
       }
       const habilitado = body.habilitado === true ? 1 : 0;
+      const flyerUrl = sanitizeEventoFlyerUrl(body.flyerUrl ?? body.flyer_url);
 
       const dup = await client.execute({
         sql: 'SELECT id FROM ctf_eventos WHERE slug = ? LIMIT 1',
@@ -347,9 +377,9 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
       const manifest = JSON.stringify(buildDefaultAudiosManifest(cfg.r2?.publicUrl, anioRaw));
       const ins = await client.execute({
         sql: `INSERT INTO ctf_eventos
-              (slug, nombre, anio, descripcion, duracion_minutos, habilitado, iniciado, estado, audios_manifest_json)
-              VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-        args: [slug, nombre, anioRaw, descripcion, duracionMinutos, habilitado, estadoRaw, manifest],
+              (slug, nombre, anio, descripcion, duracion_minutos, habilitado, iniciado, estado, audios_manifest_json, flyer_url)
+              VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+        args: [slug, nombre, anioRaw, descripcion, duracionMinutos, habilitado, estadoRaw, manifest, flyerUrl],
       });
       const createdRes = await client.execute({
         sql: 'SELECT * FROM ctf_eventos WHERE id = ? LIMIT 1',
@@ -367,11 +397,35 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
   if (sub[0] === 'admin' && sub[1] === 'solutions-backup' && sub.length === 2) {
     const superAdmin = await requireRole(client, cookieHeader, ['SUPER_ADMIN']);
     if (method === 'GET') {
+      const filterEvento = optionalString(req.query.evento, 80);
       const r2Backup = await readSolutionsBackupFromR2();
       if (r2Backup) {
+        if (filterEvento) {
+          const filteredEntries = r2Backup.entries.filter(
+            (e) => e.eventoSlug.toLowerCase() === filterEvento.toLowerCase()
+          );
+          if (filteredEntries.length > 0) {
+            return ok({
+              source: 'r2_encrypted',
+              backup: { ...r2Backup, entries: filteredEntries },
+            });
+          }
+          const liveEventPayload = await buildSolutionsBackupPayload(
+            client,
+            superAdmin.username,
+            undefined,
+            filterEvento
+          );
+          return ok({ source: 'turso_live', backup: liveEventPayload });
+        }
         return ok({ source: 'r2_encrypted', backup: r2Backup });
       }
-      const livePayload = await buildSolutionsBackupPayload(client, superAdmin.username);
+      const livePayload = await buildSolutionsBackupPayload(
+        client,
+        superAdmin.username,
+        undefined,
+        filterEvento || undefined
+      );
       return ok({ source: 'turso_live', backup: livePayload });
     }
     if (method === 'POST') {
@@ -493,13 +547,17 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
         throw new HttpError(400, 'Estado inválido.');
       }
       const habilitado = body.habilitado !== undefined ? (body.habilitado ? 1 : 0) : evento.habilitado ? 1 : 0;
+      const flyerUrl =
+        body.flyerUrl !== undefined || body.flyer_url !== undefined
+          ? sanitizeEventoFlyerUrl(body.flyerUrl ?? body.flyer_url)
+          : evento.flyerUrl;
 
       await client.execute({
         sql: `UPDATE ctf_eventos
               SET nombre = ?, anio = ?, descripcion = ?, duracion_minutos = ?,
-                  estado = ?, habilitado = ?, updated_at = datetime('now')
+                  estado = ?, habilitado = ?, flyer_url = ?, updated_at = datetime('now')
               WHERE id = ?`,
-        args: [nombre, anio, descripcion, duracionMinutos, estado, habilitado, evento.id],
+        args: [nombre, anio, descripcion, duracionMinutos, estado, habilitado, flyerUrl, evento.id],
       });
       const updated = await resolveEventoBySlug(client, evento.slug);
       return ok({ evento: updated });
@@ -1032,7 +1090,17 @@ export async function handleCompetenciasRoute(req: InternalRequest): Promise<Int
 
       if (method === 'DELETE') {
         await requireRole(client, cookieHeader, ['SUPER_ADMIN', 'ADMIN']);
-        await client.execute({ sql: 'DELETE FROM ctf_equipos WHERE id = ?', args: [equipoId] });
+        await client.batch(
+          [
+            { sql: 'DELETE FROM ctf_desafios_log WHERE equipo_id = ?', args: [equipoId] },
+            { sql: 'DELETE FROM ctf_estado_retos WHERE equipo_id = ?', args: [equipoId] },
+            { sql: 'DELETE FROM ctf_intentos_flag WHERE equipo_id = ?', args: [equipoId] },
+            { sql: 'DELETE FROM ctf_desafios_completados WHERE equipo_id = ?', args: [equipoId] },
+            { sql: 'DELETE FROM ctf_participantes WHERE equipo_id = ?', args: [equipoId] },
+            { sql: 'DELETE FROM ctf_equipos WHERE id = ?', args: [equipoId] },
+          ],
+          'write'
+        );
         return ok({ deletedId: equipoId });
       }
 

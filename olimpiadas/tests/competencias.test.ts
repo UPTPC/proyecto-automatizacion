@@ -1877,4 +1877,136 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
     assert.equal(oauthLoginRes.status, 302);
     assert.ok(String(oauthLoginRes.redirectLocation || '').includes('/olimpiadas/clasificacion'));
   });
+
+  it('supports event flyer upload/clearing (https & base64 fallback) and clean team deletion for live re-testing', async () => {
+    const sampleFlyer = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    const badFlyer = await routeRequest({
+      method: 'PATCH',
+      route: '/competencias/olimpiada-ia-2026',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ flyerUrl: 'javascript:alert(1)' }),
+      isHttps: false,
+    });
+    assert.equal(badFlyer.status, 400);
+
+    const setFlyer = await routeRequest({
+      method: 'PATCH',
+      route: '/competencias/olimpiada-ia-2026',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ flyerUrl: sampleFlyer }),
+      isHttps: false,
+    });
+    assert.equal(setFlyer.status, 200);
+    assert.equal((setFlyer.body as { data: { evento: CtfEvento } }).data.evento.flyerUrl, sampleFlyer);
+
+    const pubRoomWithFlyer = await routeRequest({
+      method: 'GET',
+      route: '/competencias/olimpiada-ia-2026',
+      query: {},
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal((pubRoomWithFlyer.body as { data: { evento: CtfEvento } }).data.evento.flyerUrl, sampleFlyer);
+
+    const clearFlyer = await routeRequest({
+      method: 'PATCH',
+      route: '/competencias/olimpiada-ia-2026',
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: JSON.stringify({ flyerUrl: null }),
+      isHttps: false,
+    });
+    assert.equal((clearFlyer.body as { data: { evento: CtfEvento } }).data.evento.flyerUrl, null);
+
+    // Hot re-testing: create team without deploymentUrl -> delete team -> re-register with SAME cedula succeeds (201)
+    const testTeamRes = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'Equipo Prueba Caliente',
+        participantes: [
+          { nombre: 'Luis Ramos', cedula: '29111222' },
+          { nombre: 'Sofia Vera', cedula: '29111223' },
+          { nombre: 'Diego Ruiz', cedula: '29111224' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(testTeamRes.status, 201);
+    const createdTeam = (testTeamRes.body as { data: { equipo: CtfEquipo } }).data.equipo;
+    assert.equal(createdTeam.deploymentUrl, null);
+
+    const delTeamRes = await routeRequest({
+      method: 'DELETE',
+      route: `/competencias/olimpiada-ia-2026/equipos/${createdTeam.id}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(delTeamRes.status, 200);
+
+    const recreateSameCedulas = await routeRequest({
+      method: 'POST',
+      route: '/competencias/olimpiada-ia-2026/equipos',
+      query: {},
+      headers: {},
+      rawBody: JSON.stringify({
+        nombreEquipo: 'Equipo Prueba Caliente',
+        participantes: [
+          { nombre: 'Luis Ramos', cedula: '29111222' },
+          { nombre: 'Sofia Vera', cedula: '29111223' },
+          { nombre: 'Diego Ruiz', cedula: '29111224' },
+        ],
+      }),
+      isHttps: false,
+    });
+    assert.equal(recreateSameCedulas.status, 201);
+    const recreatedTeamId = (recreateSameCedulas.body as { data: { equipo: CtfEquipo } }).data.equipo.id;
+    await routeRequest({
+      method: 'DELETE',
+      route: `/competencias/olimpiada-ia-2026/equipos/${recreatedTeamId}`,
+      query: {},
+      headers: { cookie: adminCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+
+    // Vault (/admin/solutions-backup?evento=...) isolates entries strictly to the requested event
+    const vaultIa = await routeRequest({
+      method: 'GET',
+      route: '/competencias/admin/solutions-backup',
+      query: { evento: 'olimpiada-ia-2026' },
+      headers: { cookie: superCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(vaultIa.status, 200);
+    const vaultIaEntries = (
+      vaultIa.body as { data: { backup: { entries: Array<{ eventoSlug: string }> } } }
+    ).data.backup.entries;
+    assert.equal(vaultIaEntries.length, 20);
+    assert.ok(vaultIaEntries.every((e) => e.eventoSlug === 'olimpiada-ia-2026'));
+
+    const vault2026 = await routeRequest({
+      method: 'GET',
+      route: '/competencias/admin/solutions-backup',
+      query: { evento: 'hackathon-2026' },
+      headers: { cookie: superCookie },
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(vault2026.status, 200);
+    const vault2026Entries = (
+      vault2026.body as { data: { backup: { entries: Array<{ eventoSlug: string }> } } }
+    ).data.backup.entries;
+    assert.equal(vault2026Entries.length, 10);
+    assert.ok(vault2026Entries.every((e) => e.eventoSlug === 'hackathon-2026'));
+  });
 });
