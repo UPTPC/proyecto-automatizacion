@@ -431,7 +431,7 @@ function ensureImageModalElement(): HTMLElement {
         <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
           <div>
             <h2 id="uptpc-img-modal-title" class="modal-title h6 fw-bold mb-0"></h2>
-            <div id="uptpc-img-modal-meta" class="small text-white-50"></div>
+            <div id="uptpc-img-modal-meta" class="small text-white text-opacity-75"></div>
           </div>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
@@ -528,7 +528,7 @@ function ensurePdfModalElement(): HTMLElement {
         <div class="modal-header text-white" style="background: linear-gradient(135deg, var(--uptpc-blue) 0%, var(--uptpc-blue-accent) 100%);">
           <div>
             <h2 id="uptpc-pdf-modal-title" class="modal-title h6 fw-bold mb-0"></h2>
-            <div id="uptpc-pdf-modal-subtitle" class="small text-white-50"></div>
+            <div id="uptpc-pdf-modal-subtitle" class="small text-white text-opacity-75"></div>
           </div>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
@@ -602,7 +602,7 @@ export function activityBadge(type: ActivityType, subtype?: ActivitySubtype): st
       return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="bi bi-trash me-1"></i>RAMA ELIMINADA</span>';
     }
     if (subtype === 'UPDATED') {
-      return '<span class="badge bg-indigo-subtle text-primary border border-primary-subtle" style="background-color:#EEF2FF;"><i class="bi bi-arrow-up-circle me-1"></i>RAMA ACTUALIZADA</span>';
+      return '<span class="badge uptpc-badge-updated"><i class="bi bi-arrow-up-circle me-1"></i>RAMA ACTUALIZADA</span>';
     }
     return '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-diagram-2 me-1"></i>RAMA CREADA</span>';
   }

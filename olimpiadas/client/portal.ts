@@ -630,7 +630,7 @@ function getActiveMyTeam(): ParticipantTeamOverview | null {
 
 function getPagesBuildStatusBadge(pages: GitHubPagesInfo | undefined): string {
   if (!pages || !pages.enabled) {
-    return '<span class="badge bg-warning-subtle border border-warning-subtle">Sin activar</span>';
+    return '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Sin activar</span>';
   }
   const st = (pages.status ?? '').toLowerCase();
   if (st === 'built') {
@@ -800,13 +800,13 @@ function renderDeployGuidePanel(
   if (topBadge) {
     topBadge.className = 'badge border';
     if (!activeTeam) {
-      topBadge.classList.add('bg-secondary-subtle', 'border-secondary-subtle');
+      topBadge.classList.add('bg-secondary-subtle', 'text-secondary-emphasis', 'border-secondary-subtle');
       topBadge.textContent = 'Registra o selecciona un equipo';
     } else if (isSaving) {
-      topBadge.classList.add('bg-info-subtle', 'border-info-subtle');
+      topBadge.classList.add('bg-info-subtle', 'text-info-emphasis', 'border-info-subtle');
       topBadge.textContent = 'Activando GitHub Pages...';
     } else if (isLoading && !pages) {
-      topBadge.classList.add('bg-info-subtle', 'border-info-subtle');
+      topBadge.classList.add('bg-info-subtle', 'text-info-emphasis', 'border-info-subtle');
       topBadge.textContent = 'Consultando GitHub Pages...';
     } else if (pages?.enabled || activeTeam.githubPagesUrl) {
       topBadge.classList.add('bg-success-subtle', 'text-success', 'border-success-subtle');
@@ -816,7 +816,7 @@ function renderDeployGuidePanel(
           : pages?.branch ?? state.deployBranch;
       topBadge.textContent = `GitHub Pages Activo (${modeText})`;
     } else {
-      topBadge.classList.add('bg-warning-subtle', 'border-warning-subtle');
+      topBadge.classList.add('bg-warning-subtle', 'text-warning-emphasis', 'border-warning-subtle');
       topBadge.textContent = 'GitHub Pages sin activar';
     }
   }
@@ -928,7 +928,7 @@ function renderDeployGuidePanel(
               <h3 class="h6 fw-bold mb-0" style="color: var(--uptpc-blue);">
                 <i class="bi bi-triangle-fill me-1"></i>Opción 2: Vercel (Plan Hobby Gratuito)
               </h3>
-              <span class="badge bg-info-subtle border border-info-subtle">Ideal para Node / React / Vite / Next</span>
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Ideal para Node / React / Vite / Next</span>
             </div>
             <p class="small text-muted mb-3">
               El plan gratuito (<em>Hobby</em>) de Vercel <strong>bloquea importar repositorios de organizaciones de GitHub como <code>UPTPC</code></strong> desde su página web. Para publicar gratis en Vercel, hazlo en 2 minutos desde tu PC con <strong>Vercel CLI</strong>:
@@ -1050,13 +1050,13 @@ function renderWorkspaceRepoAndGitGuide(): void {
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
           <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-              <span class="badge bg-success-subtle border border-success-subtle">
+              <span class="badge bg-success-subtle text-success border border-success-subtle">
                 <i class="bi bi-git me-1"></i>TU REPOSITORIO DE TRABAJO
               </span>
-              <span class="badge bg-primary-subtle border border-primary-subtle">
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
                 <i class="bi bi-person-badge me-1"></i>@${esc(username)} &bull; ${esc(myRoleLabel)}
               </span>
-              ${maxReposPerCaptain > 1 ? `<span class="badge bg-info-subtle border border-info-subtle">Repos capitán: ${captainTeamsCount}/${maxReposPerCaptain}</span>` : ''}
+              ${maxReposPerCaptain > 1 ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Repos capitán: ${captainTeamsCount}/${maxReposPerCaptain}</span>` : ''}
               ${
                 activePages?.htmlUrl || activeTeam.githubPagesUrl
                   ? `<a href="${esc(activePages?.htmlUrl || activeTeam.githubPagesUrl || '')}" target="_blank" rel="noopener" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
@@ -1137,7 +1137,7 @@ function renderWorkspaceRepoAndGitGuide(): void {
       spotlightBody.innerHTML = `
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
-            <span class="badge bg-warning-subtle border border-warning-subtle mb-2">
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mb-2">
               <i class="bi bi-arrow-left-right me-1"></i>EQUIPO EN OTRA OLIMPIADA
             </span>
             <div class="fw-bold">

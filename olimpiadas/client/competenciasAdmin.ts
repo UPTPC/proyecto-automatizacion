@@ -535,7 +535,7 @@ function renderChallengesAdmin(): void {
             ? `<span class="badge bg-info text-dark">📊 CSV IA</span> <span class="text-muted">(${r.inputRowCount ?? 0} in → ${r.expectedRowCount ?? 0} esp)</span>`
             : r.modoValidacion === 'respuesta_corta'
               ? `<span class="badge bg-warning text-dark">🔢 Resp. Corta</span> ${esc(r.flag)}`
-              : `${r.flagEsHash ? '<span class="badge bg-info">SHA-256</span> ' : ''}${esc(r.flag)}`
+              : `${r.flagEsHash ? '<span class="badge bg-info text-dark">SHA-256</span> ' : ''}${esc(r.flag)}`
         }</td>
         <td>
           <button type="button" class="btn btn-xs ${r.activo ? 'btn-success' : 'btn-outline-secondary'} js-toggle-reto-activo"

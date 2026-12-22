@@ -45,7 +45,7 @@ function renderMemberEditorRow(member: TeamMember, radioGroupName: string): stri
   const isCap = Boolean(member.isCaptain);
   const roleVal = member.role || (isCap ? TEAM_MEMBER_ROLES[0] : TEAM_MEMBER_ROLES[1]);
   return `
-    <div class="tm-row border rounded p-2 mb-2" style="background: rgba(255, 255, 255, 0.03);">
+    <div class="tm-row border rounded p-2 mb-2">
       <div class="row g-2 align-items-center">
         <div class="col-md-3">
           <label class="form-label mb-1" style="font-size: 0.72rem;">Nombre completo *</label>

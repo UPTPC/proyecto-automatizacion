@@ -5,7 +5,7 @@ import { esc } from '../shared/dom.js';
 
 export function renderCtfDeployButton(equipo: Pick<CtfEquipo, 'deploymentUrl' | 'deploymentPlatform'>): string {
   if (!equipo.deploymentUrl) {
-    return `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Sin despliegue</span>`;
+    return `<span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">Sin despliegue</span>`;
   }
   const label = getDeployPlatformLabel(equipo.deploymentPlatform);
   const icon =
@@ -23,7 +23,7 @@ export function renderCtfDeployButton(equipo: Pick<CtfEquipo, 'deploymentUrl' | 
 
   return `
     <a href="${esc(equipo.deploymentUrl)}" target="_blank" rel="noopener noreferrer"
-       class="btn btn-xs ${btnCls}" title="${esc(equipo.deploymentUrl)}">
+       class="btn btn-xs js-deploy-link ${btnCls}" title="${esc(equipo.deploymentUrl)}">
       <i class="bi ${icon} me-1"></i>Ver Despliegue (${esc(label)})
     </a>
   `;

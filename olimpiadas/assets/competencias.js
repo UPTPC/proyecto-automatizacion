@@ -191,7 +191,7 @@ ${a.descripcion}`;try{await navigator.clipboard.writeText(C);let L=document.getE
         </div>
       `,document.getElementById("lab-copy-crypto")?.addEventListener("click",()=>{navigator.clipboard?.writeText(s.encryptedText)}),document.getElementById("lab-crypto-form")?.addEventListener("submit",async c=>{c.preventDefault();let n=document.getElementById("lab-crypto-answer").value,l=document.getElementById("lab-crypto-result");try{let r=await I(`${b}/crypto`,{method:"POST",body:{answer:n}});l.innerHTML=`<div class="alert alert-${r.ok?"success":"danger"} small mb-0">${d(r.feedback)}</div>`,r.ok&&r.flag?.startsWith("FLAG{")&&o.onFlagSolvedOrFound?.(r.flag)}catch(r){l.innerHTML=`<div class="alert alert-danger small mb-0">${d(r instanceof Error?r.message:"Error")}</div>`}})}catch(s){t.innerHTML=`<div class="alert alert-danger">${d(s instanceof Error?s.message:"Error")}</div>`}return()=>p.forEach(s=>s())}if(y==="buffer_overflow")return t.innerHTML=`
       <div class="p-3 rounded bg-black text-success border border-success font-monospace">
-        <div class="fw-bold mb-2 text-center bg-success text-dark rounded py-1">
+        <div class="fw-bold mb-2 text-center bg-success text-white rounded py-1">
           \u{1F480} vuln.exe \u2014 SISTEMA VULNERABLE A BUFFER OVERFLOW \u{1F480}
         </div>
         <div class="row g-1 text-center small mb-3">
@@ -374,7 +374,7 @@ lo:   inet 127.0.0.1 netmask 255.0.0.0`,"text-info");return}if(E==="ps"){let $=[
         </div>
         <div id="lab-bio-result"></div>
       </div>
-    `;let l=document.getElementById("lab-bio-seq"),r=document.getElementById("lab-bio-status"),T=document.getElementById("lab-bio-result"),C=document.getElementById("lab-bio-lock-bar-wrap"),L=document.getElementById("lab-bio-lock-bar"),g=document.getElementById("lab-bio-submit"),j=Array.from(t.querySelectorAll(".js-bio-node")),H=()=>{l.textContent=s.length>0?s.join(" \u2192 "):"Toca los nodos en orden (1-9)";for(let f of j){let U=Number(f.dataset.n),G=[];s.forEach((B,S)=>{B===U&&G.push(S+1)});let D=f.querySelector(".js-bio-order"),E=G.length>0;f.classList.toggle("btn-info",E),f.classList.toggle("text-dark",E),f.classList.toggle("btn-outline-info",!E),f.style.boxShadow=E?"0 0 12px rgba(13,202,240,0.7)":"",D&&(D.classList.toggle("d-none",!E),D.textContent=G.join(","))}},w=f=>{c>0?(g.disabled=!0,C.classList.remove("d-none"),L.style.width=`${Math.min(100,Math.round(c/15*100))}%`,r.textContent=`\u{1F512} Sistema bloqueado (${c}s restantes)`):(g.disabled=!1,C.classList.add("d-none"),f&&(r.textContent=f))},v=async()=>{try{let f=await I(`${b}/biometrico/estado`);c=f.bloqueado?Math.max(1,f.tiempoRestante):0,w(`Intentos fallidos: ${f.intentos}/3`)}catch{}},h=f=>{c>0||s.length>=20||(s.push(f),H())};j.forEach(f=>{f.addEventListener("click",()=>h(Number(f.dataset.n)))}),document.getElementById("lab-bio-undo")?.addEventListener("click",()=>{s.pop(),H()}),document.getElementById("lab-bio-clear")?.addEventListener("click",()=>{s.length=0,H()});let x=async()=>{if(!(c>0||s.length===0))try{let f=await I(`${b}/biometrico`,{method:"POST",body:{patron:s.join("-")}});T.innerHTML=`<div class="alert alert-${f.exito?"success":"warning"} small mb-0">${d(f.mensaje)}</div>`,f.exito&&f.flag?.startsWith("FLAG{")&&o.onFlagSolvedOrFound?.(f.flag),await v()}catch(f){T.innerHTML=`<div class="alert alert-danger small mb-0">${d(f instanceof Error?f.message:"Error")}</div>`}};g.addEventListener("click",()=>void x());let R=f=>{f.target instanceof HTMLInputElement||f.target instanceof HTMLTextAreaElement||(f.key>="1"&&f.key<="9"?(f.preventDefault(),h(Number(f.key))):f.key==="Backspace"||f.key==="Delete"?(f.preventDefault(),s.pop(),H()):f.key==="Escape"||f.key.toLowerCase()==="c"?(s.length=0,H()):f.key==="Enter"&&(f.preventDefault(),x()))};document.addEventListener("keydown",R),m(()=>document.removeEventListener("keydown",R)),v(),n=window.setInterval(()=>{c>0&&(c-=1,w(),c===0&&v())},1e3);let M=window.setInterval(()=>void v(),5e3);return m(()=>{n!==null&&window.clearInterval(n),window.clearInterval(M)}),()=>p.forEach(f=>f())}if(y==="xxe"){let s=null,c=null,n=()=>{s!==null&&(window.clearInterval(s),s=null),c!==null&&(window.clearInterval(c),c=null)};m(n);let l=r=>{n();let T=r.state,C=r.penalizado?Math.max(0,r.tiempoPenalizacion):0,L=Math.min(100,Math.round(T.totalVulnerado/8e5*100)),g=r.tipoMensaje==="error"?"danger":r.tipoMensaje==="warning"?"warning":r.tipoMensaje==="robo"?"info":"success",j=r.confirmationUrl?`<div class="p-3 rounded border border-warning bg-light text-dark mb-3">
+    `;let l=document.getElementById("lab-bio-seq"),r=document.getElementById("lab-bio-status"),T=document.getElementById("lab-bio-result"),C=document.getElementById("lab-bio-lock-bar-wrap"),L=document.getElementById("lab-bio-lock-bar"),g=document.getElementById("lab-bio-submit"),j=Array.from(t.querySelectorAll(".js-bio-node")),H=()=>{l.textContent=s.length>0?s.join(" \u2192 "):"Toca los nodos en orden (1-9)";for(let f of j){let U=Number(f.dataset.n),G=[];s.forEach((B,S)=>{B===U&&G.push(S+1)});let D=f.querySelector(".js-bio-order"),E=G.length>0;f.classList.toggle("btn-info",E),f.classList.toggle("btn-outline-info",!E),f.style.boxShadow=E?"0 0 12px rgba(13,202,240,0.7)":"",D&&(D.classList.toggle("d-none",!E),D.textContent=G.join(","))}},w=f=>{c>0?(g.disabled=!0,C.classList.remove("d-none"),L.style.width=`${Math.min(100,Math.round(c/15*100))}%`,r.textContent=`\u{1F512} Sistema bloqueado (${c}s restantes)`):(g.disabled=!1,C.classList.add("d-none"),f&&(r.textContent=f))},v=async()=>{try{let f=await I(`${b}/biometrico/estado`);c=f.bloqueado?Math.max(1,f.tiempoRestante):0,w(`Intentos fallidos: ${f.intentos}/3`)}catch{}},h=f=>{c>0||s.length>=20||(s.push(f),H())};j.forEach(f=>{f.addEventListener("click",()=>h(Number(f.dataset.n)))}),document.getElementById("lab-bio-undo")?.addEventListener("click",()=>{s.pop(),H()}),document.getElementById("lab-bio-clear")?.addEventListener("click",()=>{s.length=0,H()});let x=async()=>{if(!(c>0||s.length===0))try{let f=await I(`${b}/biometrico`,{method:"POST",body:{patron:s.join("-")}});T.innerHTML=`<div class="alert alert-${f.exito?"success":"warning"} small mb-0">${d(f.mensaje)}</div>`,f.exito&&f.flag?.startsWith("FLAG{")&&o.onFlagSolvedOrFound?.(f.flag),await v()}catch(f){T.innerHTML=`<div class="alert alert-danger small mb-0">${d(f instanceof Error?f.message:"Error")}</div>`}};g.addEventListener("click",()=>void x());let R=f=>{f.target instanceof HTMLInputElement||f.target instanceof HTMLTextAreaElement||(f.key>="1"&&f.key<="9"?(f.preventDefault(),h(Number(f.key))):f.key==="Backspace"||f.key==="Delete"?(f.preventDefault(),s.pop(),H()):f.key==="Escape"||f.key.toLowerCase()==="c"?(s.length=0,H()):f.key==="Enter"&&(f.preventDefault(),x()))};document.addEventListener("keydown",R),m(()=>document.removeEventListener("keydown",R)),v(),n=window.setInterval(()=>{c>0&&(c-=1,w(),c===0&&v())},1e3);let M=window.setInterval(()=>void v(),5e3);return m(()=>{n!==null&&window.clearInterval(n),window.clearInterval(M)}),()=>p.forEach(f=>f())}if(y==="xxe"){let s=null,c=null,n=()=>{s!==null&&(window.clearInterval(s),s=null),c!==null&&(window.clearInterval(c),c=null)};m(n);let l=r=>{n();let T=r.state,C=r.penalizado?Math.max(0,r.tiempoPenalizacion):0,L=Math.min(100,Math.round(T.totalVulnerado/8e5*100)),g=r.tipoMensaje==="error"?"danger":r.tipoMensaje==="warning"?"warning":r.tipoMensaje==="robo"?"info":"success",j=r.confirmationUrl?`<div class="p-3 rounded border border-warning bg-light text-dark mb-3">
              <div class="fw-bold small mb-1">\u{1F517} Confirmaci\xF3n GET vulnerable (Manipula la URL de confirmaci\xF3n):</div>
              <input type="text" id="lab-bank-url-bar" class="form-control form-control-sm font-monospace mb-2" value="${d(r.confirmationUrl)}">
              <button type="button" id="lab-bank-confirm-get" class="btn btn-sm btn-warning fw-bold">Ejecutar Confirmaci\xF3n GET</button>
@@ -507,9 +507,9 @@ lo:   inet 127.0.0.1 netmask 255.0.0.0`,"text-info");return}if(E==="ps"){let $=[
         ${a.pistas.map(s=>`<div>\u{1F4A1} ${d(s)}</div>`).join("")}
       </div>
     </div>
-  `,()=>p.forEach(s=>s())}function ye(t){if(!t.deploymentUrl)return'<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Sin despliegue</span>';let e=ge(t.deploymentPlatform),o=t.deploymentPlatform==="github-pages"?"bi-github":t.deploymentPlatform==="vercel"?"bi-triangle-fill":"bi-globe2",i=t.deploymentPlatform==="github-pages"?"btn-outline-success":t.deploymentPlatform==="vercel"?"btn-outline-info":"btn-outline-primary";return`
+  `,()=>p.forEach(s=>s())}function ye(t){if(!t.deploymentUrl)return'<span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">Sin despliegue</span>';let e=ge(t.deploymentPlatform),o=t.deploymentPlatform==="github-pages"?"bi-github":t.deploymentPlatform==="vercel"?"bi-triangle-fill":"bi-globe2",i=t.deploymentPlatform==="github-pages"?"btn-outline-success":t.deploymentPlatform==="vercel"?"btn-outline-info":"btn-outline-primary";return`
     <a href="${d(t.deploymentUrl)}" target="_blank" rel="noopener noreferrer"
-       class="btn btn-xs ${i}" title="${d(t.deploymentUrl)}">
+       class="btn btn-xs js-deploy-link ${i}" title="${d(t.deploymentUrl)}">
       <i class="bi ${o} me-1"></i>Ver Despliegue (${d(e)})
     </a>
   `}var se=class{constructor(){N(this,"activo",!0);N(this,"nivelEnojo",1);N(this,"bubbleTimeout",null);N(this,"currentAudio",null);N(this,"equipoNombre",null);N(this,"banderasEquipo",0);N(this,"eventoActivo",!1);N(this,"currentChallengeSlug",null);N(this,"manifest",{});N(this,"hintIdx",{});N(this,"tauntIdx",{});N(this,"lastCelebratedGlobalMax",0);N(this,"mounted",!1)}mount(){if(this.mounted||document.getElementById("iaWidgetContainer"))return;this.mounted=!0;let e=document.createElement("div");e.id="iaWidgetContainer",e.className="ia-floating-widget",e.innerHTML=`
@@ -530,33 +530,35 @@ lo:   inet 127.0.0.1 netmask 255.0.0.0`,"text-info");return}if(E==="ps"){let $=[
       </div>
     `;return}t.innerHTML=u.eventos.map(e=>{let o=e.estado==="activo"?"En Vivo":e.estado==="archivado"?"Archivado (Solo lectura)":e.estado==="finalizado"?"Finalizado":"Abierto a Registro";return`
         <div class="col-md-6">
-          <div class="uptpc-card cyber-portal-card p-4 h-100 d-flex flex-column justify-content-between">
-            <div>
-              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span class="badge ${e.estado==="activo"?"text-bg-success":e.estado==="archivado"?"text-bg-secondary":"text-bg-info"}">${d(o)}</span>
-                <span class="badge bg-primary-subtle border border-primary-subtle">${e.anio} \u2022 ${e.duracionMinutos} min</span>
+          <div class="uptpc-card cyber-portal-card p-4 h-100">
+            <div class="card-inner-content h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                  <span class="badge ${e.estado==="activo"?"text-bg-success":e.estado==="archivado"?"text-bg-secondary":"text-bg-info"}">${d(o)}</span>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${e.anio} \u2022 ${e.duracionMinutos} min</span>
+                </div>
+                <h2 class="h5 fw-bold mb-2 text-neon-cyan">${d(e.nombre)}</h2>
+                <p class="small text-muted mb-3">${d(e.descripcion||"Competencia CTF de ciberseguridad UPTPC.")}</p>
               </div>
-              <h2 class="h5 fw-bold mb-2 text-neon-cyan">${d(e.nombre)}</h2>
-              <p class="small text-muted mb-3">${d(e.descripcion||"Competencia CTF de ciberseguridad UPTPC.")}</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-              <button type="button" class="btn btn-sm btn-uptpc js-enter-event" data-slug="${d(e.slug)}">
-                <i class="bi bi-terminal-fill me-1"></i>Entrar al Evento
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-uptpc js-enter-ranking" data-slug="${d(e.slug)}">
-                <i class="bi bi-trophy me-1"></i>Ver Ranking
-              </button>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-uptpc js-enter-event" data-slug="${d(e.slug)}">
+                  <i class="bi bi-terminal-fill me-1"></i>Entrar al Evento
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-uptpc js-enter-ranking" data-slug="${d(e.slug)}">
+                  <i class="bi bi-trophy me-1"></i>Ver Ranking
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      `}).join(""),t.querySelectorAll(".js-enter-event").forEach(e=>{e.addEventListener("click",()=>void me(e.dataset.slug,"retos"))}),t.querySelectorAll(".js-enter-ranking").forEach(e=>{e.addEventListener("click",()=>void me(e.dataset.slug,"ranking"))})}function De(){let t=A("ctf-team-auth-gate"),e=A("ctf-team-banner"),o=u.evento;if(!o)return;let i=o.estado==="archivado";if(u.miEquipo){t.classList.add("d-none"),e.classList.remove("d-none");let a=u.miEquipo,p=(a.miembros||[]).map(m=>`<span class="badge bg-info-subtle border border-info-subtle me-1">${d(m.nombre)}</span>`).join("");e.innerHTML=`
+      `}).join(""),t.querySelectorAll(".js-enter-event").forEach(e=>{e.addEventListener("click",()=>void me(e.dataset.slug,"retos"))}),t.querySelectorAll(".js-enter-ranking").forEach(e=>{e.addEventListener("click",()=>void me(e.dataset.slug,"ranking"))})}function De(){let t=A("ctf-team-auth-gate"),e=A("ctf-team-banner"),o=u.evento;if(!o)return;let i=o.estado==="archivado";if(u.miEquipo){t.classList.add("d-none"),e.classList.remove("d-none");let a=u.miEquipo,p=(a.miembros||[]).map(m=>`<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1">${d(m.nombre)}</span>`).join("");e.innerHTML=`
       <div class="uptpc-card p-3 p-md-4 mb-3">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
           <div>
             <div class="small text-muted">Equipo Conectado \u2022 ${d(u.participante?.nombre||"")}</div>
             <h2 class="h5 fw-bold mb-1 text-neon-cyan">
               ${d(a.nombreEquipo)}
-              <span class="badge bg-primary-subtle border border-primary-subtle ms-2 font-monospace">C\xF3digo: ${d(a.codigoEquipo)}</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2 font-monospace">C\xF3digo: ${d(a.codigoEquipo)}</span>
             </h2>
             <div class="mt-2">${p}</div>
           </div>
@@ -688,7 +690,7 @@ lo:   inet 127.0.0.1 netmask 255.0.0.0`,"text-info");return}if(E==="ps"){let $=[
             <div class="uptpc-card p-3 h-100 d-flex flex-column justify-content-between ${b?"border-success":""}">
               <div>
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                  <span class="badge bg-info-subtle border border-info-subtle text-uppercase">${d(m.tipo)}</span>
+                  <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-uppercase">${d(m.tipo)}</span>
                   <span class="badge ${b?"text-bg-success":"text-bg-primary"}">${b?"\u2705 Completado":`${m.puntaje} pt(s)`}</span>
                 </div>
                 <h3 class="h6 fw-bold mb-2">${d(m.nombre)}</h3>

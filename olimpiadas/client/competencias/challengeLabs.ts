@@ -345,7 +345,7 @@ export async function renderChallengeLabModal(
   if (slug === 'buffer_overflow') {
     container.innerHTML = `
       <div class="p-3 rounded bg-black text-success border border-success font-monospace">
-        <div class="fw-bold mb-2 text-center bg-success text-dark rounded py-1">
+        <div class="fw-bold mb-2 text-center bg-success text-white rounded py-1">
           💀 vuln.exe — SISTEMA VULNERABLE A BUFFER OVERFLOW 💀
         </div>
         <div class="row g-1 text-center small mb-3">
@@ -1234,7 +1234,6 @@ export async function renderChallengeLabModal(
         const orderBadge = b.querySelector('.js-bio-order') as HTMLElement | null;
         const selected = orders.length > 0;
         b.classList.toggle('btn-info', selected);
-        b.classList.toggle('text-dark', selected);
         b.classList.toggle('btn-outline-info', !selected);
         b.style.boxShadow = selected ? '0 0 12px rgba(13,202,240,0.7)' : '';
         if (orderBadge) {

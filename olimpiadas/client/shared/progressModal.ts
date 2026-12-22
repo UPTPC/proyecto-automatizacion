@@ -56,7 +56,7 @@ export function renderProgressKpisHtml(totals: ProgressTotals): string {
     </div>
     <div class="col-6 col-sm-4 col-md">
       <div class="kpi-card h-100">
-        <div class="kpi-value text-info">${totals.activeBranches}</div>
+        <div class="kpi-value text-info-emphasis">${totals.activeBranches}</div>
         <div class="kpi-label">Ramas Activas</div>
       </div>
     </div>

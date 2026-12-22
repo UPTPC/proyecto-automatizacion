@@ -46,7 +46,7 @@ export function renderLeaderboardRows(
           team.rank === 1
             ? '<span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill me-1"></i>#1 Oro</span>'
             : team.rank === 2
-              ? '<span class="badge text-dark" style="background: linear-gradient(135deg, #f1f5f9, #94a3b8);"><i class="bi bi-trophy-fill me-1"></i>#2 Plata</span>'
+              ? '<span class="badge" style="background: linear-gradient(135deg, #f1f5f9, #94a3b8); color: #0f172a;"><i class="bi bi-trophy-fill me-1"></i>#2 Plata</span>'
               : team.rank === 3
                 ? '<span class="badge text-white" style="background: linear-gradient(135deg, #d97706, #92400e);"><i class="bi bi-trophy-fill me-1"></i>#3 Bronce</span>'
                 : `<span class="fw-semibold text-muted small">#${team.rank}</span>`;
@@ -192,7 +192,7 @@ export function renderRubricCriteriaTableHtml(
             <div class="small text-muted text-break">${esc(r.description || 'Sin descripción adicional.')}</div>
           </td>
           <td class="text-end align-middle text-nowrap">
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${Number(r.maxPoints)} pts</span>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">${Number(r.maxPoints)} pts</span>
           </td>
         </tr>`
     )
@@ -237,7 +237,7 @@ export function renderRubricCriteriaCompactHtml(rubrics: OlympiadRubric[]): stri
           <div class="p-2 rounded border">
             <div class="d-flex justify-content-between align-items-start gap-2">
               <span class="fw-semibold text-break">${idx + 1}. ${esc(r.title)}</span>
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-nowrap">${Number(r.maxPoints)} pts</span>
+              <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle text-nowrap">${Number(r.maxPoints)} pts</span>
             </div>
             ${r.description ? `<div class="text-muted mt-1 text-break" style="font-size: 0.76rem;">${esc(r.description)}</div>` : ''}
           </div>`

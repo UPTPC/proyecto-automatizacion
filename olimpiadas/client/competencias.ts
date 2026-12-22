@@ -181,22 +181,24 @@ function renderHub(): void {
             : 'text-bg-info';
       return `
         <div class="col-md-6">
-          <div class="uptpc-card cyber-portal-card p-4 h-100 d-flex flex-column justify-content-between">
-            <div>
-              <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                <span class="badge ${badgeCls}">${esc(estadoLabel)}</span>
-                <span class="badge bg-primary-subtle border border-primary-subtle">${ev.anio} • ${ev.duracionMinutos} min</span>
+          <div class="uptpc-card cyber-portal-card p-4 h-100">
+            <div class="card-inner-content h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                  <span class="badge ${badgeCls}">${esc(estadoLabel)}</span>
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${ev.anio} • ${ev.duracionMinutos} min</span>
+                </div>
+                <h2 class="h5 fw-bold mb-2 text-neon-cyan">${esc(ev.nombre)}</h2>
+                <p class="small text-muted mb-3">${esc(ev.descripcion || 'Competencia CTF de ciberseguridad UPTPC.')}</p>
               </div>
-              <h2 class="h5 fw-bold mb-2 text-neon-cyan">${esc(ev.nombre)}</h2>
-              <p class="small text-muted mb-3">${esc(ev.descripcion || 'Competencia CTF de ciberseguridad UPTPC.')}</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
-              <button type="button" class="btn btn-sm btn-uptpc js-enter-event" data-slug="${esc(ev.slug)}">
-                <i class="bi bi-terminal-fill me-1"></i>Entrar al Evento
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-uptpc js-enter-ranking" data-slug="${esc(ev.slug)}">
-                <i class="bi bi-trophy me-1"></i>Ver Ranking
-              </button>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-uptpc js-enter-event" data-slug="${esc(ev.slug)}">
+                  <i class="bi bi-terminal-fill me-1"></i>Entrar al Evento
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-uptpc js-enter-ranking" data-slug="${esc(ev.slug)}">
+                  <i class="bi bi-trophy me-1"></i>Ver Ranking
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -225,7 +227,7 @@ function renderTeamHeaderAndForms(): void {
 
     const eq = state.miEquipo;
     const miembrosHtml = (eq.miembros || [])
-      .map((m) => `<span class="badge bg-info-subtle border border-info-subtle me-1">${esc(m.nombre)}</span>`)
+      .map((m) => `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1">${esc(m.nombre)}</span>`)
       .join('');
 
     teamBanner.innerHTML = `
@@ -235,7 +237,7 @@ function renderTeamHeaderAndForms(): void {
             <div class="small text-muted">Equipo Conectado • ${esc(state.participante?.nombre || '')}</div>
             <h2 class="h5 fw-bold mb-1 text-neon-cyan">
               ${esc(eq.nombreEquipo)}
-              <span class="badge bg-primary-subtle border border-primary-subtle ms-2 font-monospace">Código: ${esc(eq.codigoEquipo)}</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2 font-monospace">Código: ${esc(eq.codigoEquipo)}</span>
             </h2>
             <div class="mt-2">${miembrosHtml}</div>
           </div>
@@ -591,7 +593,7 @@ function renderChallengesGrid(): void {
             <div class="uptpc-card p-3 h-100 d-flex flex-column justify-content-between ${done ? 'border-success' : ''}">
               <div>
                 <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                  <span class="badge bg-info-subtle border border-info-subtle text-uppercase">${esc(reto.tipo)}</span>
+                  <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-uppercase">${esc(reto.tipo)}</span>
                   <span class="badge ${done ? 'text-bg-success' : 'text-bg-primary'}">${done ? '✅ Completado' : `${reto.puntaje} pt(s)`}</span>
                 </div>
                 <h3 class="h6 fw-bold mb-2">${esc(reto.nombre)}</h3>
