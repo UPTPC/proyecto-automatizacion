@@ -12,6 +12,11 @@ import type {
   TeamRegistrationResponse,
 } from '../shared/types.js';
 import {
+  buildPortalOlyUrl,
+  parsePortalOlyRoute,
+  type PortalOlySection,
+} from '../shared/routeSections.js';
+import {
   buildPersonalizedGitGuide,
   getTeamCaptain,
   type GitProtocolMode,
@@ -359,8 +364,9 @@ function renderOlympiadSelector(): void {
 
   renderWorkspaceRepoAndGitGuide();
 
-  if (!hasActive) {
-    byId<HTMLButtonElement>('tab-btn-leaderboard').click();
+  const routeTarget = parsePortalOlyRoute(window.location.pathname, window.location.search);
+  if (!hasActive && (!routeTarget.hasExplicitSection || routeTarget.tab === 'register')) {
+    activatePortalSection('leaderboard', false);
   }
 }
 
@@ -1729,8 +1735,76 @@ async function refreshOlympiadData(): Promise<void> {
   await loadProgress();
 }
 
+let suppressPortalTabHistory = false;
+let portalOlyIsShortRoot = parsePortalOlyRoute(window.location.pathname, window.location.search).isShortRoot;
+
+const PORTAL_TAB_BTN_TO_SECTION: Record<string, PortalOlySection> = {
+  'tab-btn-register': 'register',
+  'tab-btn-rules': 'rules',
+  'tab-btn-progress': 'progress',
+  'tab-btn-leaderboard': 'leaderboard',
+};
+
+const PORTAL_SECTION_TO_BTN_ID: Record<PortalOlySection, string> = {
+  register: 'tab-btn-register',
+  rules: 'tab-btn-rules',
+  progress: 'tab-btn-progress',
+  leaderboard: 'tab-btn-leaderboard',
+};
+
+function syncPortalOAuthLoginLink(): void {
+  const loginLink = document.getElementById('btn-github-oauth-login') as HTMLAnchorElement | null;
+  if (!loginLink) return;
+  const routeTarget = parsePortalOlyRoute(window.location.pathname, window.location.search);
+  if (routeTarget.hasExplicitSection) {
+    const nextPath = buildPortalOlyUrl(routeTarget.tab, routeTarget.isShortRoot);
+    loginLink.href = `/olimpiadas/api/auth/github/login?next=${encodeURIComponent(nextPath)}`;
+  } else {
+    loginLink.href = '/olimpiadas/api/auth/github/login';
+  }
+}
+
+function activatePortalSection(section: PortalOlySection, updateHistory = false): void {
+  const hasActive = state.olympiads.some((o) => o.status === 'ACTIVE');
+  const resolved: PortalOlySection = section === 'register' && !hasActive ? 'leaderboard' : section;
+  const btn = byId<HTMLButtonElement>(PORTAL_SECTION_TO_BTN_ID[resolved]);
+  if (!updateHistory) {
+    suppressPortalTabHistory = true;
+    try {
+      btn.click();
+    } finally {
+      suppressPortalTabHistory = false;
+    }
+  } else {
+    btn.click();
+  }
+}
+
 async function initPortal(): Promise<void> {
   mountInstitutionalChrome('portal');
+  syncPortalOAuthLoginLink();
+
+  document.querySelectorAll<HTMLButtonElement>('#portal-tabs button[data-bs-toggle="pill"]').forEach((btn) => {
+    btn.addEventListener('shown.bs.tab', () => {
+      if (suppressPortalTabHistory || !state.participant) return;
+      const section = PORTAL_TAB_BTN_TO_SECTION[btn.id];
+      if (!section) return;
+      const nextUrl = buildPortalOlyUrl(section, portalOlyIsShortRoot);
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({ section }, '', nextUrl);
+      }
+      syncPortalOAuthLoginLink();
+    });
+  });
+
+  window.addEventListener('popstate', () => {
+    syncPortalOAuthLoginLink();
+    if (!state.participant) return;
+    const next = parsePortalOlyRoute(window.location.pathname, window.location.search);
+    portalOlyIsShortRoot = next.isShortRoot;
+    activatePortalSection(next.tab, false);
+  });
+
   addMemberRow();
   addMemberRow();
 
@@ -2151,7 +2225,10 @@ async function initPortal(): Promise<void> {
     state.olympiads = olyData.olympiads;
     renderOlympiadSelector();
 
-    if (oauthStatus === 'ok' && state.myTeams.length > 0) {
+    const routeTarget = parsePortalOlyRoute(window.location.pathname, window.location.search);
+    portalOlyIsShortRoot = routeTarget.isShortRoot;
+
+    if (oauthStatus === 'ok' && state.myTeams.length > 0 && !routeTarget.hasExplicitSection) {
       const myInOly = getMyTeamsInSelectedOlympiad()[0] ?? state.myTeams[0]!;
       await runWithLoadingModal(
         {
@@ -2173,6 +2250,9 @@ async function initPortal(): Promise<void> {
       );
     } else {
       await refreshOlympiadData();
+      if (routeTarget.hasExplicitSection) {
+        activatePortalSection(routeTarget.tab, false);
+      }
     }
   } catch (err) {
     showAlert('portal-alert', err instanceof Error ? err.message : 'No se pudieron cargar las olimpiadas.', 'danger');

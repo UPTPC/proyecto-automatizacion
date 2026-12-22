@@ -2,6 +2,11 @@
 
 ## Enrutamiento en Vercel
 - `vercel.json` configura `cleanUrls: true`, `buildCommand: "npm run build"`, `outputDirectory: "dist"` y reescribe `/olimpiadas/api/:path*` -> `/api/olimpiadas?route=:path*`.
+- **Rutas independientes por sección (rewrites + `olimpiadas/shared/routeSections.ts` + `dev-server.ts`):**
+  - Admin Competencias (`/olimpiadas/admin/competencias/index.html`): `/ranking`, `/desafios`, `/equipos`, `/auditoria`, `/boveda` y `/olimpiadas/admin/competencias/[<slug>/]{ranking|desafios|equipos|auditoria|boveda}`.
+  - Portal Competencias (`/olimpiadas/competencias/index.html`): `/competencias`, `/olimpiadas/competencias/<slug>/desafios`, `/olimpiadas/competencias/<slug>/ranking`.
+  - Admin Olimpiadas (`/olimpiadas/admin/index.html`): `/olimpiadas/admin/{monitoreo|olimpiadas|evaluacion|usuarios}` y `/monitoreo`, `/evaluacion`, `/rubricas`, `/usuarios`.
+  - Portal Olimpiadas (`/olimpiadas/index.html`): `/olimpiadas/{registro|reglas|avances|clasificacion}` y `/registro`, `/reglas`, `/avances`, `/clasificacion` (con soporte en `sanitizeOAuthNextPath` para regresar a la sección tras OAuth).
 - Una función serverless (`api/olimpiadas.ts` -> `olimpiadas/server/handler.ts` -> `router.ts`) centraliza los endpoints `/olimpiadas/api/*`, y `api/repo-stats.ts` atiende `/api/repo-stats` para el popover de estadísticas y tráfico en `/lista`.
 
 ## Tablas en Turso (`libsql://repositorio-repouptpc.aws-us-east-2.turso.io`)

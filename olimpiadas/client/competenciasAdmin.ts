@@ -15,6 +15,11 @@ import {
   getCtfTeamStatusMeta,
 } from '../shared/competenciasUtils.js';
 import { parseDelimitedCsv } from '../shared/csvValidation.js';
+import {
+  type AdminCompSection,
+  buildAdminCompetenciasUrl,
+  parseAdminCompetenciasRoute,
+} from '../shared/routeSections.js';
 import type { AuthUser as CoreAuthUser } from '../shared/types.js';
 import { apiRequest } from './shared/api.js';
 import {
@@ -75,14 +80,19 @@ function isSuperAdmin(): boolean {
   return state.user?.role === 'SUPER_ADMIN';
 }
 
-function parseInitialSlugFromUrl(): string | null {
-  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
-  const parts = path.split('/').filter(Boolean);
-  const idx = parts.indexOf('competencias');
-  if (idx >= 0 && parts[idx + 1] && parts[idx + 1] !== 'index.html' && parts[idx + 1] !== 'nuevo') {
-    return decodeURIComponent(parts[idx + 1]!);
+let adminRouteIsShortRoot = false;
+let adminRouteHasExplicitSlug = false;
+
+function getAdminCompRouteContext(): { slug: string | null; tab: AdminCompSection; isShortRoot: boolean } {
+  return parseAdminCompetenciasRoute(window.location.pathname, window.location.search);
+}
+
+function pushAdminCompHistory(tab: AdminCompSection, slug: string | null): void {
+  const urlSlug = adminRouteIsShortRoot && !adminRouteHasExplicitSlug ? null : slug;
+  const nextUrl = buildAdminCompetenciasUrl(tab, urlSlug, adminRouteIsShortRoot);
+  if (window.location.pathname !== nextUrl) {
+    window.history.pushState({ tab, slug: urlSlug }, '', nextUrl);
   }
-  return new URLSearchParams(window.location.search).get('evento');
 }
 
 function stopAdminTimers(): void {
@@ -176,7 +186,9 @@ function renderEventsBarAndTable(): void {
   tbody.querySelectorAll<HTMLButtonElement>('.js-select-evento').forEach((b) => {
     b.addEventListener('click', () => {
       state.selectedSlug = b.dataset.slug || null;
+      adminRouteHasExplicitSlug = Boolean(state.selectedSlug);
       state.selectedChallengeIds.clear();
+      pushAdminCompHistory(state.activeTab, state.selectedSlug);
       renderEventsBarAndTable();
       void loadSelectedEventDetails();
     });
@@ -905,22 +917,50 @@ async function loadSelectedEventDetails(): Promise<void> {
 async function loadAllEvents(): Promise<void> {
   const res = await apiRequest<{ eventos: CtfEvento[] }>('/competencias?scope=all');
   state.eventos = res.eventos;
-  if (!state.selectedSlug || !state.eventos.some((e) => e.slug === state.selectedSlug)) {
-    state.selectedSlug = parseInitialSlugFromUrl() || state.eventos.find((e) => e.anio === 2026)?.slug || state.eventos[0]?.slug || null;
+  const routeTarget = getAdminCompRouteContext();
+  adminRouteIsShortRoot = routeTarget.isShortRoot;
+  if (routeTarget.slug && state.eventos.some((e) => e.slug === routeTarget.slug)) {
+    adminRouteHasExplicitSlug = true;
+    state.selectedSlug = routeTarget.slug;
+  } else if (!state.selectedSlug || !state.eventos.some((e) => e.slug === state.selectedSlug)) {
+    state.selectedSlug =
+      state.eventos.find((e) => e.slug === 'olimpiada-ia-2026')?.slug ||
+      state.eventos.find((e) => e.anio === 2026)?.slug ||
+      state.eventos[0]?.slug ||
+      null;
   }
   renderEventsBarAndTable();
   await loadSelectedEventDetails();
 }
 
-function switchAdminTab(tab: AdminCompState['activeTab']): void {
-  state.activeTab = tab;
+function loadVaultDataInBackground(): void {
+  if (!isSuperAdmin() || state.backupData) return;
+  void apiRequest<{ source: string; backup: CtfSolutionsBackupPayload }>('/competencias/admin/solutions-backup')
+    .then((res) => {
+      state.backupData = res;
+      renderSuperAdminVault();
+    })
+    .catch((err) => {
+      showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error leyendo bóveda', 'danger');
+    });
+}
+
+function switchAdminTab(tab: AdminCompSection, opts?: { updateHistory?: boolean }): void {
+  const resolvedTab: AdminCompSection = tab === 'boveda' && !isSuperAdmin() ? 'ranking' : tab;
+  state.activeTab = resolvedTab;
   const panes = ['ranking', 'retos', 'equipos', 'intentos', 'boveda'] as const;
   for (const p of panes) {
-    byId(`admin-pane-${p}`).classList.toggle('d-none', p !== tab);
+    byId(`admin-pane-${p}`).classList.toggle('d-none', p !== resolvedTab);
     byId(`btn-tab-${p}`).className =
-      p === tab
+      p === resolvedTab
         ? `btn btn-sm btn-uptpc ${p === 'boveda' && !isSuperAdmin() ? 'd-none' : ''}`
         : `btn btn-sm btn-outline-uptpc ${p === 'boveda' && !isSuperAdmin() ? 'd-none' : ''}`;
+  }
+  if (resolvedTab === 'boveda') {
+    loadVaultDataInBackground();
+  }
+  if (opts?.updateHistory !== false && state.user) {
+    pushAdminCompHistory(resolvedTab, state.selectedSlug);
   }
 }
 
@@ -941,6 +981,7 @@ async function initAdminCompetencias(): Promise<void> {
       state.user = res.user;
       applyAuthViews();
       await loadAllEvents();
+      switchAdminTab(getAdminCompRouteContext().tab, { updateHistory: false });
     } catch (err) {
       showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Credenciales inválidas', 'danger');
     }
@@ -1231,16 +1272,24 @@ async function initAdminCompetencias(): Promise<void> {
   byId('btn-tab-retos').addEventListener('click', () => switchAdminTab('retos'));
   byId('btn-tab-equipos').addEventListener('click', () => switchAdminTab('equipos'));
   byId('btn-tab-intentos').addEventListener('click', () => switchAdminTab('intentos'));
-  byId('btn-tab-boveda').addEventListener('click', async () => {
-    switchAdminTab('boveda');
-    if (isSuperAdmin() && !state.backupData) {
-      try {
-        state.backupData = await apiRequest('/competencias/admin/solutions-backup');
-        renderSuperAdminVault();
-      } catch (err) {
-        showAlert('admin-ctf-alert', err instanceof Error ? err.message : 'Error leyendo bóveda', 'danger');
-      }
+  byId('btn-tab-boveda').addEventListener('click', () => switchAdminTab('boveda'));
+
+  window.addEventListener('popstate', () => {
+    if (!state.user) return;
+    const nextRoute = getAdminCompRouteContext();
+    adminRouteIsShortRoot = nextRoute.isShortRoot;
+    adminRouteHasExplicitSlug = Boolean(nextRoute.slug);
+    if (
+      nextRoute.slug &&
+      nextRoute.slug !== state.selectedSlug &&
+      state.eventos.some((ev) => ev.slug === nextRoute.slug)
+    ) {
+      state.selectedSlug = nextRoute.slug;
+      state.selectedChallengeIds.clear();
+      renderEventsBarAndTable();
+      void loadSelectedEventDetails();
     }
+    switchAdminTab(nextRoute.tab, { updateHistory: false });
   });
 
   byId('btn-boveda-cargar').addEventListener('click', async () => {
@@ -1292,6 +1341,7 @@ async function initAdminCompetencias(): Promise<void> {
     applyAuthViews();
     if (me.user) {
       await loadAllEvents();
+      switchAdminTab(getAdminCompRouteContext().tab, { updateHistory: false });
     }
   } catch {
     applyAuthViews();

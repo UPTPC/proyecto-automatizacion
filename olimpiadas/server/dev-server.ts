@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
+import { resolveStaticHtmlRewrite } from '../shared/routeSections.js';
 import { handleOlimpiadasHttp } from './handler.js';
 
 const ROOT_DIR = process.cwd();
@@ -24,16 +25,15 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (urlPath.startsWith('/olimpiadas/competencias')) {
+  if (urlPath.startsWith('/olimpiadas/competencias') || urlPath.startsWith('/competencias')) {
     res.setHeader('X-Secret-Flag', 'FLAG{HTTP_HEADER_SECRET}');
     res.setHeader('X-Final-Challenge-Gateway', '?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL');
   }
 
   let relPath = normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
-  if (relPath === '/olimpiadas/competencias' || relPath.startsWith('/olimpiadas/competencias/')) {
-    relPath = '/olimpiadas/competencias/index.html';
-  } else if (relPath === '/olimpiadas/admin/competencias' || relPath.startsWith('/olimpiadas/admin/competencias/')) {
-    relPath = '/olimpiadas/admin/competencias/index.html';
+  const rewrittenHtml = resolveStaticHtmlRewrite(relPath);
+  if (rewrittenHtml) {
+    relPath = rewrittenHtml;
   } else if (relPath.endsWith('/')) {
     relPath = `${relPath}index.html`;
   }

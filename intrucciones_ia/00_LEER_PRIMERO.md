@@ -46,7 +46,7 @@
 - `olimpiadas/client/shared/teamMembersModal.ts`: Editor/modal compartido de integrantes, roles, capitanía y renombrado de equipo/proyecto/repositorio.
 - `olimpiadas/assets/`: JS compilado (`portal.js`, `admin.js`, `institutional.js`, `competencias.js`, `competenciasAdmin.js`) generado por `npm run build`.
 - **Subsistema Competencias CTF y Olimpiada IA (`/olimpiadas/competencias/`, `/olimpiadas/admin/competencias/`):**
-  - `olimpiadas/shared/competenciasTypes.ts`, `olimpiadas/shared/competenciasUtils.ts`, `olimpiadas/shared/csvValidation.ts`: Contratos TS, cálculo de podio/CSV ranking y motor inteligente de validación CSV / respuestas cortas.
+  - `olimpiadas/shared/competenciasTypes.ts`, `olimpiadas/shared/competenciasUtils.ts`, `olimpiadas/shared/csvValidation.ts`, `olimpiadas/shared/routeSections.ts`: Contratos TS, cálculo de podio/CSV ranking, motor de validación CSV y enrutamiento independiente por sección con `pushState`/`popstate`.
   - `olimpiadas/server/competencias/{router,seed,aiExercisesSeed,pngGenerator,challenges,mappers,cryptoFlags}.ts`: API CTF + semilla `olimpiada-ia-2026` (20 ejercicios `ia_01..ia_20` con backfill v1→v2), generador PNG puro en `node:zlib` sin dependencias nativas y bóveda AES-256-GCM en R2.
   - `olimpiadas/competencias/index.html`, `olimpiadas/admin/competencias/index.html`, `olimpiadas/client/competencias.ts`, `olimpiadas/client/competenciasAdmin.ts`, `olimpiadas/client/competencias/{challengeLabs,iaAvatar,deployBadge}.ts`.
   - `olimpiadas/sql/migrations/{0001_init_competencias,0002_ia_dataset_challenges,0003_ia_dataset_v2}.sql`: Migraciones DDL para competencias y datasets duales/multimodales.

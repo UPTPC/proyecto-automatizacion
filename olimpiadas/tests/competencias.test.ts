@@ -24,6 +24,17 @@ import {
   parseDelimitedCsv,
   validateSubmittedCsv,
 } from '../shared/csvValidation.js';
+import {
+  buildAdminCompetenciasUrl,
+  buildAdminOlyUrl,
+  buildPortalOlyUrl,
+  buildPublicCompetenciasUrl,
+  parseAdminCompetenciasRoute,
+  parseAdminOlyRoute,
+  parsePortalOlyRoute,
+  parsePublicCompetenciasRoute,
+  resolveStaticHtmlRewrite,
+} from '../shared/routeSections.js';
 import { hashNormalizedFlagSha256, verifyFlagCandidate } from '../server/competencias/cryptoFlags.js';
 import { buildAiMaintenanceExercises } from '../server/competencias/aiExercisesSeed.js';
 import { seedCompetenciasIfEmpty } from '../server/competencias/seed.js';
@@ -1733,5 +1744,95 @@ describe('Competencias CTF API integration (in-memory libSQL)', () => {
       args: [iaEventId],
     });
     assert.equal(Number(afterCount.rows[0]!.c), 20);
+  });
+
+  it('resolves independent section URLs across Admin Competencias, Competencias, Admin Olimpiadas & Portal', async () => {
+    // Root direct URLs for Admin Competencias 5 sections
+    assert.deepEqual(parseAdminCompetenciasRoute('/ranking'), { slug: null, tab: 'ranking', isShortRoot: true });
+    assert.deepEqual(parseAdminCompetenciasRoute('/desafios'), { slug: null, tab: 'retos', isShortRoot: true });
+    assert.deepEqual(parseAdminCompetenciasRoute('/equipos'), { slug: null, tab: 'equipos', isShortRoot: true });
+    assert.deepEqual(parseAdminCompetenciasRoute('/auditoria'), { slug: null, tab: 'intentos', isShortRoot: true });
+    assert.deepEqual(parseAdminCompetenciasRoute('/boveda'), { slug: null, tab: 'boveda', isShortRoot: true });
+    assert.deepEqual(parseAdminCompetenciasRoute('/desafios/olimpiada-ia-2026'), {
+      slug: 'olimpiada-ia-2026',
+      tab: 'retos',
+      isShortRoot: true,
+    });
+    assert.equal(buildAdminCompetenciasUrl('retos', null, true), '/desafios');
+    assert.equal(buildAdminCompetenciasUrl('intentos', 'olimpiada-ia-2026', false), '/olimpiadas/admin/competencias/olimpiada-ia-2026/auditoria');
+
+    // Canonical /olimpiadas/admin/competencias/... URLs
+    assert.deepEqual(parseAdminCompetenciasRoute('/olimpiadas/admin/competencias/auditor%C3%ADa'), {
+      slug: null,
+      tab: 'intentos',
+      isShortRoot: false,
+    });
+    assert.deepEqual(parseAdminCompetenciasRoute('/olimpiadas/admin/competencias/olimpiada-ia-2026/boveda'), {
+      slug: 'olimpiada-ia-2026',
+      tab: 'boveda',
+      isShortRoot: false,
+    });
+
+    // Public Competencias routes
+    assert.deepEqual(parsePublicCompetenciasRoute('/olimpiadas/competencias/olimpiada-ia-2026/ranking'), {
+      slug: 'olimpiada-ia-2026',
+      tab: 'ranking',
+      sectionOnly: false,
+    });
+    assert.deepEqual(parsePublicCompetenciasRoute('/olimpiadas/competencias/ranking'), {
+      slug: null,
+      tab: 'ranking',
+      sectionOnly: true,
+    });
+    assert.equal(buildPublicCompetenciasUrl('olimpiada-ia-2026', 'retos'), '/olimpiadas/competencias/olimpiada-ia-2026/desafios');
+
+    // Admin Olimpiadas & Portal Olimpiadas routes
+    assert.deepEqual(parseAdminOlyRoute('/olimpiadas/admin/evaluacion'), {
+      tab: 'eval',
+      hasExplicitSection: true,
+      isShortRoot: false,
+    });
+    assert.deepEqual(parseAdminOlyRoute('/usuarios'), {
+      tab: 'users',
+      hasExplicitSection: true,
+      isShortRoot: true,
+    });
+    assert.equal(buildAdminOlyUrl('olympiads', false), '/olimpiadas/admin/olimpiadas');
+
+    assert.deepEqual(parsePortalOlyRoute('/olimpiadas/clasificacion'), {
+      tab: 'leaderboard',
+      hasExplicitSection: true,
+      isShortRoot: false,
+    });
+    assert.deepEqual(parsePortalOlyRoute('/avances'), {
+      tab: 'progress',
+      hasExplicitSection: true,
+      isShortRoot: true,
+    });
+    assert.equal(buildPortalOlyUrl('rules', false), '/olimpiadas/reglas');
+
+    // Static rewrite resolution matching dev-server & vercel.json
+    assert.equal(resolveStaticHtmlRewrite('/ranking'), '/olimpiadas/admin/competencias/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/desafios/olimpiada-ia-2026'), '/olimpiadas/admin/competencias/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/olimpiadas/admin/competencias/boveda'), '/olimpiadas/admin/competencias/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/olimpiadas/admin/evaluacion'), '/olimpiadas/admin/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/usuarios'), '/olimpiadas/admin/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/olimpiadas/clasificacion'), '/olimpiadas/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/avances'), '/olimpiadas/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/olimpiadas/competencias/olimpiada-ia-2026/ranking'), '/olimpiadas/competencias/index.html');
+    assert.equal(resolveStaticHtmlRewrite('/olimpiadas/assets/portal.js'), null);
+    assert.equal(resolveStaticHtmlRewrite('/lista'), null);
+
+    // OAuth ?next preserves portal section path cleanly
+    const oauthLoginRes = await routeRequest({
+      method: 'GET',
+      route: '/auth/github/login',
+      query: { next: '/olimpiadas/clasificacion' },
+      headers: {},
+      rawBody: '',
+      isHttps: false,
+    });
+    assert.equal(oauthLoginRes.status, 302);
+    assert.ok(String(oauthLoginRes.redirectLocation || '').includes('/olimpiadas/clasificacion'));
   });
 });

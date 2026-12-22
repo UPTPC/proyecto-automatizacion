@@ -4,8 +4,8 @@ Subsistema CTF nativo integrado en el portal `/olimpiadas/` y consola administra
 
 ## Rutas principales
 
-- **Portal público:** `/olimpiadas/competencias/` (y `?evento=<slug>`)
-- **Consola admin / evaluador:** `/olimpiadas/admin/competencias/`
+- **Portal público:** `/olimpiadas/competencias/` (hub), `/olimpiadas/competencias/<slug>/desafios`, `/olimpiadas/competencias/<slug>/ranking` (también `/competencias`)
+- **Consola admin / evaluador:** `/olimpiadas/admin/competencias/` y secciones independientes `/ranking`, `/desafios`, `/equipos`, `/auditoria`, `/boveda` (o `/olimpiadas/admin/competencias/[<slug>/]<seccion>`)
 - **API serverless:** `/olimpiadas/api/competencias/*`
 
 ## Arquitectura

@@ -10,6 +10,11 @@ import type {
 } from '../shared/types.js';
 import { renderReadmeTemplate } from '../shared/readme.js';
 import {
+  type AdminOlySection,
+  buildAdminOlyUrl,
+  parseAdminOlyRoute,
+} from '../shared/routeSections.js';
+import {
   canEditTemplateAndRubrics,
   canFreezeMain,
   canManageOlympiads,
@@ -852,6 +857,45 @@ async function loadMonitorAndEvalData(refreshEvalPanel = true): Promise<void> {
   }
 }
 
+let suppressAdminTabHistory = false;
+let adminOlyIsShortRoot = parseAdminOlyRoute(window.location.pathname, window.location.search).isShortRoot;
+
+const ADMIN_TAB_BTN_TO_SECTION: Record<string, AdminOlySection> = {
+  'tab-btn-monitor': 'monitor',
+  'tab-btn-olympiads': 'olympiads',
+  'tab-btn-eval': 'eval',
+  'tab-btn-users': 'users',
+};
+
+const ADMIN_SECTION_TO_BTN_ID: Record<AdminOlySection, string> = {
+  monitor: 'tab-btn-monitor',
+  olympiads: 'tab-btn-olympiads',
+  eval: 'tab-btn-eval',
+  users: 'tab-btn-users',
+};
+
+function resolvePermittedAdminOlySection(section: AdminOlySection, user: AuthUser): AdminOlySection {
+  if (section === 'users' && !canManageUsers(user.role)) return 'monitor';
+  if (section === 'olympiads' && !canEditTemplateAndRubrics(user.role)) return 'monitor';
+  return section;
+}
+
+function activateAdminOlySection(section: AdminOlySection, updateHistory = false): void {
+  if (!state.user) return;
+  const permitted = resolvePermittedAdminOlySection(section, state.user);
+  const btn = byId<HTMLButtonElement>(ADMIN_SECTION_TO_BTN_ID[permitted]);
+  if (!updateHistory) {
+    suppressAdminTabHistory = true;
+    try {
+      btn.click();
+    } finally {
+      suppressAdminTabHistory = false;
+    }
+  } else {
+    btn.click();
+  }
+}
+
 async function onAuthenticated(user: AuthUser): Promise<void> {
   state.user = user;
   applyRoleVisibility(user);
@@ -859,7 +903,12 @@ async function onAuthenticated(user: AuthUser): Promise<void> {
   await Promise.all([loadMonitorAndEvalData(true), loadUsers()]);
   startLivePolling();
 
-  if (canManageOlympiads(user.role) && state.olympiads.length === 0) {
+  const routeTarget = parseAdminOlyRoute(window.location.pathname, window.location.search);
+  adminOlyIsShortRoot = routeTarget.isShortRoot;
+
+  if (routeTarget.hasExplicitSection) {
+    activateAdminOlySection(routeTarget.tab, false);
+  } else if (canManageOlympiads(user.role) && state.olympiads.length === 0) {
     jumpToCreateOlympiad();
   }
 }
@@ -1734,6 +1783,25 @@ async function initAdmin(): Promise<void> {
     } catch (err) {
       showAdminResult(err instanceof Error ? err.message : 'Error actualizando cuenta.', 'danger');
     }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('#admin-tabs button[data-bs-toggle="pill"]').forEach((btn) => {
+    btn.addEventListener('shown.bs.tab', () => {
+      if (suppressAdminTabHistory || !state.user) return;
+      const section = ADMIN_TAB_BTN_TO_SECTION[btn.id];
+      if (!section) return;
+      const nextUrl = buildAdminOlyUrl(section, adminOlyIsShortRoot);
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({ section }, '', nextUrl);
+      }
+    });
+  });
+
+  window.addEventListener('popstate', () => {
+    if (!state.user) return;
+    const next = parseAdminOlyRoute(window.location.pathname, window.location.search);
+    adminOlyIsShortRoot = next.isShortRoot;
+    activateAdminOlySection(next.tab, false);
   });
 
   try {

@@ -11,6 +11,13 @@
         { "key": "X-Secret-Flag", "value": "FLAG{HTTP_HEADER_SECRET}" },
         { "key": "X-Final-Challenge-Gateway", "value": "?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL" }
       ]
+    },
+    {
+      "source": "/competencias(.*)",
+      "headers": [
+        { "key": "X-Secret-Flag", "value": "FLAG{HTTP_HEADER_SECRET}" },
+        { "key": "X-Final-Challenge-Gateway", "value": "?api_gateway=v2_token_endpoint&auth=UPTPC-2026-FINAL" }
+      ]
     }
   ],
   "rewrites": [
@@ -23,8 +30,56 @@
       "destination": "/olimpiadas/competencias/index.html"
     },
     {
+      "source": "/competencias",
+      "destination": "/olimpiadas/competencias/index.html"
+    },
+    {
+      "source": "/competencias/:slug+",
+      "destination": "/olimpiadas/competencias/index.html"
+    },
+    {
       "source": "/olimpiadas/admin/competencias/:slug+",
       "destination": "/olimpiadas/admin/competencias/index.html"
+    },
+    {
+      "source": "/olimpiadas/admin/:section(monitoreo|monitor|olimpiadas|gestion-olimpiadas|evaluacion|rubricas|usuarios|cuentas)",
+      "destination": "/olimpiadas/admin/index.html"
+    },
+    {
+      "source": "/olimpiadas/admin/:section(monitoreo|monitor|olimpiadas|gestion-olimpiadas|evaluacion|rubricas|usuarios|cuentas)/:rest+",
+      "destination": "/olimpiadas/admin/index.html"
+    },
+    {
+      "source": "/olimpiadas/:section(registro|registrar|reglas|rubrica|guia|avances|progreso|clasificacion|podio)",
+      "destination": "/olimpiadas/index.html"
+    },
+    {
+      "source": "/olimpiadas/:section(registro|registrar|reglas|rubrica|guia|avances|progreso|clasificacion|podio)/:rest+",
+      "destination": "/olimpiadas/index.html"
+    },
+    {
+      "source": "/:section(ranking|desafios|retos|ejercicios|catalogo|equipos|auditoria|intentos|boveda)",
+      "destination": "/olimpiadas/admin/competencias/index.html"
+    },
+    {
+      "source": "/:section(ranking|desafios|retos|ejercicios|catalogo|equipos|auditoria|intentos|boveda)/:rest+",
+      "destination": "/olimpiadas/admin/competencias/index.html"
+    },
+    {
+      "source": "/:section(monitoreo|monitor|gestion-olimpiadas|evaluacion|rubricas|usuarios|cuentas)",
+      "destination": "/olimpiadas/admin/index.html"
+    },
+    {
+      "source": "/:section(monitoreo|monitor|gestion-olimpiadas|evaluacion|rubricas|usuarios|cuentas)/:rest+",
+      "destination": "/olimpiadas/admin/index.html"
+    },
+    {
+      "source": "/:section(registro|registrar|reglas|rubrica|guia|avances|progreso|clasificacion|podio)",
+      "destination": "/olimpiadas/index.html"
+    },
+    {
+      "source": "/:section(registro|registrar|reglas|rubrica|guia|avances|progreso|clasificacion|podio)/:rest+",
+      "destination": "/olimpiadas/index.html"
     }
   ]
 }

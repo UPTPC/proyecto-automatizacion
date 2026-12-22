@@ -625,6 +625,14 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
       if (raw === '/' || raw === '/index.html') return '/';
       if (raw === '/lista' || raw === '/lista/' || raw === '/lista.html') return '/lista';
       if (raw === '/olimpiadas' || raw === '/olimpiadas/') return '/olimpiadas/';
+      if (
+        raw &&
+        /^(\/olimpiadas)?\/(registro|registrar|reglas|rubrica|guia|avances|progreso|clasificacion|podio)\/?$/i.test(
+          raw
+        )
+      ) {
+        return raw.replace(/\/+$/, '');
+      }
       return '/olimpiadas/';
     };
 

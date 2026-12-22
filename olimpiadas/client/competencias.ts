@@ -11,6 +11,11 @@ import {
   getCtfTeamStatusMeta,
   isValidCedulaDigits,
 } from '../shared/competenciasUtils.js';
+import {
+  buildPublicCompetenciasUrl,
+  parsePublicCompetenciasRoute,
+  type PublicCompSection,
+} from '../shared/routeSections.js';
 import { apiRequest } from './shared/api.js';
 import {
   byId,
@@ -58,24 +63,15 @@ const state: CompetenciasState = {
   labCleanup: null,
 };
 
-function parseRouteTarget(): { slug: string | null; tab: 'retos' | 'ranking' } {
-  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
-  const parts = path.split('/').filter(Boolean);
-  // Expect olimpiadas/competencias[/slug[/tab]]
-  const idx = parts.indexOf('competencias');
-  if (idx >= 0) {
-    const slugSeg = parts[idx + 1] && parts[idx + 1] !== 'index.html' ? decodeURIComponent(parts[idx + 1]!) : null;
-    const subSeg = parts[idx + 2];
-    const params = new URLSearchParams(window.location.search);
-    const qSlug = params.get('evento')?.trim() || slugSeg;
-    const tab = subSeg === 'ranking' || params.get('tab') === 'ranking' ? 'ranking' : 'retos';
-    return { slug: qSlug || null, tab };
+function parseRouteTarget(): { slug: string | null; tab: PublicCompSection; sectionOnly: boolean } {
+  return parsePublicCompetenciasRoute(window.location.pathname, window.location.search);
+}
+
+function pushPublicCompUrl(slug: string | null, tab: PublicCompSection): void {
+  const nextUrl = buildPublicCompetenciasUrl(slug, tab);
+  if (window.location.pathname !== nextUrl) {
+    window.history.pushState({ slug, tab }, '', nextUrl);
   }
-  const params = new URLSearchParams(window.location.search);
-  return {
-    slug: params.get('evento')?.trim() || null,
-    tab: params.get('tab') === 'ranking' ? 'ranking' : 'retos',
-  };
 }
 
 function stopTimers(): void {
@@ -884,21 +880,27 @@ async function refreshEventRoomData(): Promise<void> {
   }
 }
 
-function setActiveTab(tab: 'retos' | 'ranking'): void {
+function setActiveTab(tab: PublicCompSection, updateHistory = false): void {
   state.activeTab = tab;
   byId('ctf-tab-retos-pane').classList.toggle('d-none', tab !== 'retos');
   byId('ctf-tab-ranking-pane').classList.toggle('d-none', tab !== 'ranking');
   byId('ctf-tab-btn-retos').className = tab === 'retos' ? 'btn btn-sm btn-uptpc' : 'btn btn-sm btn-outline-uptpc';
   byId('ctf-tab-btn-ranking').className = tab === 'ranking' ? 'btn btn-sm btn-uptpc' : 'btn btn-sm btn-outline-uptpc';
+  if (updateHistory && state.selectedSlug) {
+    pushPublicCompUrl(state.selectedSlug, tab);
+  }
 }
 
-async function openEventRoom(slug: string, tab: 'retos' | 'ranking'): Promise<void> {
+async function openEventRoom(slug: string, tab: PublicCompSection, updateHistory = true): Promise<void> {
   stopTimers();
   authFormsRenderedForSlug = '';
   state.selectedSlug = slug;
   byId('ctf-hub-section').classList.add('d-none');
   byId('ctf-room-section').classList.remove('d-none');
-  setActiveTab(tab);
+  setActiveTab(tab, false);
+  if (updateHistory) {
+    pushPublicCompUrl(slug, tab);
+  }
 
   await refreshEventRoomData();
 
@@ -909,30 +911,49 @@ async function openEventRoom(slug: string, tab: 'retos' | 'ranking'): Promise<vo
   }, 12000);
 }
 
+async function applyPublicCompetenciasRouteFromLocation(updateHistory = false): Promise<void> {
+  const target = parseRouteTarget();
+  const resolvedSlug =
+    target.slug ||
+    (target.sectionOnly
+      ? state.eventos.find((e) => e.slug === 'olimpiada-ia-2026')?.slug ||
+        state.eventos.find((e) => e.anio === 2026)?.slug ||
+        state.eventos[0]?.slug ||
+        null
+      : null);
+  if (resolvedSlug) {
+    await openEventRoom(resolvedSlug, target.tab, updateHistory);
+  } else {
+    stopTimers();
+    state.selectedSlug = null;
+    renderHub();
+  }
+}
+
 async function initCompetencias(): Promise<void> {
   mountInstitutionalChrome('portal');
   iaAvatar.mount();
 
   byId('ctf-back-hub-btn').addEventListener('click', () => {
+    stopTimers();
     state.selectedSlug = null;
-    window.history.replaceState({}, '', '/olimpiadas/competencias/');
+    pushPublicCompUrl(null, 'retos');
     renderHub();
   });
-  byId('ctf-tab-btn-retos').addEventListener('click', () => setActiveTab('retos'));
+  byId('ctf-tab-btn-retos').addEventListener('click', () => setActiveTab('retos', true));
   byId('ctf-tab-btn-ranking').addEventListener('click', () => {
-    setActiveTab('ranking');
+    setActiveTab('ranking', true);
     void refreshRankingOnly();
+  });
+
+  window.addEventListener('popstate', () => {
+    void applyPublicCompetenciasRouteFromLocation(false);
   });
 
   try {
     const res = await apiRequest<{ eventos: CtfEvento[] }>('/competencias');
     state.eventos = res.eventos;
-    const target = parseRouteTarget();
-    if (target.slug) {
-      await openEventRoom(target.slug, target.tab);
-    } else {
-      renderHub();
-    }
+    await applyPublicCompetenciasRouteFromLocation(false);
   } catch (err) {
     showAlert('ctf-hub-alert', err instanceof Error ? err.message : 'Error cargando competencias.', 'danger');
   }
