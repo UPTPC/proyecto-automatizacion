@@ -543,6 +543,7 @@ function renderMonitor(): void {
     showNotes: true,
     inspectableTeamIds: 'ALL',
     olympiadStatus: getSelectedOlympiad()?.status,
+    allowManageVercel: Boolean(state.user && canEditTemplateAndRubrics(state.user.role)),
   });
   bindLeaderboardInspectClicks(monitorBody, state.teams, (team) => {
     if (!state.selectedOlympiadId) return;
@@ -1718,7 +1719,7 @@ async function initAdmin(): Promise<void> {
         method: 'PATCH',
         body: { vercelUrl },
       });
-      await loadMonitorAndEvalData(false);
+      await loadMonitorAndEvalData(true);
       showAdminResult(
         res.team.vercelUrl
           ? `URL de Vercel guardada (${res.team.vercelUrl}) para la tabla de posiciones.`
@@ -1733,6 +1734,43 @@ async function initAdmin(): Promise<void> {
       );
     }
   };
+
+  byId('monitor-teams-body').addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    const clearBtn = target?.closest<HTMLButtonElement>('.js-clear-vercel');
+    if (!clearBtn) return;
+    event.stopPropagation();
+
+    const teamId = Number(clearBtn.dataset.teamId);
+    const team = state.teams.find((t) => t.id === teamId);
+    if (!team || !team.vercelUrl) return;
+    if (
+      !window.confirm(
+        `¿Quitar el enlace de Vercel (${team.vercelUrl}) del equipo "${team.teamName}" (UPTPC/${team.githubRepo})?`
+      )
+    ) {
+      return;
+    }
+    void (async () => {
+      try {
+        await apiRequest<{ team: LeaderboardEntry }>(`/teams/${teamId}/deploy-url`, {
+          method: 'PATCH',
+          body: { vercelUrl: null },
+        });
+        await loadMonitorAndEvalData(true);
+        showAdminResult(
+          `URL de Vercel removida de "${team.teamName}".`,
+          'success',
+          'Despliegue Actualizado'
+        );
+      } catch (err) {
+        showAdminResult(
+          err instanceof Error ? err.message : 'Error quitando URL de despliegue.',
+          'danger'
+        );
+      }
+    })();
+  });
 
   byId('btn-admin-save-vercel').addEventListener('click', () => {
     const val = byId<HTMLInputElement>('admin-vercel-url-input').value.trim();

@@ -8,6 +8,7 @@ export interface LeaderboardRenderOptions {
   inspectableTeamIds?: 'ALL' | Set<number>;
   highlightTeamIds?: Set<number>;
   olympiadStatus?: OlympiadStatus;
+  allowManageVercel?: boolean;
 }
 
 /**
@@ -83,10 +84,21 @@ export function renderLeaderboardRows(
           </a>`);
       }
       if (team.vercelUrl) {
-        deployButtons.push(`
+        const vercelLinkHtml = `
           <a href="${esc(team.vercelUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info js-deploy-link js-deploy-vercel" title="Abrir proyecto desplegado en Vercel">
             <i class="bi bi-triangle-fill me-1"></i>Vercel
-          </a>`);
+          </a>`;
+        if (options.allowManageVercel) {
+          deployButtons.push(`
+            <span class="d-inline-flex align-items-center gap-1">
+              ${vercelLinkHtml}
+              <button type="button" class="btn btn-xs btn-outline-danger js-clear-vercel" data-team-id="${team.id}" title="Quitar enlace Vercel de este equipo" aria-label="Quitar enlace Vercel">
+                <i class="bi bi-trash"></i>
+              </button>
+            </span>`);
+        } else {
+          deployButtons.push(vercelLinkHtml);
+        }
       }
       const deployActionsHtml =
         deployButtons.length > 0
@@ -150,7 +162,7 @@ export function bindLeaderboardInspectClicks(
   tbody.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest('a')) return;
+    if (target.closest('a, .js-clear-vercel')) return;
 
     const trigger = target.closest<HTMLElement>('[data-inspect-team-id]');
     if (!trigger) return;

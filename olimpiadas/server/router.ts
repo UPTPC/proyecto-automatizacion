@@ -421,9 +421,9 @@ async function resolveTeamForDeployAccess(
   cookieHeader: string | undefined,
   teamId: number,
   requireWrite: boolean
-): Promise<{ githubRepo: string; olympiadStatus: string }> {
+): Promise<{ olympiadId: number; githubRepo: string; olympiadStatus: string }> {
   const res = await client.execute({
-    sql: `SELECT t.github_repo, t.members_json, o.status AS olympiad_status
+    sql: `SELECT t.olympiad_id, t.github_repo, t.members_json, o.status AS olympiad_status
           FROM olympiad_teams t
           JOIN olympiads o ON o.id = t.olympiad_id
           WHERE t.id = ?
@@ -435,6 +435,7 @@ async function resolveTeamForDeployAccess(
     throw new HttpError(404, 'Equipo no encontrado.');
   }
 
+  const olympiadId = Number(row.olympiad_id);
   const githubRepo = String(row.github_repo);
   const olympiadStatus = String(row.olympiad_status ?? 'ACTIVE');
 
@@ -445,7 +446,7 @@ async function resolveTeamForDeployAccess(
       staff.role === 'ADMIN' ||
       (!requireWrite && staff.role === 'EVALUADOR'));
   if (canStaffAccess) {
-    return { githubRepo, olympiadStatus };
+    return { olympiadId, githubRepo, olympiadStatus };
   }
 
   const participant = resolveParticipantSession(cookieHeader);
@@ -474,7 +475,7 @@ async function resolveTeamForDeployAccess(
     );
   }
 
-  return { githubRepo, olympiadStatus };
+  return { olympiadId, githubRepo, olympiadStatus };
 }
 
 async function persistTeamGithubPagesUrl(
@@ -2269,11 +2270,30 @@ export async function routeRequest(req: InternalRequest): Promise<InternalRespon
     const teamDeployUrlMatch = matchPath(route, /^\/teams\/(\d+)\/deploy-url$/);
     if (method === 'PATCH' && teamDeployUrlMatch) {
       const teamId = parsePositiveInt(teamDeployUrlMatch[0], 'teamId');
-      await resolveTeamForDeployAccess(client, cookieHeader, teamId, true);
+      const { olympiadId } = await resolveTeamForDeployAccess(client, cookieHeader, teamId, true);
       const body = parseBody(req.rawBody);
       const normalized = normalizeDeployHttpUrl(body.vercelUrl);
       if (!normalized.ok) {
         throw new HttpError(400, normalized.error);
+      }
+
+      if (normalized.url !== null) {
+        const targetComparable = normalized.url.replace(/\/+$/, '').toLowerCase();
+        const existingTeams = await client.execute({
+          sql: `SELECT id, team_name, github_repo, vercel_url
+                FROM olympiad_teams
+                WHERE olympiad_id = ? AND id != ? AND vercel_url IS NOT NULL`,
+          args: [olympiadId, teamId],
+        });
+        const conflict = existingTeams.rows.find(
+          (r) => String(r.vercel_url ?? '').trim().replace(/\/+$/, '').toLowerCase() === targetComparable
+        );
+        if (conflict) {
+          throw new HttpError(
+            409,
+            `Esta URL de despliegue ya está registrada por el equipo "${String(conflict.team_name)}" (UPTPC/${String(conflict.github_repo)}). Cada equipo debe usar su propio enlace.`
+          );
+        }
       }
 
       await client.execute({

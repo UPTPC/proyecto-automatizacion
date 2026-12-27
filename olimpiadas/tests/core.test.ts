@@ -44,7 +44,7 @@ import { inspectRepositoryForDeterministicEval } from '../server/github.js';
 import { DEFAULT_README_TEMPLATE, renderReadmeTemplate } from '../server/readme.js';
 import { buildOlympiadImageKey, signS3PutRequest, validateImageUploadPayload } from '../server/r2.js';
 import { routeRequest } from '../server/router.js';
-import { insertActivityLogIdempotent } from '../server/sync.js';
+import { insertActivityLogIdempotent, syncTeamsForOlympiad } from '../server/sync.js';
 
 describe('Shared utilities & README generator', () => {
   it('slugifies accents and punctuation cleanly', () => {
@@ -3214,6 +3214,155 @@ describe('Team repository editing, >4 members persistence, quota rules & GitHub 
       setDbClientForTests(null);
       if (prevOlimp === undefined) delete process.env.GITHUB_TOKEN_OLIMPIADAS;
       else process.env.GITHUB_TOKEN_OLIMPIADAS = prevOlimp;
+    }
+  });
+
+  it('rejects duplicate Vercel URLs across teams, allows clearing, and clears dead Vercel URLs on sync', async () => {
+    const client = createClient({ url: ':memory:' });
+    setDbClientForTests(client);
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/repos/UPTPC/') && url.includes('/branches')) {
+        return new Response(JSON.stringify([{ name: 'main', commit: { sha: 'abc1234' } }]), { status: 200 });
+      }
+      if (url.includes('/repos/UPTPC/') && url.includes('/commits')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes('/repos/UPTPC/') && url.includes('/pages')) {
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      const login = await routeRequest({
+        method: 'POST',
+        route: '/auth/login',
+        query: {},
+        headers: {},
+        rawBody: JSON.stringify({ username: 'CIENCIA_TECNOLOGIA', password: 'CYT01012023' }),
+        isHttps: false,
+      });
+      assert.equal(login.status, 200);
+      const adminCookie = String(login.headers['Set-Cookie'] ?? '').split(';')[0] ?? '';
+
+      const createOly = await routeRequest({
+        method: 'POST',
+        route: '/olympiads',
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({
+          name: 'Olimpiada Vercel Guard',
+          slug: 'olimpiada-vercel-guard',
+          githubTopic: 'vercel-guard',
+          status: 'ACTIVE',
+          maxMembers: 4,
+          maxReposPerCaptain: 5,
+        }),
+        isHttps: false,
+      });
+      assert.equal(createOly.status, 201);
+      const olympiadId = (createOly.body as { data: { olympiad: { id: number } } }).data.olympiad.id;
+
+      await client.execute({
+        sql: `INSERT INTO olympiad_teams
+                (olympiad_id, team_name, team_slug, project_name, github_repo, github_url, members_json, vercel_url)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          olympiadId,
+          'Luis Jimenez',
+          'luis-jimenez',
+          'Quimera',
+          'olimpiadas-programacion-juegos-2-luis-jimenez',
+          'https://github.com/UPTPC/olimpiadas-programacion-juegos-2-luis-jimenez',
+          JSON.stringify([{ name: 'Luis', github: 'luisjimenez', isCaptain: true }]),
+          'https://proyecto-quimera.vercel.app/',
+        ],
+      });
+      const team2Insert = await client.execute({
+        sql: `INSERT INTO olympiad_teams
+                (olympiad_id, team_name, team_slug, project_name, github_repo, github_url, members_json, vercel_url)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          olympiadId,
+          'Kernel Studios',
+          'kernel-studios',
+          'Kernel Game',
+          'olimpiadas-programacion-juegos-2-kernel-studios',
+          'https://github.com/UPTPC/olimpiadas-programacion-juegos-2-kernel-studios',
+          JSON.stringify([{ name: 'Kernel', github: 'kerneldev', isCaptain: true }]),
+          null,
+        ],
+      });
+      const team2Id = Number(team2Insert.lastInsertRowid);
+
+      // Duplicate URL registered by another team in the same olympiad must be rejected with 409
+      const dupRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${team2Id}/deploy-url`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({ vercelUrl: 'https://proyecto-quimera.vercel.app' }),
+        isHttps: false,
+      });
+      assert.equal(dupRes.status, 409);
+
+      // Distinct URL succeeds, and clearing (null) succeeds even if another team has something else
+      const okRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${team2Id}/deploy-url`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({ vercelUrl: 'https://kernel-game.vercel.app/' }),
+        isHttps: false,
+      });
+      assert.equal(okRes.status, 200);
+      assert.equal(
+        (okRes.body as { data: { team: { vercelUrl: string | null } } }).data.team.vercelUrl,
+        'https://kernel-game.vercel.app/'
+      );
+
+      // Sync with dead deployment checker automatically clears stale vercel_url on team 2 while keeping live team 1
+      const syncReport = await syncTeamsForOlympiad(client, olympiadId, undefined, undefined, {
+        checkDeployUrl: async (url) => !url.includes('kernel-game.vercel.app'),
+      });
+      assert.deepEqual(syncReport.errors, []);
+
+      const lbAfterSync = await routeRequest({
+        method: 'GET',
+        route: '/teams',
+        query: { olympiadId: String(olympiadId) },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      const teamsAfter = (
+        lbAfterSync.body as { data: { teams: Array<{ id: number; vercelUrl: string | null }> } }
+      ).data.teams;
+      const t1After = teamsAfter.find((t) => t.id !== team2Id)!;
+      const t2After = teamsAfter.find((t) => t.id === team2Id)!;
+      assert.equal(t1After.vercelUrl, 'https://proyecto-quimera.vercel.app/');
+      assert.equal(t2After.vercelUrl, null);
+
+      // Explicit clearing via PATCH /deploy-url with null also works
+      const clearRes = await routeRequest({
+        method: 'PATCH',
+        route: `/teams/${t1After.id}/deploy-url`,
+        query: {},
+        headers: { cookie: adminCookie },
+        rawBody: JSON.stringify({ vercelUrl: null }),
+        isHttps: false,
+      });
+      assert.equal(clearRes.status, 200);
+      assert.equal(
+        (clearRes.body as { data: { team: { vercelUrl: string | null } } }).data.team.vercelUrl,
+        null
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      setDbClientForTests(null);
     }
   });
 });

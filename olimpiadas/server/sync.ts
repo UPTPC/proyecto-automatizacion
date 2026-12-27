@@ -44,13 +44,54 @@ export async function insertActivityLogIdempotent(
   return Number(result.rowsAffected ?? 0) > 0;
 }
 
+export type DeployUrlLivenessChecker = (url: string) => Promise<boolean>;
+
+/**
+ * Checks whether a registered Vercel/custom deployment URL is still live.
+ * Returns `false` only when the remote host definitively reports the deployment
+ * no longer exists (HTTP 404/410 or Vercel's `DEPLOYMENT_NOT_FOUND` / `NOT_FOUND`).
+ */
+export async function isDeployUrlAlive(url: string): Promise<boolean> {
+  const probe = async (method: 'HEAD' | 'GET'): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      return await fetch(url, {
+        method,
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let res = await probe('HEAD');
+    if (res.status === 405) {
+      res = await probe('GET');
+    }
+    const vercelErr = (res.headers.get('x-vercel-error') ?? '').toUpperCase();
+    if (vercelErr === 'DEPLOYMENT_NOT_FOUND' || vercelErr === 'NOT_FOUND') {
+      return false;
+    }
+    if (res.status === 404 || res.status === 410) {
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Syncs branches (created, updated, deleted), commits, and merges of one participating team repository into Turso.
  */
 export async function syncSingleTeam(
   client: Client,
   team: OlympiadTeam,
-  githubToken?: GitHubTokenInput
+  githubToken?: GitHubTokenInput,
+  options?: { checkDeployUrl?: DeployUrlLivenessChecker }
 ): Promise<number> {
   let insertedCount = 0;
 
@@ -171,20 +212,32 @@ export async function syncSingleTeam(
     ? await getGitHubPagesStatus(team.githubRepo, githubToken).catch(() => null)
     : null;
 
+  let shouldClearVercel = false;
+  if (team.vercelUrl) {
+    const checkDeployUrl = options?.checkDeployUrl ?? isDeployUrlAlive;
+    const alive = await checkDeployUrl(team.vercelUrl).catch(() => true);
+    if (!alive) {
+      shouldClearVercel = true;
+    }
+  }
+
+  const setClauses = ["last_synced_at = datetime('now')"];
+  const updateArgs: Array<string | number | null> = [];
   if (pagesInfo && !pagesInfo.warning) {
     const nextPagesUrl = pagesInfo.enabled && pagesInfo.htmlUrl ? pagesInfo.htmlUrl : null;
-    await client.execute({
-      sql: `UPDATE olympiad_teams
-            SET last_synced_at = datetime('now'), github_pages_url = ?
-            WHERE id = ?`,
-      args: [nextPagesUrl, team.id],
-    });
-  } else {
-    await client.execute({
-      sql: `UPDATE olympiad_teams SET last_synced_at = datetime('now') WHERE id = ?`,
-      args: [team.id],
-    });
+    setClauses.push('github_pages_url = ?');
+    updateArgs.push(nextPagesUrl);
   }
+  if (shouldClearVercel) {
+    setClauses.push('vercel_url = ?');
+    updateArgs.push(null);
+  }
+  updateArgs.push(team.id);
+
+  await client.execute({
+    sql: `UPDATE olympiad_teams SET ${setClauses.join(', ')} WHERE id = ?`,
+    args: updateArgs,
+  });
 
   return insertedCount;
 }
@@ -193,7 +246,8 @@ export async function syncTeamsForOlympiad(
   client: Client,
   olympiadId: number,
   teamId?: number,
-  githubToken?: GitHubTokenInput
+  githubToken?: GitHubTokenInput,
+  options?: { checkDeployUrl?: DeployUrlLivenessChecker }
 ): Promise<SyncReport> {
   const query = teamId
     ? {
@@ -214,7 +268,7 @@ export async function syncTeamsForOlympiad(
 
   for (const team of teams) {
     try {
-      const added = await syncSingleTeam(client, team, githubToken);
+      const added = await syncSingleTeam(client, team, githubToken, options);
       syncedTeams++;
       newLogs += added;
     } catch (err) {
