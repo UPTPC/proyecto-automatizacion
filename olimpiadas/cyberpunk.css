@@ -743,6 +743,36 @@ header#uptpc-header,
   box-shadow: 0 0 12px var(--cyan-glow);
 }
 
+.deploy-vercel-group {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.deploy-vercel-group .js-deploy-vercel {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+.deploy-vercel-group .js-clear-vercel {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  border-left-width: 0 !important;
+  color: #fca5a5 !important;
+  border-color: var(--border-cyan) !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  padding: 0.16rem 0.42rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.deploy-vercel-group .js-clear-vercel:hover {
+  color: #ffffff !important;
+  background: #dc2626 !important;
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
+}
+
 /* Nav Pills */
 .nav-pills .nav-link {
   color: var(--text-muted);

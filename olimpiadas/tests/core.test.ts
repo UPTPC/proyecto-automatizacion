@@ -3233,6 +3233,14 @@ describe('Team repository editing, >4 members persistence, quota rules & GitHub 
       if (url.includes('/repos/UPTPC/') && url.includes('/pages')) {
         return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
       }
+      if (url.includes('/repos/UPTPC/olimpiadas-programacion-juegos-2-kernel-studios')) {
+        return new Response(JSON.stringify({ homepage: 'https://kernel-from-about.vercel.app' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/repos/UPTPC/')) {
+        return new Response(JSON.stringify({ homepage: '' }), { status: 200 });
+      }
       return new Response(JSON.stringify({}), { status: 200 });
     }) as typeof fetch;
 
@@ -3360,6 +3368,29 @@ describe('Team repository editing, >4 members persistence, quota rules & GitHub 
         (clearRes.body as { data: { team: { vercelUrl: string | null } } }).data.team.vercelUrl,
         null
       );
+
+      // Sync with GitHub token reads About -> Website (homepage) and sets vercelUrl when alive
+      const homepageSyncReport = await syncTeamsForOlympiad(
+        client,
+        olympiadId,
+        team2Id,
+        'ghp_test_token',
+        { checkDeployUrl: async () => true }
+      );
+      assert.deepEqual(homepageSyncReport.errors, []);
+
+      const lbAfterHomepage = await routeRequest({
+        method: 'GET',
+        route: '/teams',
+        query: { olympiadId: String(olympiadId) },
+        headers: {},
+        rawBody: '',
+        isHttps: false,
+      });
+      const t2Homepage = (
+        lbAfterHomepage.body as { data: { teams: Array<{ id: number; vercelUrl: string | null }> } }
+      ).data.teams.find((t) => t.id === team2Id)!;
+      assert.equal(t2Homepage.vercelUrl, 'https://kernel-from-about.vercel.app/');
     } finally {
       globalThis.fetch = originalFetch;
       setDbClientForTests(null);

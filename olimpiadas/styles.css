@@ -242,6 +242,25 @@ main {
   font-weight: 600;
 }
 
+.deploy-vercel-group {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.deploy-vercel-group .js-deploy-vercel {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.deploy-vercel-group .js-clear-vercel {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .team-row-clickable {
   cursor: pointer;
   transition: background-color 0.15s ease;

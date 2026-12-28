@@ -84,16 +84,29 @@ export function renderLeaderboardRows(
           </a>`);
       }
       if (team.vercelUrl) {
+        const isVercelHost = (() => {
+          try {
+            return new URL(team.vercelUrl).hostname.toLowerCase().endsWith('.vercel.app');
+          } catch {
+            return false;
+          }
+        })();
+        const deployLabel = isVercelHost
+          ? '<i class="bi bi-triangle-fill me-1"></i>Vercel'
+          : '<i class="bi bi-box-arrow-up-right me-1"></i>Web';
+        const deployTitle = isVercelHost
+          ? 'Abrir proyecto desplegado en Vercel'
+          : 'Abrir sitio web de despliegue';
         const vercelLinkHtml = `
-          <a href="${esc(team.vercelUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info js-deploy-link js-deploy-vercel" title="Abrir proyecto desplegado en Vercel">
-            <i class="bi bi-triangle-fill me-1"></i>Vercel
+          <a href="${esc(team.vercelUrl)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info js-deploy-link js-deploy-vercel" title="${deployTitle}">
+            ${deployLabel}
           </a>`;
         if (options.allowManageVercel) {
           deployButtons.push(`
-            <span class="d-inline-flex align-items-center gap-1">
+            <span class="btn-group btn-group-xs deploy-vercel-group" role="group">
               ${vercelLinkHtml}
-              <button type="button" class="btn btn-xs btn-outline-danger js-clear-vercel" data-team-id="${team.id}" title="Quitar enlace Vercel de este equipo" aria-label="Quitar enlace Vercel">
-                <i class="bi bi-trash"></i>
+              <button type="button" class="btn btn-xs btn-outline-danger js-clear-vercel" data-team-id="${team.id}" title="Quitar enlace de despliegue" aria-label="Quitar enlace de despliegue">
+                <i class="bi bi-x-lg"></i>
               </button>
             </span>`);
         } else {

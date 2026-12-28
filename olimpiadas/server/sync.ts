@@ -4,6 +4,7 @@ import {
   fetchRepoBranches,
   fetchRepoCommits,
   getGitHubPagesStatus,
+  getGitHubRepoHomepage,
   type GitHubTokenInput,
 } from './github.js';
 import { mapTeamRow } from './mappers.js';
@@ -208,29 +209,67 @@ export async function syncSingleTeam(
     }
   }
 
-  const pagesInfo = githubToken
-    ? await getGitHubPagesStatus(team.githubRepo, githubToken).catch(() => null)
-    : null;
+  const [pagesInfo, repoHomepage] = githubToken
+    ? await Promise.all([
+        getGitHubPagesStatus(team.githubRepo, githubToken).catch(() => null),
+        getGitHubRepoHomepage(team.githubRepo, githubToken).catch(() => null),
+      ])
+    : [null, null];
 
-  let shouldClearVercel = false;
-  if (team.vercelUrl) {
-    const checkDeployUrl = options?.checkDeployUrl ?? isDeployUrlAlive;
+  const checkDeployUrl = options?.checkDeployUrl ?? isDeployUrlAlive;
+  const effectivePagesUrl =
+    pagesInfo && !pagesInfo.warning
+      ? pagesInfo.enabled && pagesInfo.htmlUrl
+        ? pagesInfo.htmlUrl
+        : null
+      : team.githubPagesUrl;
+
+  const normalizeComparable = (u: string | null | undefined): string =>
+    (u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
+  let shouldUpdateVercel = false;
+  let nextVercelUrl: string | null = team.vercelUrl;
+
+  if (
+    repoHomepage &&
+    normalizeComparable(repoHomepage) !== normalizeComparable(effectivePagesUrl)
+  ) {
+    const alive = await checkDeployUrl(repoHomepage).catch(() => true);
+    if (alive) {
+      const targetComparable = normalizeComparable(repoHomepage);
+      const otherTeams = await client.execute({
+        sql: `SELECT vercel_url FROM olympiad_teams
+              WHERE olympiad_id = ? AND id != ? AND vercel_url IS NOT NULL`,
+        args: [team.olympiadId, team.id],
+      });
+      const hasConflict = otherTeams.rows.some(
+        (r) => normalizeComparable(String(r.vercel_url ?? '')) === targetComparable
+      );
+      if (!hasConflict && normalizeComparable(team.vercelUrl) !== targetComparable) {
+        nextVercelUrl = repoHomepage;
+        shouldUpdateVercel = true;
+      }
+    } else if (team.vercelUrl && normalizeComparable(team.vercelUrl) === normalizeComparable(repoHomepage)) {
+      nextVercelUrl = null;
+      shouldUpdateVercel = true;
+    }
+  } else if (team.vercelUrl) {
     const alive = await checkDeployUrl(team.vercelUrl).catch(() => true);
     if (!alive) {
-      shouldClearVercel = true;
+      nextVercelUrl = null;
+      shouldUpdateVercel = true;
     }
   }
 
   const setClauses = ["last_synced_at = datetime('now')"];
   const updateArgs: Array<string | number | null> = [];
   if (pagesInfo && !pagesInfo.warning) {
-    const nextPagesUrl = pagesInfo.enabled && pagesInfo.htmlUrl ? pagesInfo.htmlUrl : null;
     setClauses.push('github_pages_url = ?');
-    updateArgs.push(nextPagesUrl);
+    updateArgs.push(effectivePagesUrl);
   }
-  if (shouldClearVercel) {
+  if (shouldUpdateVercel) {
     setClauses.push('vercel_url = ?');
-    updateArgs.push(null);
+    updateArgs.push(nextVercelUrl);
   }
   updateArgs.push(team.id);
 

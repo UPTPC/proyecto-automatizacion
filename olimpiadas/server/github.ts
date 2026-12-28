@@ -1,5 +1,5 @@
 import type { CollaboratorInviteResult, GitHubPagesInfo, TeamMember } from '../shared/types.js';
-import { GITHUB_ORG, normalizeGitHubUsername, slugify } from '../shared/utils.js';
+import { GITHUB_ORG, normalizeDeployHttpUrl, normalizeGitHubUsername, slugify } from '../shared/utils.js';
 import { HttpError } from './validation.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
@@ -952,6 +952,32 @@ export async function setupInstitutionalEditionAndMainRuleset(
     rulesetApplied,
     ...(warnings.length > 0 ? { warning: warnings.join(' | ') } : {}),
   };
+}
+
+/**
+ * Reads the repository's GitHub "About -> Website" (`homepage`) field and returns
+ * a validated public HTTPS URL if present, or `null` otherwise.
+ */
+export async function getGitHubRepoHomepage(
+  repoName: string,
+  token?: GitHubTokenInput
+): Promise<string | null> {
+  const cleanRepo = repoName.trim();
+  const tokens = resolveGitHubTokens(token);
+  if (!cleanRepo || tokens.length === 0) return null;
+
+  const res = await githubFetch(
+    `/repos/${GITHUB_ORG}/${encodeURIComponent(cleanRepo)}`,
+    { token: tokens }
+  );
+  if (!res.ok) return null;
+
+  const data = (await res.json()) as { homepage?: string | null };
+  const rawHomepage = typeof data.homepage === 'string' ? data.homepage.trim() : '';
+  if (!rawHomepage) return null;
+
+  const normalized = normalizeDeployHttpUrl(rawHomepage);
+  return normalized.ok ? normalized.url : null;
 }
 
 /**
